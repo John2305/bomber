@@ -1,0 +1,887 @@
+use super::*;
+use Dir::*;
+
+fn board() -> World {
+    let mut w = World::new(Rules::default(), 42, 0);
+    for tile in &mut w.tiles {
+        if *tile != Tile::Pillar {
+            *tile = Tile::Floor
+        }
+    }
+    w.hidden.fill(None);
+    w
+}
+fn go(dir: Dir) -> Action {
+    Action {
+        dir,
+        ..Action::default()
+    }
+}
+fn press(dir: Dir) -> Action {
+    Action {
+        bomb: true,
+        ..go(dir)
+    }
+}
+fn advance(w: &mut World, n: u32) {
+    for _ in 0..n {
+        w.step(&[])
+    }
+}
+fn spawn(w: &mut World, p: Point, fuse: u32, quick: bool) {
+    w.bombs.push(Bomb {
+        id: w.next,
+        pos: w.middle(p),
+        owner: 0,
+        fire: 2,
+        fuse,
+        quick,
+        motion: Motion::Rest,
+        triggered: false,
+        total: fuse,
+        since: w.tick,
+        settling: false,
+    });
+    w.next += 1;
+}
+fn ignite(w: &mut World, at: Point, quick: bool) {
+    w.flames.push(Flame {
+        at,
+        left: 10,
+        quick,
+        owner: 0,
+        bomb: 0,
+        dir: Stay,
+        reach: 0,
+        tip: false,
+    });
+}
+fn both(dir: Dir, alt: Dir) -> Action {
+    Action {
+        alt: Some(alt),
+        ..go(dir)
+    }
+}
+fn kinds(w: &World) -> Vec<EventKind> {
+    w.events.iter().map(|e| e.kind).collect()
+}
+const SPEEDS: [i32; 4] = [80, 96, 112, 128];
+fn move_to(w: &mut World, i: usize, at: Point) {
+    w.players[i].pos = w.middle(at)
+}
+
+#[test]
+fn symmetric_board_independent_loot_and_rotation() {
+    let w = World::new(Rules::default(), 7, 0);
+    assert_eq!(w.tiles.iter().filter(|t| **t == Tile::Pillar).count(), 30);
+    assert_eq!(w.tiles.iter().filter(|t| **t == Tile::Egg).count(), 5);
+    assert_eq!(w.tiles.iter().filter(|t| **t == Tile::Box).count(), 76);
+    assert!(w.tiles.iter().eq(w.tiles.iter().rev()));
+    assert!(!w.hidden.iter().eq(w.hidden.iter().rev()));
+    for side in [&w.hidden[..71], &w.hidden[72..]] {
+        for (&k, &n) in w.rules.drops.iter().zip(&w.rules.per_half) {
+            assert_eq!(side.iter().filter(|v| **v == Some(k)).count(), n);
+        }
+    }
+    assert_eq!(
+        w.players[0].pos,
+        World::new(w.rules.clone(), 7, 1).players[1].pos
+    );
+    assert!(
+        w.tiles
+            .iter()
+            .zip(&w.hidden)
+            .all(|(&t, v)| t != Tile::Egg || v.is_some())
+    );
+}
+
+#[test]
+fn integer_distance_and_repeatable_ticks() {
+    let mut w = board();
+    let mut v = w.clone();
+    for _ in 0..15 {
+        w.step(&[go(Right)]);
+        v.step(&[go(Right)])
+    }
+    assert_eq!(w.players[0].pos, [1800, 600]);
+    assert_eq!(v.players[0].pos, w.players[0].pos);
+    assert_eq!(w.rules.unit * 4, w.rules.speed * w.rules.tick_rate as i32);
+    assert_eq!(w.rules.tick_rate, 60);
+}
+
+#[test]
+fn early_turn_and_late_turn_stay_on_track() {
+    for x in [2300, 2460, 2940, 3160, 3500] {
+        let mut w = board();
+        w.players[0].pos = [x, 3000];
+        w.players[0].coast = 1;
+        for _ in 0..21 {
+            w.step(&[go(Up)])
+        }
+        assert_eq!(w.players[0].pos[0], 3000);
+        assert!(w.players[0].pos[1] < 2000);
+        assert_eq!(w.players[0].pushing, None);
+    }
+}
+#[test]
+fn turn_threshold_fallback_and_diagonal_speed() {
+    let mut w = board();
+    w.players[0].pos = [2220, 3000];
+    w.step(&[go(Up)]);
+    assert_eq!(w.players[0].pos, [2300, 3000]);
+    w.players[0].pos = [1800, 3000];
+    w.step(&[Action {
+        alt: Some(Left),
+        ..go(Up)
+    }]);
+    assert_eq!(w.players[0].pos, [1720, 3000]);
+    w.players[0].pos = [2650, 3000];
+    w.step(&[go(Up)]);
+    let [x, y] = w.players[0].pos;
+    assert!(x > 2650 && y < 3000);
+    assert!((78..=80).contains(&((x - 2650).pow(2) + (y - 3000).pow(2)).isqrt()));
+}
+#[test]
+fn simultaneous_press_cancel_buffer_and_exit() {
+    let mut w = board();
+    move_to(&mut w, 1, [0, 0]);
+    w.step(&[press(Stay), press(Stay)]);
+    assert!(w.bombs.is_empty());
+    move_to(&mut w, 1, [12, 10]);
+    w.players[0].bombs = 2;
+    w.step(&[press(Right)]);
+    for _ in 0..5 {
+        w.step(&[go(Right)])
+    }
+    w.step(&[press(Right)]);
+    for _ in 0..5 {
+        w.step(&[go(Right)])
+    }
+    assert_eq!(w.bombs.len(), 2);
+    for _ in 0..20 {
+        w.step(&[go(Left)])
+    }
+    assert_eq!(w.at(w.players[0].pos), [1, 0]);
+}
+#[test]
+fn first_four_are_harmless_but_still_break_boxes() {
+    let mut w = board();
+    for i in 0..4 {
+        w.tiles[1] = Tile::Box;
+        w.step(&[press(Stay)]);
+        assert_eq!(w.players[0].quick_left, 3 - i);
+        advance(&mut w, 59);
+        assert_eq!(w.tile([1, 0]), Tile::Burning);
+        assert!(w.players[0].alive);
+        advance(&mut w, 17);
+    }
+    w.step(&[press(Stay)]);
+    assert!(!w.bombs[0].quick);
+    advance(&mut w, 149);
+    assert!(!w.players[0].alive && w.players[0].self_kill);
+}
+#[test]
+fn chain_three_ticks_and_mixed_fire_is_lethal() {
+    let mut w = board();
+    spawn(&mut w, [0, 0], 1, true);
+    spawn(&mut w, [2, 0], 99, false);
+    spawn(&mut w, [4, 0], 99, true);
+    w.step(&[]);
+    assert_eq!(w.bombs[0].fuse, 3);
+    assert!(w.players[0].alive);
+    advance(&mut w, 2);
+    assert_eq!(w.bombs.len(), 2);
+    w.step(&[]);
+    assert!(!w.players[0].alive);
+    assert_eq!(w.bombs[0].fuse, 3);
+    advance(&mut w, 3);
+    assert!(w.bombs.is_empty());
+    assert!(w.events.iter().any(|e| e.kind == EventKind::Explode));
+}
+#[test]
+fn simultaneous_rays_stop_at_same_item_and_reveal_after_cooling() {
+    let mut w = board();
+    w.items.push(([2, 2], Kind::Fire));
+    spawn(&mut w, [1, 2], 1, true);
+    spawn(&mut w, [2, 1], 1, true);
+    w.tiles[26] = Tile::Egg;
+    w.hidden[26] = Some(Kind::Speed);
+    w.step(&[]);
+    assert!(!w.flames.iter().any(|f| f.at == [3, 2] || f.at == [2, 3]));
+    assert!(w.items.is_empty());
+    advance(&mut w, 16);
+    assert_eq!(w.tile([0, 2]), Tile::Burning);
+    advance(&mut w, 1);
+    assert_eq!(w.items, vec![([0, 2], Kind::Speed)]);
+}
+#[test]
+fn kick_slide_stop_reverse_and_ignite() {
+    let mut w = board();
+    spawn(&mut w, [1, 0], 100, true);
+    move_to(&mut w, 1, [4, 0]);
+    w.items.push(([2, 0], Kind::Speed));
+    w.step(&[go(Right)]);
+    assert_eq!(w.bombs[0].pos, [1976, 600]);
+    advance(&mut w, 14);
+    assert_eq!(w.bombs[0].pos, [4200, 600]);
+    assert_eq!(w.bombs[0].motion, Motion::Rest);
+    assert_eq!(w.items.len(), 1);
+    ignite(&mut w, [2, 0], true);
+    for _ in 0..4 {
+        w.step(&[go(Stay), go(Left)])
+    }
+    assert!(w.bombs.is_empty());
+    assert!(w.items.is_empty());
+}
+#[test]
+fn obstructed_and_competing_kicks() {
+    let mut w = board();
+    spawn(&mut w, [2, 2], 99, false);
+    move_to(&mut w, 0, [1, 2]);
+    move_to(&mut w, 1, [2, 1]);
+    w.step(&[go(Right), go(Down)]);
+    assert_eq!(w.bombs[0].motion, Motion::Rest);
+    w.tiles[29] = Tile::Box;
+    w.step(&[go(Right)]);
+    assert_eq!(w.bombs[0].motion, Motion::Rest);
+}
+
+#[test]
+fn throw_queued_while_aligning_bounce_and_expired_fuse() {
+    let mut w = board();
+    w.players[0].pos = [2000, 600];
+    w.players[0].bombs = 2;
+    w.rules.quick_fuse = 5;
+    spawn(&mut w, [1, 2], 99, false);
+    w.step(&[go(Down)]);
+    w.step(&[press(Down)]);
+    w.step(&[go(Down)]);
+    assert_eq!(w.players[0].pushing, Some(Down));
+    w.step(&[go(Down)]);
+    assert!(matches!(w.bombs[1].motion, Motion::Air { left: 23, .. }));
+    advance(&mut w, 23);
+    assert!(matches!(
+        w.bombs[1].motion,
+        Motion::Air {
+            left: 18,
+            land: [1, 4],
+            ..
+        }
+    ));
+    advance(&mut w, 18);
+    assert!(w.flames.iter().any(|f| f.at == [1, 4]));
+}
+#[test]
+fn blocked_bounce_falls_back_and_running_press_is_drop() {
+    let mut w = board();
+    move_to(&mut w, 0, [1, 0]);
+    w.players[0].bombs = 2;
+    spawn(&mut w, [1, 2], 99, false);
+    w.tiles[53] = Tile::Box;
+    w.step(&[go(Down)]);
+    w.step(&[press(Down)]);
+    assert!(w.bomb_at([1, 0]).is_some());
+    let mut w = board();
+    w.players[0].pos = [2340, 600];
+    w.players[0].coast = 1;
+    w.step(&[press(Down)]);
+    assert_eq!(w.bombs[0].motion, Motion::Rest);
+}
+#[test]
+fn simultaneous_landings_both_bounce() {
+    let mut w = board();
+    move_to(&mut w, 0, [1, 0]);
+    move_to(&mut w, 1, [1, 4]);
+    w.step(&[go(Down), go(Up)]);
+    w.step(&[press(Down), press(Up)]);
+    advance(&mut w, 23);
+    assert!(
+        w.bombs
+            .iter()
+            .all(|b| matches!(b.motion, Motion::Air { left: 18, .. }))
+    );
+    assert_eq!(w.bombs.len(), 2);
+}
+#[test]
+fn simultaneous_pickup_including_cap() {
+    let mut w = board();
+    w.players[0].speed = 128;
+    move_to(&mut w, 1, [0, 0]);
+    w.items.push(([0, 0], Kind::Speed));
+    w.step(&[]);
+    assert_eq!((w.players[0].speed, w.players[1].speed), (128, 96));
+    assert!(w.items.is_empty());
+}
+#[test]
+fn simultaneous_death_settles_as_draw() {
+    let mut w = board();
+    move_to(&mut w, 1, [2, 0]);
+    spawn(&mut w, [1, 0], 1, false);
+    spawn(&mut w, [6, 0], 50, false);
+    w.step(&[]);
+    assert!(w.players.iter().all(|p| !p.alive));
+    assert!(w.bombs.is_empty());
+    advance(&mut w, 29);
+    assert!(w.result.is_none());
+    w.step(&[]);
+    assert_eq!(w.result.unwrap().winner, None);
+}
+#[test]
+fn delayed_chain_can_erase_win() {
+    let mut w = board();
+    move_to(&mut w, 1, [4, 0]);
+    spawn(&mut w, [0, 0], 1, false);
+    spawn(&mut w, [2, 0], 60, false);
+    w.step(&[]);
+    assert!(w.players[1].alive);
+    advance(&mut w, 30);
+    assert_eq!(w.result.unwrap().reason, "draw");
+}
+#[test]
+fn warning_growth_before_input_and_safe_center() {
+    let mut w = World::new(
+        Rules {
+            shrink: true,
+            ..Rules::default()
+        },
+        9,
+        0,
+    );
+    w.tick = 7140;
+    assert_eq!(
+        w.warnings().collect::<Vec<_>>(),
+        vec![([0, 0], 60), ([12, 10], 60)]
+    );
+    w.tick = 7200;
+    w.step(&[press(Right)]);
+    assert_eq!(w.tile([0, 0]), Tile::Thorn);
+    assert!(w.bombs.is_empty());
+    assert!(
+        w.growth
+            .iter()
+            .all(|&(_, [x, y])| !(4..=8).contains(&x) || !(4..=6).contains(&y))
+    );
+}
+#[test]
+fn place_before_movement_then_pickup_before_blast() {
+    let mut w = board();
+    w.players[0].pos = [1190, 600];
+    w.items.push(([1, 0], Kind::Fire));
+    w.rules.quick_fuse = 1;
+    w.step(&[press(Right)]);
+    assert_eq!(w.players[0].fire, 3);
+    assert!(w.flames.iter().any(|f| f.at == [0, 0]));
+    assert!(!w.flames.iter().any(|f| f.at == [3, 0]));
+}
+
+#[test]
+fn refused_throw_does_not_spoil_later_turns() {
+    for speed in SPEEDS {
+        let mut w = board();
+        move_to(&mut w, 0, [1, 0]);
+        w.players[0].speed = speed;
+        w.step(&[go(Down)]);
+        assert_eq!(w.players[0].pushing, Some(Down));
+        // The only charge is in the air, so the second press expires.
+        w.step(&[press(Down)]);
+        assert!(!w.bombs[0].grounded());
+        w.step(&[press(Down)]);
+        for _ in 0..10 {
+            w.step(&[go(Down)])
+        }
+        assert_eq!(w.players[0].held_throw, None);
+        for _ in 0..30 {
+            w.step(&[both(Down, Right)])
+        }
+        assert_eq!(w.at(w.players[0].pos)[0], 2);
+        assert!(w.players[0].pos[1] > 1200, "speed {speed}");
+    }
+}
+#[test]
+fn leaving_the_pillar_cancels_a_pending_throw() {
+    for speed in SPEEDS {
+        for delay in 1..=6 {
+            let mut w = board();
+            move_to(&mut w, 0, [1, 0]);
+            w.players[0].speed = speed;
+            spawn(&mut w, [12, 0], 999, true);
+            w.step(&[go(Down)]);
+            // Capacity is used up. It becomes free again while running away.
+            w.step(&[press(Down)]);
+            for _ in 0..delay {
+                w.step(&[go(Right)])
+            }
+            w.bombs.clear();
+            for _ in 0..30 {
+                w.step(&[go(Right)]);
+                assert!(!kinds(&w).contains(&EventKind::Throw));
+            }
+        }
+    }
+}
+#[test]
+fn running_turns_never_throw() {
+    // Any phase, any speed, any moment of the press.
+    for speed in SPEEDS {
+        for start in (0..2400).step_by(40) {
+            for when in 0..12 {
+                let mut w = board();
+                w.players[0].speed = speed;
+                w.players[0].bombs = 6;
+                w.players[0].pos = [3000 + start, 3000];
+                for _ in 0..3 {
+                    w.step(&[go(Right)])
+                }
+                for t in 0..25 {
+                    let mut a = both(Up, Right);
+                    a.bomb = t == when;
+                    w.step(&[a]);
+                    assert!(!kinds(&w).contains(&EventKind::Throw));
+                }
+            }
+        }
+    }
+}
+#[test]
+fn kick_travels_equally_in_all_directions() {
+    for fuse in 1..60 {
+        let mut reach = vec![];
+        for (d, from) in [
+            (Right, [2, 4]),
+            (Left, [10, 4]),
+            (Down, [6, 0]),
+            (Up, [6, 10]),
+        ] {
+            let mut w = board();
+            move_to(&mut w, 1, [0, 10]);
+            spawn(&mut w, d.offset(from, 1), fuse, true);
+            move_to(&mut w, 0, from);
+            let start = w.at(w.bombs[0].pos);
+            w.step(&[go(d)]);
+            let mut last = w.bombs.first().map_or(start, |b| w.at(b.pos));
+            while !w.bombs.is_empty() {
+                last = w.at(w.bombs[0].pos);
+                w.step(&[]);
+            }
+            let e = w.events.iter().find(|e| e.kind == EventKind::Explode);
+            last = e.map_or(last, |e| [e.x, e.y]);
+            reach.push((last[0] - start[0]).abs() + (last[1] - start[1]).abs());
+        }
+        assert_eq!(reach[0], reach[1], "fuse {fuse}");
+        assert_eq!(reach[2], reach[3], "fuse {fuse}");
+    }
+}
+#[test]
+fn slide_speed_must_not_touch_cell_borders() {
+    let valid = |slide| {
+        Rules {
+            slide,
+            ..Rules::default()
+        }
+        .validate()
+        .is_ok()
+    };
+    assert!(valid(176));
+    for slide in [180, 200, 120, 150, 40] {
+        assert!(!valid(slide), "{slide}");
+    }
+    for slide in 1..600 {
+        let touches = (1..1200).any(|n| (600 + n * slide) % 1200 == 0);
+        assert_eq!(valid(slide), !touches, "{slide}");
+    }
+}
+#[test]
+fn two_key_kick_waits_behind_the_charge() {
+    for speed in SPEEDS {
+        let mut w = board();
+        w.players[0].speed = speed;
+        move_to(&mut w, 0, [2, 6]);
+        spawn(&mut w, [2, 5], 999, true);
+        let mut kicked = false;
+        for _ in 0..12 {
+            w.step(&[both(Up, Right)]);
+            kicked |= kinds(&w).contains(&EventKind::Kick);
+            assert_eq!(w.players[0].pos[0], 3000, "speed {speed}");
+        }
+        assert!(kicked && w.players[0].pos[1] < 7800);
+    }
+}
+#[test]
+fn two_key_kick_works_from_any_phase_at_any_speed() {
+    for speed in SPEEDS {
+        for start in 1800..3000 {
+            let mut w = board();
+            w.players[0].speed = speed;
+            w.players[0].pos = [start, 4 * 1200 + 600];
+            spawn(&mut w, [2, 3], 999, true);
+            for _ in 0..2 {
+                w.step(&[go(Right)])
+            }
+            let mut kicked = false;
+            for _ in 0..20 {
+                w.step(&[both(Up, Right)]);
+                kicked |= kinds(&w).contains(&EventKind::Kick);
+            }
+            assert!(kicked, "speed {speed} start {start}");
+        }
+    }
+}
+#[test]
+fn opposite_keys_against_a_box_stand_still() {
+    for d in DIRS {
+        let mut w = board();
+        move_to(&mut w, 0, [4, 4]);
+        let wall = w.index(d.offset([4, 4], 1));
+        w.tiles[wall] = Tile::Box;
+        for _ in 0..30 {
+            w.step(&[both(d, d.opposite())]);
+            assert_eq!(w.players[0].pos, w.middle([4, 4]));
+            assert_eq!(w.players[0].dir, d);
+        }
+    }
+}
+#[test]
+fn held_keys_never_make_a_player_shuttle() {
+    // Every key pair from a grid of positions on several maps.
+    for seed in 0..12 {
+        for speed in SPEEDS {
+            let mut fresh = World::new(Rules::default(), seed, 0);
+            if seed % 2 == 0 {
+                for i in (0..fresh.tiles.len()).step_by(3) {
+                    if fresh.tiles[i] == Tile::Box {
+                        fresh.tiles[i] = Tile::Floor
+                    }
+                }
+            }
+            fresh.players[0].speed = speed;
+            fresh.items.clear();
+            for i in 0..fresh.tiles.len() as i32 {
+                let at = [i % 13, i / 13];
+                if fresh.tile(at) != Tile::Floor {
+                    continue;
+                }
+                for dir in DIRS {
+                    for alt in DIRS {
+                        let mut w = fresh.clone();
+                        move_to(&mut w, 0, at);
+                        let mut trail = vec![];
+                        for _ in 0..60 {
+                            w.step(&[both(dir, alt)]);
+                            trail.push((w.players[0].pos, w.players[0].dir));
+                        }
+                        let n = trail.len();
+                        assert!(
+                            trail[n - 1] == trail[n - 2] || trail[n - 1] != trail[n - 3],
+                            "{seed} {at:?} {dir:?} {alt:?}"
+                        );
+                        // Held keys lead somewhere. Afterwards the player rests.
+                        let turns = trail
+                            .windows(3)
+                            .filter(|v| v[0].0 == v[2].0 && v[0].0 != v[1].0)
+                            .count();
+                        assert!(turns <= 1, "{seed} {at:?} {dir:?} {alt:?}");
+                    }
+                }
+            }
+        }
+    }
+}
+#[test]
+fn older_key_can_push_a_pillar_and_throw() {
+    let mut w = board();
+    move_to(&mut w, 0, [2, 3]);
+    move_to(&mut w, 1, [12, 0]);
+    let at = [3, 2];
+    move_to(&mut w, 0, at);
+    let i = w.index([4, 2]);
+    w.tiles[i] = Tile::Box;
+    w.step(&[go(Up)]);
+    w.step(&[both(Right, Up)]);
+    assert_eq!(w.players[0].pushing, Some(Up));
+    let mut a = both(Right, Up);
+    a.bomb = true;
+    w.step(&[a]);
+    assert!(matches!(w.bombs[0].motion, Motion::Air { dir: Up, .. }));
+}
+#[test]
+fn a_run_survives_a_short_gap_between_keys() {
+    for gap in 0..=4 {
+        let mut w = board();
+        w.players[0].speed = 128;
+        w.players[0].pos = [3000, 3000];
+        for _ in 0..11 {
+            w.step(&[go(Right)])
+        }
+        // Past the next pillar's axis, within the early window only.
+        assert!((1..420).contains(&(w.players[0].pos[0] - 4200)));
+        for _ in 0..gap {
+            w.step(&[])
+        }
+        for _ in 0..25 {
+            w.step(&[go(Up)])
+        }
+        assert_eq!(w.players[0].pos[0], 5400, "gap {gap}");
+        assert!(w.players[0].pos[1] < 2400);
+    }
+}
+#[test]
+fn refused_slide_rolls_back_smoothly() {
+    let mut w = board();
+    spawn(&mut w, [2, 0], 999, true);
+    move_to(&mut w, 0, [1, 0]);
+    w.step(&[go(Right)]);
+    while w.bombs[0].pos[0] <= 4200 + 300 {
+        w.step(&[])
+    }
+    move_to(&mut w, 1, [4, 0]);
+    let mut last = w.bombs[0].pos[0];
+    let mut stopped = 0;
+    for _ in 0..8 {
+        w.step(&[]);
+        let x = w.bombs[0].pos[0];
+        assert!((x - last).abs() <= w.rules.slide);
+        last = x;
+        stopped += kinds(&w).iter().filter(|k| **k == EventKind::Stop).count();
+        // The way being free again does not matter any more.
+        move_to(&mut w, 1, [12, 10]);
+    }
+    assert_eq!((last, stopped), (4200, 1));
+}
+#[test]
+fn head_on_slides_both_stop() {
+    let mut w = board();
+    move_to(&mut w, 0, [1, 0]);
+    move_to(&mut w, 1, [11, 0]);
+    spawn(&mut w, [2, 0], 999, true);
+    spawn(&mut w, [10, 0], 999, true);
+    w.step(&[go(Right), go(Left)]);
+    let mut last = [w.bombs[0].pos[0], w.bombs[1].pos[0]];
+    for _ in 0..60 {
+        w.step(&[]);
+        let now = [w.bombs[0].pos[0], w.bombs[1].pos[0]];
+        assert!(now.iter().zip(last).all(|(a, b)| (a - b).abs() <= 176));
+        last = now;
+    }
+    assert!(w.bombs.iter().all(|b| b.motion == Motion::Rest));
+    assert_eq!(last, [w.middle([5, 0])[0], w.middle([7, 0])[0]]);
+}
+#[test]
+fn events_carry_everything_a_display_needs() {
+    let mut w = World::new(Rules::default(), 3, 0);
+    assert_eq!(kinds(&w), vec![EventKind::Start]);
+    w = board();
+    w.players[0].fire = 3;
+    w.tiles[2] = Tile::Egg;
+    w.hidden[2] = Some(Kind::Fire);
+    w.step(&[press(Stay)]);
+    let e = w.events[0].clone();
+    assert_eq!(
+        (e.kind, e.tick, e.seat, e.quick, [e.px, e.py]),
+        (EventKind::Place, 0, Some(0), Some(true), [600, 600])
+    );
+    let mut log = vec![];
+    for _ in 0..90 {
+        w.step(&[]);
+        log.extend(w.events.clone());
+    }
+    let blast = log.iter().find(|e| e.kind == EventKind::Explode).unwrap();
+    assert_eq!((blast.id, blast.tick), (e.id, 59));
+    assert_eq!(blast.arms, Some([0, 2, 3, 0]));
+    let broken = log.iter().find(|e| e.kind == EventKind::Break).unwrap();
+    assert_eq!((broken.x, broken.egg), (2, Some(true)));
+    let shown = log.iter().find(|e| e.kind == EventKind::Reveal).unwrap();
+    assert_eq!(shown.item, Some(Kind::Fire));
+    // Throw, bounce, land, kick, stop.
+    let mut w = board();
+    w.players[0].bombs = 2;
+    move_to(&mut w, 0, [1, 0]);
+    spawn(&mut w, [1, 2], 999, true);
+    w.rules.quick_fuse = 200;
+    w.step(&[go(Down)]);
+    w.step(&[press(Down)]);
+    let e = w.events[0].clone();
+    assert_eq!(
+        (e.kind, e.dir, e.land, e.ticks),
+        (EventKind::Throw, Some(Down), Some([1, 2]), Some(24))
+    );
+    let mut log = vec![];
+    for _ in 0..50 {
+        w.step(&[]);
+        log.extend(w.events.clone());
+    }
+    let seen: Vec<_> = log
+        .iter()
+        .map(|e| (e.kind, [e.x, e.y], e.land, e.tick))
+        .collect();
+    assert_eq!(
+        seen,
+        vec![
+            (EventKind::Bounce, [1, 2], Some([1, 4]), 24),
+            (EventKind::Land, [1, 4], None, 42)
+        ]
+    );
+}
+#[test]
+fn flames_know_their_arm() {
+    let mut w = board();
+    spawn(&mut w, [2, 2], 1, true);
+    w.step(&[]);
+    assert_eq!(w.flames.len(), 9);
+    for f in &w.flames {
+        assert_eq!(f.at, f.dir.offset([2, 2], f.reach));
+        assert_eq!(f.tip, f.reach == 2);
+    }
+}
+#[test]
+fn thorns_announce_themselves_once() {
+    let rules = Rules {
+        shrink: true,
+        minutes: 1,
+        ..Rules::default()
+    };
+    let mut w = World::new(rules, 9, 0);
+    let (mut warned, mut grown) = (vec![], vec![]);
+    while w.result.is_none() {
+        w.step(&[]);
+        for e in &w.events {
+            match e.kind {
+                EventKind::Warning => warned.push(([e.x, e.y], e.tick + e.ticks.unwrap())),
+                EventKind::Thorn => grown.push(([e.x, e.y], e.tick)),
+                _ => (),
+            }
+        }
+    }
+    // Both players stand on the first cells, which grow without a lead.
+    assert_eq!(grown[..2], [([0, 0], 0), ([12, 10], 0)]);
+    assert!(grown[2..].iter().all(|g| warned.contains(g)));
+}
+#[test]
+fn stances_and_deeds_have_a_beginning() {
+    let mut w = board();
+    let look = |w: &World| (w.players[0].stance, w.players[0].stance_since);
+    w.step(&[]);
+    assert_eq!(look(&w), (Stance::Stand, 0));
+    for _ in 0..15 {
+        w.step(&[go(Right)])
+    }
+    assert_eq!(look(&w), (Stance::Walk, 1));
+    assert_eq!(w.players[0].travel, 1200);
+    w.step(&[go(Down)]);
+    assert_eq!(look(&w), (Stance::Push, 16));
+    w.step(&[press(Down)]);
+    assert_eq!(w.players[0].deed, Some((Deed::Throw, 17)));
+    w.step(&[go(Right)]);
+    w.step(&[go(Right)]);
+    assert_eq!(look(&w), (Stance::Walk, 18));
+    ignite(&mut w, [12, 10], false);
+    w.step(&[]);
+    assert_eq!(w.players[1].stance, Stance::Dead);
+    assert_eq!(w.players[1].stance_since, 20);
+    while w.result.is_none() {
+        w.step(&[])
+    }
+    assert_eq!(w.players[0].stance, Stance::Win);
+    assert_eq!(kinds(&w).last(), Some(&EventKind::End));
+    assert_eq!(w.events.last().unwrap().seat, Some(0));
+}
+
+/// Repeats key holds of random length, like a player who never rests.
+fn wander(deck: &mut u64, held: &mut (Action, u32)) -> Action {
+    let mut roll = |n: u64| {
+        *deck = deck
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        (*deck >> 33) % n
+    };
+    if held.1 == 0 {
+        held.0 = go(DIRS[roll(4) as usize]);
+        held.0.alt = (roll(2) == 0).then(|| DIRS[roll(4) as usize]);
+        held.1 = 1 + roll(30) as u32;
+    }
+    held.1 -= 1;
+    Action {
+        bomb: roll(25) == 0,
+        ..held.0
+    }
+}
+#[test]
+fn opposite_corners_play_exactly_alike() {
+    let mut kicks = 0;
+    let mut throws = 0;
+    for seed in 0..800 {
+        let rules = Rules {
+            minutes: 1,
+            shrink: seed % 2 == 0,
+            // Reach every speed.
+            speed: SPEEDS[seed as usize % 4],
+            ..Rules::default()
+        };
+        let mut w = World::new(rules, seed, 0);
+        let n = w.hidden.len();
+        for i in 0..n / 2 {
+            w.hidden[n - 1 - i] = w.hidden[i]
+        }
+        let turn = |[x, y]: Point| [13 * 1200 - x, 11 * 1200 - y];
+        let mut deck = seed;
+        let mut held = (go(Stay), 0);
+        while w.result.is_none() {
+            let a = wander(&mut deck, &mut held);
+            let b = Action {
+                dir: a.dir.opposite(),
+                alt: a.alt.map(Dir::opposite),
+                ..a
+            };
+            w.step(&[a, b]);
+            let [p, q] = &w.players[..] else {
+                unreachable!()
+            };
+            assert_eq!(p.pos, turn(q.pos), "seed {seed} tick {}", w.tick);
+            assert_eq!((p.alive, p.bombs, p.fire), (q.alive, q.bombs, q.fire));
+            assert_eq!(p.dir, q.dir.opposite());
+            let mut one: Vec<_> = w.bombs.iter().map(|b| (b.pos, b.fuse)).collect();
+            let mut two: Vec<_> = w.bombs.iter().map(|b| (turn(b.pos), b.fuse)).collect();
+            one.sort();
+            two.sort();
+            assert_eq!(one, two, "seed {seed} tick {}", w.tick);
+            assert!(w.tiles.iter().eq(w.tiles.iter().rev()));
+            for k in kinds(&w) {
+                kicks += u32::from(k == EventKind::Kick);
+                throws += u32::from(k == EventKind::Throw);
+            }
+        }
+        assert_eq!(w.result.unwrap().winner, None);
+    }
+    assert!(kicks > 100 && throws > 100);
+}
+#[test]
+fn same_seed_and_input_repeat_exactly() {
+    for seed in 0..50 {
+        let run = || {
+            let mut w = World::new(Rules::default(), seed, 0);
+            let mut decks = [seed, seed + 99];
+            let mut held = [(go(Stay), 0); 2];
+            let mut log = vec![];
+            while w.result.is_none() && w.tick < 3000 {
+                let a = [0, 1].map(|i| wander(&mut decks[i], &mut held[i]));
+                w.step(&a);
+                log.extend(w.events.clone());
+            }
+            (w.tick, w.result.clone(), w.players[0].pos, log)
+        };
+        assert!(run() == run());
+    }
+}
+#[test]
+fn digest_covers_the_simulation_only() {
+    let r = Rules::default();
+    let with = |f: fn(&mut Rules)| {
+        let mut r = r.clone();
+        f(&mut r);
+        r.digest()
+    };
+    assert_eq!(with(|r| r.wins = 5), r.digest());
+    assert_eq!(with(|r| r.ready_ms = 1), r.digest());
+    assert_ne!(with(|r| r.slide = 170), r.digest());
+    assert_ne!(with(|r| r.fuse = 120), r.digest());
+    assert_ne!(with(|r| r.shrink = true), r.digest());
+}

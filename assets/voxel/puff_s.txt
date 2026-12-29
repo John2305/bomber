@@ -1,0 +1,22 @@
+# puff s: a single ball of pollen.
+model puff_s
+
+part main
+joint 0 0 0
+pivot 2 0 2
+size 4 3 4
+layer 0
+....
+.RR.
+.RR.
+....
+layer 1
+.QR.
+RQRQ
+RRQQ
+.RQ.
+layer 2
+.QQ.
+QQQQ
+QQQQ
+.QQ.

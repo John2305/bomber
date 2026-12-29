@@ -1,0 +1,466 @@
+# How tide moves: round, bouncy, everything on her follows a moment late.
+# Format: see ../README.md. Ticks are 1/60 s. rot = degrees (x forward, y turn, z sideways), pos = cubes.
+
+clip idle
+length 96
+loop
+key 0
+  bow   rot 0 0 0
+  body  pos 0 0 0    rot 0 0 0
+  head  rot -8 0 0
+  hair  rot 5 0 0    scale 1
+  lock  rot 6 0 0
+  arm_l rot -4 0 6
+  arm_r rot -4 0 -6
+  skirt rot 0 0 0    scale 1
+  leg_l rot 0 0 0    pos 0 0 0
+  leg_r rot 0 0 0    pos 0 0 0
+key 28
+  arm_l rot -7 0 12
+  arm_r rot -7 0 -12
+key 32
+  body  pos 0 -0.8 0
+  head  rot -5 0 2
+  skirt scale 1.05 0.96 1.05
+key 42
+  bow   rot 5 0 0
+  hair  rot 8 0 -2   scale 1.04 0.98 1.02
+  lock  rot 3 0 -3
+key 64
+  body  pos 0 0.2 0
+  head  rot -9 0 -1
+  skirt scale 0.98 1.02 0.98
+key 74
+  bow   rot -2 0 0
+  hair  rot 3 0 1    scale 0.98 1.01 1
+key 0 step
+  glad  scale 0
+key 70 step
+  glad  scale 1 1 0.2
+key 75 step
+  glad  scale 0
+
+clip walk
+length 24
+loop
+stride 32
+key 0
+  bow   rot 10 0 0
+  body  pos 0 -0.8 0   rot 5 -7 0
+  head  rot -12 5 0
+  arm_l rot 34 0 14
+  arm_r rot -40 0 -14
+  hair  rot 15 4 0
+  lock  rot 16 0 0
+  skirt rot 3 -4 0     scale 1.05 0.97 1.05
+key 4
+  bow   rot 17 0 -5
+  hair  rot 19 6 -4
+  lock  rot 20 0 -4
+  skirt rot 6 -3 3
+key 6
+  body  pos 0 1.6 0    rot 7 0 5
+  head  rot -14 0 -4
+  arm_l rot -4 0 18
+  arm_r rot -4 0 -18
+  skirt scale 0.98 1.03 0.98
+key 12
+  bow   rot 10 0 0
+  body  pos 0 -0.8 0   rot 5 7 0
+  head  rot -12 -5 0
+  arm_l rot -40 0 14
+  arm_r rot 34 0 -14
+  hair  rot 15 -4 0
+  lock  rot 16 0 0
+  skirt rot 3 4 0      scale 1.05 0.97 1.05
+key 16
+  bow   rot 17 0 5
+  hair  rot 19 -6 4
+  lock  rot 20 0 4
+  skirt rot 6 3 -3
+key 18
+  body  pos 0 1.6 0    rot 7 0 -5
+  head  rot -14 0 4
+  arm_l rot -4 0 18
+  arm_r rot -4 0 -18
+  skirt scale 0.98 1.03 0.98
+
+# legs: ticks 0 to 12 the left foot stands and slides back exactly as fast as she moves on, then it swings; right the other way round
+key 0 linear
+  leg_l rot -24 0 0   pos 0 0.4 4.4
+  leg_r rot 24 0 0   pos 0 1.3 -4.3
+key 3 linear
+  leg_l rot -12 0 0   pos 0 0.4 2.2
+  leg_r rot 27 0 0   pos 0 3.6 -1.5
+key 6 linear
+  leg_l rot 0 0 0   pos 0 0 0
+  leg_r rot 14 0 0   pos 0 4.1 2.2
+key 9 linear
+  leg_l rot 12 0 0   pos 0 0.8 -2.1
+  leg_r rot -7 0 0   pos 0 2.6 4.6
+key 12 linear
+  leg_l rot 24 0 0   pos 0 1.3 -4.3
+  leg_r rot -24 0 0   pos 0 0.4 4.4
+key 15 linear
+  leg_l rot 27 0 0   pos 0 3.6 -1.5
+  leg_r rot -12 0 0   pos 0 0.4 2.2
+key 18 linear
+  leg_l rot 14 0 0   pos 0 4.1 2.2
+  leg_r rot 0 0 0   pos 0 0 0
+key 21 linear
+  leg_l rot -7 0 0   pos 0 2.6 4.6
+  leg_r rot 12 0 0   pos 0 0.8 -2.1
+
+# Laid over idle or walk: only the parts named here change.
+clip place
+length 14
+over
+key 0
+  bow   rot 0 0 0
+  body  pos 0 0 0      rot 0 0 0
+  head  rot -8 0 0
+  arm_l rot -4 0 6
+  arm_r rot -4 0 -6
+  skirt rot 0 0 0      scale 1
+  hair  rot 5 0 0
+key 4 out
+  bow   rot -26 0 0
+  body  pos 0 -3.4 0.6 rot 30 0 0
+  head  rot -24 0 0
+  arm_l rot -84 0 -16
+  arm_r rot -84 0 16
+  skirt rot -22 0 0    scale 1.16 0.82 1.16
+  hair  rot -14 0 0
+key 8
+  bow   rot -8 0 0
+  body  pos 0 -2.8 0.4 rot 24 0 0
+  arm_l rot -66 0 10
+  arm_r rot -66 0 -10
+  hair  rot 16 0 0
+key 14
+  bow   rot 0 0 0
+  body  pos 0 0 0      rot 0 0 0
+  head  rot -8 0 0
+  arm_l rot -4 0 6
+  arm_r rot -4 0 -6
+  skirt rot 0 0 0      scale 1
+  hair  rot 5 0 0
+
+clip kick
+length 18
+over
+key 0
+  bow   rot 0 0 0
+  body  pos 0 0 0      rot 0 0 0
+  head  rot -8 0 0
+  arm_l rot -4 0 6
+  arm_r rot -4 0 -6
+  leg_l rot 0 0 0      pos 0 0 0
+  leg_r rot 0 0 0      pos 0 0 0
+  hair  rot 5 0 0
+  skirt rot 0 0 0
+key 4 out
+  bow   rot 26 0 0
+  leg_r rot -96 0 0    pos 0 2 1.5
+  leg_l rot 8 0 0
+  body  pos 0 1.4 -1   rot -20 -12 4
+  head  rot 2 6 0
+  arm_l rot 20 0 74
+  arm_r rot -30 0 -70
+  hair  rot 30 0 0
+  skirt rot -26 0 0
+key 10
+  bow   rot 6 0 0
+  leg_r rot -80 0 0    pos 0 2 1.5
+  body  pos 0 0.4 -0.6 rot -14 -8 2
+  hair  rot 6 0 0
+key 18
+  bow   rot 0 0 0
+  body  pos 0 0 0      rot 0 0 0
+  head  rot -8 0 0
+  arm_l rot -4 0 6
+  arm_r rot -4 0 -6
+  leg_l rot 0 0 0      pos 0 0 0
+  leg_r rot 0 0 0      pos 0 0 0
+  hair  rot 5 0 0
+  skirt rot 0 0 0
+
+# Leaning on a pillar with both hands, feet scrabbling. From here a bomb is thrown.
+clip push
+length 36
+loop
+key 0
+  bow   rot -20 0 0
+  body  pos 0 -1.4 -0.6 rot 20 0 0
+  head  rot -22 0 3
+  arm_l rot -104 0 4     pos 1 0 3.5
+  arm_r rot -104 0 -4    pos -1 0 3.5
+  leg_l rot 34 0 0     pos 0 -0.4 -1
+  leg_r rot -8 0 0     pos 0 0 0
+  hair  rot -4 0 0
+  lock  rot -8 0 0
+  skirt rot 4 0 0      scale 1.03 0.98 1.03
+key 9
+  bow   rot -25 0 3
+  body  pos 0 -0.6 0.4 rot 25 0 2
+  head  rot -28 0 0
+key 13
+  hair  rot 4 0 0
+key 18
+  bow   rot -20 0 0
+  body  pos 0 -1.4 -0.6 rot 20 0 0
+  head  rot -22 0 -3
+  leg_l rot -8 0 0     pos 0 0 0
+  leg_r rot 34 0 0     pos 0 -0.4 -1
+  hair  rot -4 0 0
+key 27
+  bow   rot -25 0 -3
+  body  pos 0 -0.6 0.4 rot 25 0 -2
+  head  rot -28 0 0
+key 31
+  hair  rot 4 0 0
+
+# The bomb leaves her hands at tick 0, so the arms start high.
+clip throw
+length 24
+key 0
+  bow   rot 14 0 0
+  body  pos 0 1.5 -1   rot -16 0 0
+  head  rot -14 0 0
+  arm_l rot -158 0 10    pos 1 3 5
+  arm_r rot -158 0 -10   pos -1 3 5
+  leg_l rot 12 0 0     pos 0 0 0
+  leg_r rot -14 0 0    pos 0 0 0
+  hair  rot 24 0 0
+  lock  rot 20 0 0
+  skirt rot -10 0 0    scale 0.96 1.05 0.96
+key 5 out
+  bow   rot -24 0 0
+  body  pos 0 3 1.5    rot 26 0 0
+  head  rot -26 0 0
+  arm_l rot -76 0 12     pos 1 1 3
+  arm_r rot -76 0 -12    pos -1 1 3
+  leg_l rot 30 0 0     pos 0 2.4 0
+  leg_r rot -20 0 0    pos 0 2.6 0
+  hair  rot -18 0 0
+  lock  rot -20 0 0
+  skirt rot 14 0 0     scale 1.02
+key 12
+  bow   rot 6 0 0
+  body  pos 0 -1.6 1   rot 18 0 0
+  head  rot -18 0 0
+  arm_l rot -30 0 34     pos 0 0 0
+  arm_r rot -30 0 -34    pos 0 0 0
+  leg_l rot 14 0 0     pos 0 -0.2 0
+  leg_r rot -14 0 0    pos 0 -0.2 0
+  hair  rot 22 0 0
+  lock  rot 16 0 0
+  skirt rot 0 0 0      scale 1.12 0.88 1.12
+key 24
+  bow   rot 0 0 0
+  body  pos 0 0 0      rot 0 0 0
+  head  rot -8 0 0
+  arm_l rot -4 0 6
+  arm_r rot -4 0 -6
+  leg_l rot 0 0 0      pos 0 0 0
+  leg_r rot 0 0 0      pos 0 0 0
+  hair  rot 5 0 0
+  lock  rot 6 0 0
+  skirt rot 0 0 0      scale 1
+
+# One small hop, one big hop with a whole turn.
+clip win
+length 84
+loop
+key 0
+  bow   rot -10 0 0
+  root  pos 0 0 0      rot 0 0 0
+  body  pos 0 -2.4 0   rot 12 0 0
+  head  rot -20 0 0
+  arm_l rot -30 0 24     pos 0 0 0
+  arm_r rot -30 0 -24    pos 0 0 0
+  leg_l rot 0 0 0      pos 0 0 0
+  leg_r rot 0 0 0      pos 0 0 0
+  hair  rot 2 0 0      scale 1
+  lock  rot 6 0 0
+  skirt rot 0 0 0      scale 1.12 0.86 1.12
+key 9 out
+  bow   rot -18 0 0
+  root  pos 0 6 0      rot 0 0 0
+  body  pos 0 1 0      rot -6 0 0
+  head  rot -16 0 8
+  arm_l rot -20 0 122    pos 3 2 4
+  arm_r rot -20 0 -122   pos -3 2 4
+  leg_l rot 22 0 0
+  leg_r rot -22 0 0
+  hair  rot -4 0 0     scale 1.08 0.94 1.04
+  skirt scale 0.94 1.08 0.94
+key 18 in
+  bow   rot 14 0 0
+  root  pos 0 0 0
+  body  pos 0 0 0      rot 0 0 0
+  leg_l rot 0 0 0
+  leg_r rot 0 0 0
+  hair  rot 12 0 0     scale 1
+key 26 smooth
+  bow   rot -12 0 0
+  root  pos 0 0 0      rot 0 0 0
+  body  pos 0 -3 0     rot 14 0 0
+  head  rot -22 0 0
+  arm_l rot 20 0 40      pos 1 0 0
+  arm_r rot 20 0 -40     pos -1 0 0
+  hair  rot 0 0 0
+  skirt scale 1.16 0.82 1.16
+key 40 out
+  bow   rot 24 0 0
+  root  pos 0 11 0
+  body  pos 0 1 0      rot -8 0 0
+  head  rot -18 0 -6
+  arm_l rot -10 0 128    pos 3 3 4
+  arm_r rot -10 0 -128   pos -3 3 4
+  leg_l rot -30 0 0
+  leg_r rot 30 0 0
+  hair  rot 16 0 0     scale 1.16 0.9 1.12
+  lock  rot 10 0 -20
+  skirt scale 1.12 0.96 1.12
+key 54
+  bow   rot 12 0 0
+  root  rot 0 360 0
+key 54 in
+  root  pos 0 0 0
+  leg_l rot 0 0 0
+  leg_r rot 0 0 0
+  hair  rot 14 0 0     scale 1
+key 60 out
+  bow   rot -8 0 0
+  body  pos 0 -2.2 0   rot 6 0 0
+  arm_l rot -14 0 104    pos 3 2 4
+  arm_r rot -14 0 -104   pos -3 2 4
+  hair  rot -4 0 0
+  lock  rot 0 0 0
+  skirt scale 1.14 0.86 1.14
+key 70
+  bow   rot 0 0 0
+  body  pos 0 0.4 0    rot 0 0 0
+  head  rot -14 0 10
+  arm_l rot -16 0 124    pos 3 3 4
+  arm_r rot -16 0 -124   pos -3 3 4
+  skirt scale 0.98 1.02 0.98
+key 84 step
+  root  rot 0 360 0
+key 0 step
+  glad  scale 1 1 0.2
+
+# Thrown up by the blast, lands flat on her back, one last bounce.
+clip die
+length 60
+key 0
+  bow   rot 0 0 0
+  root  pos 0 0 0      rot 0 0 0
+  body  pos 0 0 0      rot 0 0 0
+  head  rot -8 0 0
+  arm_l rot -4 0 6
+  arm_r rot -4 0 -6
+  leg_l rot 0 0 0
+  leg_r rot 0 0 0
+  hair  rot 5 0 0      scale 1
+  lock  rot 6 0 0
+  skirt rot 0 0 0      scale 1
+key 10 linear
+  root  rot -20 230 0
+key 17 linear
+  root  rot -38 360 0
+key 10 out
+  bow   rot -20 0 0
+  root  pos 0 14 -1
+  arm_l rot -40 0 130
+  arm_r rot -40 0 -130
+  leg_l rot -30 0 24
+  leg_r rot 30 0 -24
+  head  rot -26 0 0
+  hair  rot -30 0 0    scale 1.12 0.95 1.1
+  skirt rot 0 0 0      scale 1.2 0.8 1.2
+key 24 linear
+  root  rot -88 360 0
+key 24 in
+  bow   rot 4 0 0
+  root  pos 0 7 4
+  arm_l rot -10 0 100
+  arm_r rot -10 0 -100
+  leg_l rot -16 0 16
+  leg_r rot -10 0 -16
+  head  rot 6 0 10
+  hair  rot -34 0 0    scale 1.2 1 0.7
+  skirt scale 1
+key 30 out
+  root  pos 0 10 4     rot -80 360 0
+  leg_l rot -50 0 16
+  leg_r rot -44 0 -16
+key 36 in
+  root  pos 0 7 4      rot -88 360 0
+  leg_l rot -4 0 18
+  leg_r rot -2 0 -18
+  arm_l rot 0 0 84
+  arm_r rot 0 0 -84
+key 60
+  head  rot 4 0 16
+  arm_l rot 0 0 78
+key 0 step
+  dizzy scale 0
+key 5 step
+  dizzy scale 1 1 0.2
+
+# Floats down with the skirt for a parachute, lands, waves.
+clip spawn
+length 84
+key 0
+  bow   rot -40 0 0
+  root  pos 0 90 0     rot 0 -180 0
+  body  pos 0 0 0      rot 0 0 0
+  head  rot 6 0 0
+  arm_l rot -10 0 124    pos 3 2 4
+  arm_r rot -10 0 -124   pos -3 2 4
+  leg_l rot -20 0 0    pos 0 0 0
+  leg_r rot 16 0 0     pos 0 0 0
+  hair  rot -30 0 0    scale 1.2 0.95 1.2
+  lock  rot 0 0 -30
+  skirt rot 0 0 0      scale 1.35 0.85 1.35
+key 34 out
+  bow   rot -24 0 0
+  root  pos 0 0 0      rot 0 0 0
+  body  pos 0 0 0
+  leg_l rot 0 0 0
+  leg_r rot 0 0 0
+  arm_l rot -10 0 90
+  arm_r rot -10 0 -90
+key 40
+  bow   rot 14 0 0
+  body  pos 0 -4 0     rot 18 0 0
+  head  rot -24 0 0
+  arm_l rot -10 0 40     pos 0 0 0
+  arm_r rot -10 0 -40    pos 0 0 0
+  hair  rot 18 0 0     scale 1.05
+  lock  rot 6 0 0
+  skirt scale 1.24 0.76 1.24
+key 47
+  bow   rot 0 0 0
+  body  pos 0 0.8 0    rot -3 0 0
+  head  rot -10 0 6
+  arm_l rot -30 0 128    pos 3 2 4
+  arm_r rot -4 0 -14
+  hair  rot 2 0 0      scale 1
+  skirt scale 0.96 1.05 0.96
+key 54
+  arm_l rot -30 0 96     pos 3 2 4
+key 61
+  arm_l rot -30 0 128    pos 3 2 4
+key 68
+  arm_l rot -30 0 96     pos 3 2 4
+  head  rot -10 0 6
+key 84
+  body  pos 0 0 0      rot 0 0 0
+  head  rot -8 0 0
+  arm_l rot -4 0 6       pos 0 0 0
+  arm_r rot -4 0 -6
+  hair  rot 5 0 0
+  skirt scale 1

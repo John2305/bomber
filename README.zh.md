@@ -1,0 +1,86 @@
+[English](README.md) | **简体中文** | [日本語](README.ja.md)
+
+# BOMBER
+
+一台电脑上两个人对打的炸弹游戏，场地是一小块丛林。从石柱到两个小人，全是小方块堆出来的。可以两个人用同一个键盘打，
+可以跟电脑打，也可以坐着看两个电脑打。
+
+![丛林里的一局](docs/images/play.jpg)
+
+跟别的炸弹游戏不一样的地方：
+
+- **开局人人会踢。** 朝炸弹走，它就滚出去，撞上东西才停。对面可以一脚踢回来。
+- **炸弹能扔过石柱。** 顶着石柱按炸弹键，炸弹落到柱子后面。那里已经有一颗的话，再往前弹一次。
+- **开局不磨蹭。** 每人头四颗是种子荚，一秒就开，只炸箱子，不伤人。
+- **电脑玩家是单独的程序。** 它看到的跟人在屏幕上看到的一样多，用一套很短的文字协议回答按什么键。用什么语言写都行。
+
+这是第一版：一张地图，还没有声音，菜单是中文。不同画风的地图、声音、更多语言正在做。BOMBER 是暂时的名字。
+
+| | |
+|---|---|
+| ![标题](docs/images/title.jpg) | ![连着爆](docs/images/chain.jpg) |
+| 标题 | 一颗引爆一颗 |
+| ![扔到半空](docs/images/throw.jpg) | ![结果](docs/images/result.jpg) |
+| 扔过石柱，落点有标记 | 一场打完 |
+
+## 怎么玩起来（Windows）
+
+到 [Releases](../../releases) 下载 `BOMBER-v0.1.0-windows.zip`，解压，双击 `bomber-game.exe`。标题画面按两下回车，就跟电脑开打。
+想两个人打，在对战设置里把右边的「谁来玩」改成「键盘」。
+
+自己编译：装好 [Rust](https://rustup.rs/) 1.100.1（MSVC 工具链），在仓库文件夹里用 PowerShell 运行：
+
+```powershell
+cargo build --release --locked --workspace --bins
+Copy-Item target/release/bomber-bot-basic.exe bots/basic/
+target/release/bomber-game.exe
+```
+
+## 玩法
+
+| | 左边 | 右边 |
+|---|---|---|
+| 走 | W A S D | 方向键 |
+| 放炸弹 | 空格 | 回车 |
+
+一个人玩时，两套键都能用。
+
+- 站在火里就倒下，自己的火也算。最后站着的赢这一局，一起倒下算平局。先赢三局。
+- 箱子里藏着道具：小椰子多放一颗，辣椒火更远，羽毛跑更快。中间的大彩蛋里一定有东西。
+- 朝炸弹走就是踢。正对石柱顶住，再按炸弹键，就是扔。
+- P 或 Esc 暂停，F11 全屏。看电脑对打时，1、2、4 调快慢。
+
+开打前可以改几胜、几分钟、炸弹几秒、要不要缩圈。别的数字都在 [config/rules.toml](config/rules.toml)，对战中按 F5 重新读。
+
+## 写一个自己的电脑玩家
+
+在 `bots/` 下面建一个文件夹，放进程序和 [bot.toml](bots/basic/bot.toml)，菜单里就会多出它。游戏每秒发给它 15 次场上的样子，
+一行 JSON，它回一行：往哪走，按不按炸弹。它的回答要过 8 步才生效，也就是一秒的十分之一多一点。
+[协议](docs/bot-protocol.md)很短，[例子](bot-basic/src/main.rs)里全用到了。
+
+`bomber-runner.exe` 不开画面，一口气打几百局，数谁赢了、怎么赢的：
+
+```powershell
+.\bomber-runner.exe --left Basic --right Basic --rounds 200 --seed 1 --jobs 4 --out replays
+```
+
+## 技术上
+
+- 用 Rust 写。[规则](docs/rules.md)单独是一个库，只用整数，同样的按键永远得到同样的一局。所以回放只存种子和按键，
+  每一局存完都会重跑一遍来核对。
+- 画面用 [Bevy](https://bevyengine.org/) 0.20.1。它只读规则的状态，不改，见[说明](docs/display.md)。
+- [模型和动作](assets/voxel/README.md)都是文字文件，改一个字母，就有一个方块换颜色。
+- 一张地图是一个[文件](assets/themes/jungle.toml)，写着用哪些模型、什么光、什么颜色。
+
+`core/` 规则，`protocol/` 跟电脑玩家说话，`runner/` 不开画面的对战，`bot-basic/` 电脑玩家的例子，`game/` 游戏本体，
+`assets/` 模型和地图，`tools/` 做模型的小程序。
+
+测试：`cargo test --release --locked`
+
+## 怎么做出来的
+
+代码是跟 AI 编程助手一起写的。规则是作者想的，留什么、改什么也由作者决定。
+
+## 许可
+
+[MIT](LICENSE)。Windows 程序里用到的库和它们的许可列在 [LICENSES/libraries.txt](LICENSES/libraries.txt)。

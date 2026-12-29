@@ -1,0 +1,103 @@
+**English** | [简体中文](README.zh.md) | [日本語](README.ja.md)
+
+# BOMBER
+
+A bomb duel for two on one PC, played on a small jungle board. Everything in it, from the pillars to the two
+fighters, is built from little cubes. Play against a friend at the same keyboard, against a computer player, or lean
+back and let two computer players fight.
+
+![A round in the jungle](docs/images/play.jpg)
+
+What makes it its own game:
+
+- **Everybody kicks from the start.** Walk into a bomb and it rolls away until something stops it. The other player can
+  kick it straight back.
+- **Bombs fly over pillars.** Push against a pillar, press the bomb key, and the bomb lands on the other side. If a bomb
+  already lies there, it bounces on to the next place.
+- **No slow opening.** The first four bombs of each player are seed pods. They burst after one second, clear boxes and
+  hurt nobody.
+- **Computer players are separate programs.** They get what a person sees on the screen and answer with key presses,
+  over a small text protocol. Write one in any language.
+
+This is the first version. It has one map and no sound yet, and its menus are in Chinese. More maps in different styles,
+sound and more languages are being made. BOMBER is a working title.
+
+| | |
+|---|---|
+| ![Title](docs/images/title.jpg) | ![Bombs setting each other off](docs/images/chain.jpg) |
+| The title | Bombs set each other off, one after another |
+| ![A bomb in the air](docs/images/throw.jpg) | ![Result](docs/images/result.jpg) |
+| Thrown over a pillar, with the landing place marked | The end of a match |
+
+## Running it (Windows)
+
+Download `BOMBER-v0.1.0-windows.zip` from the [Releases page](../../releases), unzip it and double-click
+`bomber-game.exe`. On the title press Enter twice to start a match against the computer. The right side of the page of
+settings (右边) is the second player: with the arrow keys it can be changed from 基础电脑 (basic computer player) to 键盘
+(keyboard).
+
+To build it yourself, install [Rust](https://rustup.rs/) 1.100.1 with the MSVC toolchain and run in PowerShell, in the
+folder of the repository:
+
+```powershell
+cargo build --release --locked --workspace --bins
+Copy-Item target/release/bomber-bot-basic.exe bots/basic/
+target/release/bomber-game.exe
+```
+
+## How to play
+
+| | Left player | Right player |
+|---|---|---|
+| Walk | W A S D | Arrow keys |
+| Bomb | Space | Enter |
+
+Alone at the keyboard you may use either set.
+
+- Fire kills whoever stands in it, its owner included. The last one standing wins the round, dying together is a draw.
+  First to three rounds.
+- Boxes hide pickups: a small coconut for one more bomb, a chili for longer fire, a feather for quicker feet. The big
+  painted eggs in the middle always hold something.
+- To kick, walk into a bomb. To throw, push squarely against a pillar and press the bomb key.
+- P or Escape pauses, F11 switches full screen. While two computer players fight, 1, 2 and 4 set the speed.
+
+The number of rounds, the time, the fuse and a shrinking field can be changed before a match. All other numbers are in
+[config/rules.toml](config/rules.toml), F5 reads the file again during a match.
+
+## Write your own computer player
+
+Put a program and a [bot.toml](bots/basic/bot.toml) into a folder under `bots/` and it shows up in the menu. Fifteen
+times a second it gets a line of JSON with the board and sends one back with a direction and the bomb key. Its answer
+counts eight ticks later, a little more than a tenth of a second. The [protocol](docs/bot-protocol.md) is short, and the
+[example player](bot-basic/src/main.rs) shows all of it.
+
+`bomber-runner.exe` plays hundreds of rounds without a picture and counts who won and how:
+
+```powershell
+.\bomber-runner.exe --left Basic --right Basic --rounds 200 --seed 1 --jobs 4 --out replays
+```
+
+## Technical notes
+
+- Written in Rust. The [rules](docs/rules.md) are a library of their own that uses whole numbers only. The same keys
+  always give the same round, so a replay is just the seed and the keys, and every saved round is played again to check
+  it.
+- The picture is made with [Bevy](https://bevyengine.org/) 0.20.1. It reads the state of the rules and never changes it,
+  see [how](docs/display.md).
+- The [models and movements](assets/voxel/README.md) are text files. Change a letter, and a cube changes its color.
+- A map is one [file](assets/themes/jungle.toml) that says which models, light and colors to use.
+
+`core/` rules, `protocol/` connection to computer players, `runner/` matches without a picture, `bot-basic/` the example
+player, `game/` the game itself, `assets/` models and maps, `tools/` small programs for making models.
+
+Tests: `cargo test --release --locked`
+
+## How this was made
+
+The code was written together with AI coding assistants. The author came up with the rules and decides what stays and
+what changes.
+
+## License
+
+[MIT](LICENSE). The libraries in the Windows program and their licenses are listed in
+[LICENSES/libraries.txt](LICENSES/libraries.txt).

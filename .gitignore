@@ -1,0 +1,8 @@
+/dist/
+/target/
+/bots.local.toml
+logs/
+replays/
+*.exe
+*.pdb
+/settings.toml

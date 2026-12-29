@@ -1,0 +1,55 @@
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+use bevy::{
+    prelude::*,
+    window::{MonitorSelection, PresentMode, PrimaryWindow, WindowMode},
+};
+use bomber_game::{DisplayPlugin, session::Session};
+use std::path::PathBuf;
+
+fn mode(fullscreen: bool) -> WindowMode {
+    if fullscreen {
+        WindowMode::BorderlessFullscreen(MonitorSelection::Current)
+    } else {
+        WindowMode::Windowed
+    }
+}
+/// Follow the settings, and leave when asked to.
+fn window(
+    s: Res<Session>,
+    mut windows: Query<&mut Window, With<PrimaryWindow>>,
+    mut exit: MessageWriter<AppExit>,
+) {
+    if s.quit {
+        exit.write(AppExit::Success);
+    }
+    for mut w in &mut windows {
+        let wanted = mode(s.settings.fullscreen);
+        if w.mode != wanted {
+            w.mode = wanted;
+        }
+    }
+}
+
+fn main() {
+    let args: Vec<_> = std::env::args_os().collect();
+    let file = args
+        .windows(2)
+        .find(|a| a[0] == "--replay")
+        .map(|v| PathBuf::from(&v[1]));
+    let state = Session::new(file.as_deref());
+    App::new()
+        .add_plugins(DefaultPlugins.set(WindowPlugin {
+            primary_window: Some(Window {
+                title: state.language["title"].clone(),
+                resolution: (1280, 720).into(),
+                mode: mode(state.settings.fullscreen),
+                present_mode: PresentMode::AutoVsync,
+                ..default()
+            }),
+            ..default()
+        }))
+        .insert_resource(state)
+        .add_plugins(DisplayPlugin)
+        .add_systems(Last, window)
+        .run();
+}

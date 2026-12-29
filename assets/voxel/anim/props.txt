@@ -1,0 +1,150 @@
+# How the things move. Every thing has a part called main; pivots sit on the ground in the middle of the tile,
+# for items in their own middle. Format: see ../README.md.
+
+# items: tipped back towards the camera, bobbing and swaying, never turned far enough to hide their face
+# (the part `nut` of item_bomb is turned back, so that the coconut stays upright)
+clip item
+length 120
+loop
+key 0
+  nut  rot 35 0 0
+  main rot -35 -16 0   pos 0 3 0
+key 30
+  main rot -35 0 4     pos 0 5 0
+key 60
+  main rot -35 16 0    pos 0 3 0
+key 90
+  main rot -35 0 -4    pos 0 1.4 0
+
+clip item_appear
+length 20
+key 0
+  nut  rot 35 0 0
+  main scale 0.1       pos 0 -4 0   rot -35 -180 0
+key 12 out
+  main scale 1.25      pos 0 9 0    rot -35 0 0
+key 20
+  main scale 1         pos 0 3 0    rot -35 -16 0
+
+clip halo
+length 120
+loop
+key 0
+  main rot 0 0 0       scale 1
+key 60
+  main scale 1.08 1 1.08
+key 120 linear
+  main rot 0 90 0
+
+# bombs: one swell. Play it at speed 1 while calm, 1.6 when red, 3 when glowing.
+clip swell
+length 30
+loop
+key 0
+  main scale 1
+key 12
+  main scale 1.09 1.05 1.09
+key 18
+  main scale 1.09 1.05 1.09
+key 30
+  main scale 1
+
+# a bomb set down, landing after a throw or stopping after a kick
+clip drop
+length 12
+key 0
+  main scale 0.86 1.2 0.86
+key 4 out
+  main scale 1.18 0.78 1.18
+key 8
+  main scale 0.95 1.07 0.95
+key 12
+  main scale 1
+
+# kicked or flying: rolls about its own middle, 9 tiles a second
+clip roll
+length 14
+loop
+key 0
+  main rot 0 0 0
+key 14 linear
+  main rot 360 0 0
+
+clip spark
+length 12
+loop
+key 0 step
+  main rot 0 0 0       scale 1
+key 3 step
+  main rot 90 90 0     scale 1.25
+key 6 step
+  main rot 0 180 90    scale 0.9
+key 9 step
+  main rot 90 0 180    scale 1.15
+
+# fire and pollen: 18 ticks from the bang to the last flicker. Swap the a and b models every 3 ticks.
+clip blaze
+length 18
+key 0
+  main scale 0.7 0.35 0.7
+key 2 out
+  main scale 1.06 1.25 1.06
+key 6
+  main scale 1 1 1
+key 12
+  main scale 1 0.92 1
+key 18 in
+  main scale 0.72 0.15 0.72
+
+# a box while it burns; swap in its break_ model at the end
+clip burn
+length 18
+key 0
+  main rot 0 0 0       scale 1
+key 3
+  main rot 0 0 5       scale 1.07 0.94 1.07
+key 7
+  main rot 0 0 -5      scale 1.02
+key 11
+  main rot 0 0 5       scale 1.06 0.96 1.06
+key 15
+  main rot 0 0 -4      scale 1.03
+key 18
+  main rot 0 0 0       scale 1.12 0.9 1.12
+
+# the big eggs give a small shake now and then
+clip egg
+length 180
+loop
+key 0
+  main rot 0 0 0
+key 140
+  main rot 0 0 0
+key 146
+  main rot 0 0 6
+key 152
+  main rot 0 0 -6
+key 158
+  main rot 0 0 4
+key 164
+  main rot 0 0 0
+
+# thorns: thorn_1 throbs for the second of warning, then thorn_2 for 4 ticks, then thorn_3
+clip thorn_warn
+length 20
+loop
+key 0
+  main scale 1 1 1
+key 10
+  main scale 1.08 1.7 1.08
+key 20
+  main scale 1 1 1
+
+clip thorn_grow
+length 14
+key 0
+  main scale 0.7 0.2 0.7
+key 6 out
+  main scale 1.04 1.18 1.04
+key 14
+  main scale 1

@@ -1,0 +1,45 @@
+# Simulation rules
+
+The authoritative entry point is [World::step](../core/src/lib.rs). All distances and timers use integers. One second contains 60 ticks. A cell measures 1,200 units and the top-left center is (600, 600). Coordinates increase right and down. The defaults are embedded from [rules.toml](../config/rules.toml). A file in the working directory overrides them.
+
+## Field
+
+The 13 by 11 interior has an impassable boundary and a pillar at every odd-column, odd-row intersection. The two starts are (0,0) and (12,10), with their two neighbors reserved. Starts rotate every round, including draws. A seeded shuffle selects 40 opposite pairs of boxes. Two pairs within columns 4 through 8 and rows 3 through 7 are special. A fifth special box occupies (6,5).
+
+Each row-major half excluding the center gets four capacity, four range and three speed upgrades, shuffled independently. Special boxes are filled first. The center gets a separate random upgrade. Players collect in the cell of their center. Simultaneous collectors all gain the upgrade. Even a capped player consumes it.
+
+## Movement and turning
+
+A player starts at 80 units per tick, gains 16 per speed upgrade and can take three increases. Players can overlap. The center decides which cell a player occupies, and a center never rests exactly on a cell border.
+
+The newest held direction has priority. If its way is blocked, the second held direction applies. If the newest direction is blocked by anything other than a pillar, the second one may also push against a pillar. The second direction is ignored when it is the opposite of the first, and while a charge that was just kicked is still rolling out of the next cell.
+
+A turn combines forward movement and lateral correction within one speed budget. Facing a pillar, a player slides to the nearer junction and turns there when any of these holds:
+
+- The offset from the pillar's axis is at least `turn_percent` of a cell (35).
+- The player is running and the junction ahead is within `lookahead` ticks of travel (9).
+- The player is running and passed the junction no more than `lookbehind` ticks of travel ago (7).
+
+A player still counts as running for `coast` ticks (4) after coming to a halt, so releasing one key shortly before pressing the next makes no difference. In every other case the player squares up with the pillar and pushes against it. An early press only counts while it is held.
+
+## Charges
+
+One press requests one charge in the current cell, before movement. A failed request is retried for `buffer` more ticks (6). Concurrent requests from one cell cancel. Capacity starts at one and caps at six. Range starts at two and caps at eight. The first four charges per player per round have a 60-tick fuse and harmless fire. Later charges use 150 ticks by default, with 120 and 180 also selectable. A player standing on a charge can leave its cell but not return.
+
+**Kicking.** From the adjacent center, walking toward a resting charge kicks it if the cell beyond is free of obstacles, charges and players. A player holding a second direction still goes to the center and kicks. Conflicting directions cancel. The charge slides at 176 units per tick. It stops at the center before an obstacle, another charge or a player. If the way closes after it has passed the center, it rolls back to that center at the same speed. Two charges entering the same cell in the same tick both roll back. It crosses pickups and detonates on entering fire. The slide speed must never place a charge exactly on a cell border, because such a charge would behave differently by direction. The rules loader rejects such values.
+
+**Throwing.** Press while pushing against a pillar to throw over it. A press while still squaring up waits for the center, and other directions have no effect for those few ticks. If the throw is impossible at the press or at the center, the charge is dropped at the feet. The request ends when the player leaves the pillar or when the buffer runs out, so a running player never throws. The first flight travels two cells in 24 ticks. A charge occupying the landing cell forces another two-cell hop in 18 ticks. The landing cell is checked again upon arrival, including simultaneous arrivals. A charge that can neither land nor hop on explodes there. Flight ignores occupancy and fire en route. The fuse keeps running, and an expired airborne charge explodes upon landing. Landing on fire detonates immediately. A player under the landing can leave.
+
+## Fire and round resolution
+
+All charges due together trace full crosses against the same map. Walls, pillars and thorns exclude their cells. Boxes, exposed upgrades and grounded charges include their cell and stop the ray. An exposed upgrade burns. An ignited charge has at most three ticks left. Fire lasts 18 ticks including ignition. A burning box stays solid and reveals its contents after the last overlapping fire expires. Any ordinary fire kills at the center cell, including the owner's. Quick fire can start a lethal chain.
+
+After a death, no new charges can be placed and untriggered charges disappear, including airborne ones. Triggered charges and existing fire resolve. Wait at least 30 more ticks and until all fire expires. No survivors means a draw. Time expiry with opponents still alive is also a draw. Draws award no point. The default round lasts three minutes and the default target is three wins. Available durations are one, two, three, five minutes or unlimited. Win targets range from one to five.
+
+Optional shrinking is off by default and requires a finite clock. With 60, 45, 30 and 15 seconds left, each successive ring grows clockwise from the upper left and lower right. Each pair takes 16 ticks. Pillars are skipped. A warning appears up to 60 ticks before growth. Growth kills occupants and removes boxes, pickups and grounded charges. The last open region is five by three.
+
+Each tick applies growth, placement or throwing, movement and kicks, sliding and landing, pickup collection, fuses and explosions, deaths, cooling, then victory. Each step also reports what happened, see [the display interface](display.md). The display forecast assumes no more inputs and ignores concealed drops.
+
+## Reproducibility
+
+The same rules, seed, spawn rotation and inputs always give the same round, including its events. [Rules::digest](../core/src/lib.rs) identifies all settings that influence a round. Opposite corners are exact mirror images. Two players with mirrored inputs and mirrored pickups stay mirrored to the last unit.

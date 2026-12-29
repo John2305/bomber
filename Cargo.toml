@@ -1,0 +1,10 @@
+[workspace]
+resolver = "3"
+members = ["core", "protocol", "runner", "game", "bot-basic"]
+
+[workspace.dependencies]
+bomber-core = { path = "core" }
+bomber-protocol = { path = "protocol" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.9"

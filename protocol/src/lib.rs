@@ -1,0 +1,287 @@
+//! Wire format shared by the display, batch driver and external examples.
+use bomber_core::*;
+use serde::{Deserialize, Serialize};
+use std::path::Path;
+pub mod host;
+pub mod replay;
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Pending {
+    pub tick: u32,
+    #[serde(flatten)]
+    pub action: Action,
+}
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Item {
+    pub x: i32,
+    pub y: i32,
+    pub kind: Kind,
+}
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Burning {
+    pub x: i32,
+    pub y: i32,
+    pub left: u32,
+}
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Fire {
+    pub x: i32,
+    pub y: i32,
+    pub left: u32,
+    pub quick: bool,
+}
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Thorn {
+    pub x: i32,
+    pub y: i32,
+    pub r#in: u32,
+}
+#[derive(Debug, Serialize, Deserialize)]
+pub struct PlayerView {
+    pub seat: usize,
+    pub px: i32,
+    pub py: i32,
+    pub dir: Dir,
+    pub moving: bool,
+    pub alive: bool,
+    pub bombs: i32,
+    pub bombs_free: i32,
+    pub fire: i32,
+    pub speed: i32,
+    pub quick_left: u32,
+    pub pushing: Option<Dir>,
+}
+#[derive(Debug, Serialize, Deserialize)]
+pub struct BombView {
+    pub id: u64,
+    pub x: i32,
+    pub y: i32,
+    pub px: i32,
+    pub py: i32,
+    pub owner: usize,
+    pub fire: i32,
+    pub fuse: u32,
+    pub quick: bool,
+    pub state: String,
+    pub dir: Option<Dir>,
+    pub land: Option<Burning>,
+}
+#[derive(Debug, Serialize, Deserialize)]
+pub struct State {
+    pub tick: u32,
+    pub time_left: Option<u32>,
+    pub you: usize,
+    pub grid: Vec<String>,
+    pub burning: Vec<Burning>,
+    pub items: Vec<Item>,
+    pub bombs: Vec<BombView>,
+    pub flames: Vec<Fire>,
+    pub players: Vec<PlayerView>,
+    pub thorns: Vec<Thorn>,
+    pub pending: Vec<Pending>,
+    pub events: Vec<Event>,
+}
+impl State {
+    pub fn read(w: &World, you: usize, pending: Vec<Pending>, events: Vec<Event>) -> Self {
+        let r = &w.rules;
+        let mut burning = vec![];
+        let mut grid = vec![];
+        for y in 0..r.height {
+            let mut row = String::new();
+            for x in 0..r.width {
+                let t = w.tile([x, y]);
+                if t == Tile::Burning {
+                    let left = w
+                        .flames
+                        .iter()
+                        .filter(|f| f.at == [x, y])
+                        .map(|f| f.left)
+                        .max()
+                        .unwrap_or(0);
+                    burning.push(Burning { x, y, left });
+                }
+                row.push(t.glyph());
+            }
+            grid.push(row);
+        }
+        let players = w
+            .players
+            .iter()
+            .map(|p| PlayerView {
+                seat: p.seat,
+                px: p.pos[0],
+                py: p.pos[1],
+                dir: p.dir,
+                moving: p.moving,
+                alive: p.alive,
+                bombs: p.bombs,
+                bombs_free: w.free(p.seat),
+                fire: p.fire,
+                speed: p.speed,
+                quick_left: p.quick_left,
+                pushing: p.pushing,
+            })
+            .collect();
+        let bombs = w
+            .bombs
+            .iter()
+            .map(|b| {
+                let (state, dir, land) = match b.motion {
+                    Motion::Rest => ("rest", None, None),
+                    Motion::Slide(d) => ("slide", Some(d), None),
+                    Motion::Air {
+                        dir,
+                        land: [x, y],
+                        left,
+                        ..
+                    } => ("air", Some(dir), Some(Burning { x, y, left })),
+                };
+                let [px, py] = if let Motion::Air {
+                    dir, left, total, ..
+                } = b.motion
+                {
+                    dir.offset(
+                        b.pos,
+                        r.stride * r.unit * (total - left) as i32 / total as i32,
+                    )
+                } else {
+                    b.pos
+                };
+                let [x, y] = w.at([px, py]);
+                BombView {
+                    id: b.id,
+                    x,
+                    y,
+                    px,
+                    py,
+                    owner: b.owner,
+                    fire: b.fire,
+                    fuse: b.fuse,
+                    quick: b.quick,
+                    state: state.into(),
+                    dir,
+                    land,
+                }
+            })
+            .collect();
+        let flames = w
+            .flames
+            .iter()
+            .map(|f| Fire {
+                x: f.at[0],
+                y: f.at[1],
+                left: f.left,
+                quick: f.quick,
+            })
+            .collect();
+        let items = w
+            .items
+            .iter()
+            .map(|&([x, y], kind)| Item { x, y, kind })
+            .collect();
+        let thorns = w
+            .warnings()
+            .map(|([x, y], t)| Thorn { x, y, r#in: t })
+            .collect();
+        Self {
+            tick: w.tick,
+            time_left: (r.minutes > 0).then(|| r.limit().saturating_sub(w.tick)),
+            you,
+            grid,
+            burning,
+            items,
+            bombs,
+            flames,
+            players,
+            thorns,
+            pending,
+            events,
+        }
+    }
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Act {
+    pub tick: u32,
+    #[serde(rename = "move")]
+    pub dir: Dir,
+    pub alt: Option<Dir>,
+    pub bomb: bool,
+    #[serde(default)]
+    pub note: String,
+}
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum FromBot {
+    Ready { name: String, version: String },
+    Act(Act),
+}
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum FromHost {
+    Hello { rules: Rules },
+    Round {},
+    State(State),
+    RoundEnd {},
+    MatchEnd {},
+}
+#[derive(Clone, Debug, Deserialize)]
+pub struct Bot {
+    pub name: String,
+    pub command: Vec<String>,
+    pub author: String,
+    pub version: String,
+    #[serde(skip)]
+    pub folder: std::path::PathBuf,
+}
+impl Bot {
+    pub fn read(path: &Path) -> Result<Self, String> {
+        let text = std::fs::read_to_string(path.join("bot.toml")).map_err(|e| e.to_string())?;
+        let mut b: Self = toml::from_str(&text).map_err(|e| e.to_string())?;
+        if b.command.is_empty() {
+            return Err("Empty command".into());
+        }
+        b.folder = std::path::absolute(path).map_err(|e| e.to_string())?;
+        Ok(b)
+    }
+}
+pub fn discover() -> Vec<Bot> {
+    #[derive(Deserialize)]
+    struct Local {
+        folders: Vec<std::path::PathBuf>,
+    }
+    let mut paths = vec![];
+    if let Ok(entries) = std::fs::read_dir("bots") {
+        paths.extend(entries.flatten().map(|e| e.path()).filter(|p| p.is_dir()));
+    }
+    match std::fs::read_to_string("bots.local.toml") {
+        Ok(s) => match toml::from_str::<Local>(&s) {
+            Ok(l) => paths.extend(l.folders),
+            Err(e) => report(&format!("bots.local.toml ignored: {e}")),
+        },
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
+        Err(e) => report(&format!("bots.local.toml ignored: {e}")),
+    }
+    paths.sort();
+    paths
+        .into_iter()
+        .filter_map(|p| {
+            Bot::read(&p)
+                .map_err(|e| report(&format!("Bot {} ignored: {e}", p.display())))
+                .ok()
+        })
+        .collect()
+}
+/// Tell the operator. The game has no console, so a file gets a copy.
+pub fn report(text: &str) {
+    use std::io::Write;
+    eprintln!("{text}");
+    let _ = std::fs::create_dir_all("logs");
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open("logs/host.log")
+    {
+        let _ = writeln!(f, "{text}");
+    }
+}

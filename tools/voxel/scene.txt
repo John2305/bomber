@@ -1,0 +1,45 @@
+# A moment in the middle of a round, for the preview picture. Column 0 row 0 is the upper left tile.
+# . floor   # pillar   t tree   l log   p pot   a b c the three eggs
+board
+..tl.lt.ptlt.
+.#.#p#t#l#.#p
+t.....t.....l
+p#.#.#l#t#.#t
+.......l.b..p
+t#l#.#t#.#l#.
+.t....a.....l
+l#.#p#p#t#.#t
+t....l.......
+p#.#t#l#.#.#.
+tlt.pc.l.....
+
+# actor who x y direction clip tick
+actor tide 2 7.6 down walk 2
+actor star 10 6 left kick 5
+
+# bomb model x y [height in tiles] [scale]
+bomb bomb_1 8.25 6
+bomb bomb_1 2 3
+bomb bomb_2 8 2
+bomb bomb_3 12 5
+bomb pod_1 1 0
+
+# item kind x y
+item bomb 0 6
+item fire 3 8
+item speed 10 2
+item bomb 4 0
+item speed 7 8
+
+# blast kind x y, reach left right up down (negative = stopped by a box there)
+blast fire 4 4 2 -2 2 2
+burn log_a 7 4
+blast pollen 10 8 -1 1 1 1
+break pot_a 8 8 8
+
+# thorn step x y: they grow in along the edge from the corner, the warning runs ahead
+thorn 3 12 10
+thorn 3 11 10
+thorn 2 10 10
+thorn 1 9 10
+thorn 1 8 10

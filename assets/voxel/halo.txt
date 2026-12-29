@@ -1,0 +1,26 @@
+# halo: gold ring on the ground under every item. Turns slowly; tells items from bombs.
+model halo
+
+part main
+joint 0 0 0
+pivot 9 0 9
+size 18 1 18
+layer 0
+.....yyy..yyy.....
+....yyyy..yyyy....
+...yy........yy...
+..y............y..
+.yy............yy.
+yy..............yy
+yy..............yy
+yy..............yy
+..................
+..................
+yy..............yy
+yy..............yy
+yy..............yy
+.yy............yy.
+..y............y..
+...yy........yy...
+....yyyy..yyyy....
+.....yyy..yyy.....

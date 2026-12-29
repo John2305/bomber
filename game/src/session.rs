@@ -1,0 +1,620 @@
+//! Menu, rounds and time. Everything here also runs without a window.
+use crate::{
+    input::{Keyboard, physically_down},
+    menu::{Page, Row},
+    settings::Settings,
+    view::Happening,
+};
+use bevy::{input::keyboard::KeyboardInput, prelude::*, window::WindowFocused};
+use bomber_core::{Event, EventKind, Rules, World as Arena};
+use bomber_protocol::{
+    Bot, discover,
+    host::{Match, Mode},
+    replay::Replay,
+    report,
+};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+    sync::Mutex,
+    time::SystemTime,
+};
+
+pub type Labels = BTreeMap<String, String>;
+
+/// Most ticks made up for in one frame at normal speed. After a longer hitch
+/// the round goes on from where it was.
+const CATCH_UP: f64 = 5.;
+/// Seconds between a decided round and the next one.
+pub const BREAK: f64 = 2.8;
+/// Seconds before the end of a match can be skipped, and until it gives way to
+/// the result.
+const SHOWN: f64 = 0.8;
+const CHEER: f64 = 2.6;
+/// Seconds of the countdown, and of each number in it.
+pub const LEAD: f64 = 2.4;
+pub const BEAT: f64 = 0.72;
+/// How long time runs slower after the deciding hit, in real seconds, and how
+/// slow it gets.
+const SLOW: f64 = 0.7;
+const SLOWEST: f64 = 0.3;
+
+const SETTINGS: &str = "settings.toml";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Phase {
+    Menu,
+    /// The board is up, some bot is still starting.
+    Loading,
+    /// Counting down.
+    Ready,
+    Play,
+    /// A round is decided, the match goes on.
+    Break,
+    /// The match or the replay is over.
+    Over,
+}
+
+/// Something to hear that is not part of the round itself.
+#[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cue {
+    Move,
+    Change,
+    Confirm,
+    Back,
+    /// Numbers of the countdown, 0 to start.
+    Count(u8),
+}
+/// What a seat did during the match.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Tally {
+    pub charges: u32,
+    pub boxes: u32,
+    pub pickups: u32,
+    pub kicks: u32,
+    pub throws: u32,
+}
+
+#[derive(Resource)]
+pub struct Session {
+    pub language: Labels,
+    pub bots: Vec<Bot>,
+    pub input: Vec<usize>,
+    pub roles: Vec<usize>,
+    pub characters: Vec<String>,
+    /// Open pages with their chosen rows, the last one is on display.
+    pub pages: Vec<(Page, usize)>,
+    pub phase: Phase,
+    pub paused: bool,
+    pub settings: Settings,
+    /// Chosen map, a file of `assets/themes`, and all there are.
+    pub map: String,
+    pub maps: Vec<String>,
+    /// Set when the program should end.
+    pub quit: bool,
+    pub debug: bool,
+    pub speed: u32,
+    /// State after the latest tick and the one before it.
+    pub world: Arena,
+    pub previous: Arena,
+    /// Position of the display between those two, from 0 to 1.
+    pub alpha: f32,
+    /// Ticks of display time since the round was decided.
+    pub after: f64,
+    /// Seconds of the countdown so far.
+    pub lead: f64,
+    /// Countdown and slow motion, left out where only the rules matter.
+    pub staged: bool,
+    /// Real seconds since the deciding hit.
+    decided: Option<f64>,
+    /// Changes with every board, also when a round is restarted.
+    pub serial: u64,
+    pub score: Vec<u32>,
+    pub notes: Vec<String>,
+    pub playback: bool,
+    pub winner: Option<usize>,
+    pub tally: Vec<Tally>,
+    /// Label of the problem to show.
+    pub error: Option<&'static str>,
+    /// What happened since the last frame.
+    pub events: Vec<Event>,
+    pub cues: Vec<Cue>,
+    pub keys: Keyboard,
+    // Rules as last read from the file, to tell them from menu choices.
+    base: Rules,
+    seed: u64,
+    rotation: usize,
+    record: Replay,
+    /// Where finished rounds are saved.
+    store: Option<PathBuf>,
+    host: Option<Mutex<Match>>,
+    clock: f64,
+}
+impl Session {
+    pub fn new(path: Option<&Path>) -> Self {
+        let text = std::fs::read_to_string("config/zh.toml")
+            .unwrap_or_else(|_| include_str!("../../config/zh.toml").into());
+        let language: Labels = toml::from_str(&text).unwrap();
+        let seed = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos() as u64;
+        let (rules, mut error) = match Rules::load() {
+            Ok(r) => (r, None),
+            Err(e) => {
+                report(&format!("config/rules.toml ignored: {e}"));
+                (Rules::default(), Some("error"))
+            }
+        };
+        let mut settings = rules.clone();
+        let replay = path.and_then(|p| {
+            Replay::read(p, &mut settings)
+                .map_err(|e| {
+                    report(&format!("{}: {e}", p.display()));
+                    error = Some("replay_error");
+                })
+                .ok()
+        });
+        let mut s = Self::with(rules, language, discover(), seed);
+        s.error = error;
+        s.store = Some("replays".into());
+        s.settings = Settings::load(Path::new(SETTINGS));
+        s.staged = true;
+        s.maps = crate::theme::list();
+        // One person at the keyboard meets a bot unless they choose otherwise.
+        if !s.bots.is_empty() {
+            s.input[1] = 1;
+        }
+        if let Some((record, rotation)) = replay {
+            s.playback = true;
+            s.pages.clear();
+            s.phase = Phase::Loading;
+            (s.seed, s.rotation) = (record.seed, rotation);
+            s.world = Arena::new(settings, record.seed, rotation);
+            s.previous = s.world.clone();
+            s.record = record;
+        }
+        s
+    }
+    /// A menu without reading any file.
+    pub fn with(r: Rules, language: Labels, bots: Vec<Bot>, seed: u64) -> Self {
+        let characters = language["characters"]
+            .split('|')
+            .map(str::to_owned)
+            .collect();
+        let world = Arena::new(r.clone(), seed, 0);
+        let n = world.players.len();
+        Self {
+            language,
+            characters,
+            bots,
+            input: vec![0; n],
+            roles: (0..n).collect(),
+            pages: vec![(Page::Title, 0)],
+            phase: Phase::Menu,
+            paused: false,
+            settings: Settings::default(),
+            map: "jungle".into(),
+            maps: vec!["jungle".into()],
+            quit: false,
+            debug: false,
+            speed: 1,
+            previous: world.clone(),
+            world,
+            alpha: 0.,
+            after: 0.,
+            lead: 0.,
+            staged: false,
+            decided: None,
+            serial: 0,
+            score: vec![0; n],
+            notes: vec![String::new(); n],
+            playback: false,
+            winner: None,
+            tally: vec![Tally::default(); n],
+            error: None,
+            events: vec![],
+            cues: vec![],
+            keys: Keyboard::default(),
+            record: Replay::new(seed, &r),
+            store: None,
+            base: r,
+            seed,
+            rotation: 0,
+            host: None,
+            clock: 0.,
+        }
+    }
+    /// Rounds of this match before the current one.
+    pub fn round(&self) -> usize {
+        self.rotation
+    }
+    pub fn spectator(&self) -> bool {
+        self.playback || self.input.iter().all(|&n| n > 0)
+    }
+    /// Display time in ticks since the start of the round.
+    pub fn now(&self) -> f64 {
+        (self.world.tick as f64 - 1. + self.alpha as f64).max(0.) + self.after
+    }
+    /// Start a match with the choices of the menu.
+    pub(crate) fn begin(&mut self) {
+        self.seed = self.seed.wrapping_add(1);
+        self.rotation = 0;
+        self.score.fill(0);
+        self.tally.fill(Tally::default());
+        self.new_round(self.world.rules.clone(), true);
+    }
+    /// The same match, or the same replay, once more.
+    pub(crate) fn again(&mut self) {
+        if !self.playback {
+            return self.begin();
+        }
+        self.world = Arena::new(self.world.rules.clone(), self.seed, self.rotation);
+        self.tally.fill(Tally::default());
+        self.reset();
+    }
+    pub(crate) fn store_settings(&self) {
+        if self.store.is_some()
+            && let Err(e) = self.settings.save(Path::new(SETTINGS))
+        {
+            report(&format!("{SETTINGS} not saved: {e}"))
+        }
+    }
+    fn new_round(&mut self, r: Rules, reset: bool) {
+        if reset {
+            self.host = None;
+            let drivers = self
+                .input
+                .iter()
+                .map(|&i| i.checked_sub(1).map(|j| self.bots[j].clone()))
+                .collect();
+            let mode = if self.spectator() {
+                Mode::Watch
+            } else {
+                Mode::Live
+            };
+            let mut host = Match::new(drivers, mode, PathBuf::from("logs/play"));
+            host.score.clone_from(&self.score);
+            host.round = self.rotation as u32;
+            self.host = Some(Mutex::new(host));
+        }
+        self.host.as_mut().unwrap().get_mut().unwrap().begin(&r);
+        self.record = Replay::new(self.seed, &r);
+        self.world = Arena::new(r, self.seed, self.rotation);
+        self.reset();
+    }
+    /// Put the new board on display.
+    fn reset(&mut self) {
+        self.previous = self.world.clone();
+        self.serial += 1;
+        self.phase = Phase::Loading;
+        self.pages.clear();
+        self.paused = false;
+        self.error = None;
+        self.winner = None;
+        self.events.clear();
+        self.notes.fill(String::new());
+        self.clock = 0.;
+        self.alpha = 0.;
+        self.after = 0.;
+        self.lead = 0.;
+        self.decided = None;
+    }
+    fn next_round(&mut self, r: Rules, reset: bool) {
+        self.seed = self.seed.wrapping_add(1);
+        self.rotation += 1;
+        self.new_round(r, reset);
+    }
+    /// Leave the match for the page where the next one is set up.
+    pub(crate) fn to_menu(&mut self) {
+        if let Some(host) = &mut self.host {
+            host.get_mut().unwrap().close(&self.world.rules)
+        }
+        self.host = None;
+        let r = if self.playback {
+            self.base.clone()
+        } else {
+            self.world.rules.clone()
+        };
+        self.playback = false;
+        self.world = Arena::new(r, self.seed, 0);
+        self.previous = self.world.clone();
+        self.serial += 1;
+        self.phase = Phase::Menu;
+        self.paused = false;
+        self.speed = 1;
+        self.pages = vec![(Page::Title, 0), (Page::Setup, 0)];
+        self.point(Row::Begin);
+        self.events.clear();
+    }
+    /// Take new values from the file and keep what was chosen in the menu.
+    pub fn reload(&mut self, mut r: Rules) {
+        let now = &self.world.rules;
+        let old = &self.base;
+        let base = r.clone();
+        if now.wins != old.wins {
+            r.wins = now.wins
+        }
+        if now.minutes != old.minutes {
+            r.minutes = now.minutes
+        }
+        if now.fuse != old.fuse {
+            r.fuse = now.fuse
+        }
+        if now.shrink != old.shrink {
+            r.shrink = now.shrink
+        }
+        self.base = base;
+        self.error = None;
+        match self.phase {
+            Phase::Menu => self.world = Arena::new(r, self.seed, 0),
+            // This round already counts.
+            Phase::Break => self.next_round(r, true),
+            _ => self.new_round(r, true),
+        }
+    }
+    /// Pass on what the latest tick brought.
+    fn collect(&mut self) {
+        for e in &self.world.events {
+            let Some(t) = e.seat.and_then(|i| self.tally.get_mut(i)) else {
+                continue;
+            };
+            match e.kind {
+                EventKind::Place => t.charges += 1,
+                EventKind::Break => t.boxes += 1,
+                EventKind::Pickup => t.pickups += 1,
+                EventKind::Kick => t.kicks += 1,
+                EventKind::Throw => t.throws += 1,
+                _ => (),
+            }
+        }
+        let fell = self.world.events.iter().any(|e| e.kind == EventKind::Death);
+        if self.staged && fell && self.decided.is_none() {
+            self.decided = Some(0.);
+        }
+        self.events.extend_from_slice(&self.world.events);
+    }
+    fn step(&mut self) {
+        self.previous.clone_from(&self.world);
+        if self.playback {
+            if let Some(a) = self.record.actions.get(self.world.tick as usize) {
+                self.world.step(a)
+            }
+            self.collect();
+            if self.world.result.is_some() || self.world.tick as usize >= self.record.actions.len()
+            {
+                self.phase = Phase::Over;
+                self.winner = self.world.result.as_ref().and_then(|v| v.winner);
+            }
+            return;
+        }
+        let host = self.host.as_mut().unwrap().get_mut().unwrap();
+        // One keyboard player may use either layout.
+        let human: Vec<_> = (0..self.input.len())
+            .filter(|&i| self.input[i] == 0)
+            .collect();
+        let owner = if human.len() == 1 {
+            [human[0]; 2]
+        } else {
+            [0, 1]
+        };
+        let actions = self.keys.read(owner, self.input.len());
+        self.record
+            .actions
+            .push(host.step(&mut self.world, &actions));
+        for (msg, s) in self.notes.iter_mut().zip(&host.seats) {
+            msg.clone_from(&s.note)
+        }
+        self.collect();
+        if self.world.result.is_some() {
+            let host = self.host.as_mut().unwrap().get_mut().unwrap();
+            let r = &self.world.rules;
+            if let Some(root) = &self.store
+                && let Err(e) = self.record.save(root, r, self.rotation, host.round)
+            {
+                report(&format!("Replay not saved: {e}"))
+            }
+            let done = host.end_round(&self.world);
+            self.score.clone_from(&host.score);
+            if done {
+                self.phase = Phase::Over;
+                self.winner = host.winner(r);
+                host.close(r);
+            } else {
+                self.phase = Phase::Break;
+                self.winner = self.world.result.as_ref().and_then(|v| v.winner);
+            }
+        }
+    }
+    /// Speed of time right after the deciding hit.
+    fn pace(&mut self, seconds: f64) -> f64 {
+        let Some(t) = &mut self.decided else {
+            return 1.;
+        };
+        *t += seconds;
+        let back = (*t / SLOW).min(1.);
+        SLOWEST + (1. - SLOWEST) * back * back
+    }
+    /// Let some seconds of real time pass.
+    pub fn advance(&mut self, seconds: f64) {
+        if self.phase == Phase::Menu || self.paused {
+            return;
+        }
+        let pace = self.pace(seconds);
+        let rate = self.world.rules.tick_rate as f64 * self.speed as f64 * pace;
+        match self.phase {
+            // Nothing moves behind the result.
+            _ if self.page() == Some(Page::Result) => return,
+            Phase::Loading => {
+                if !self.playback
+                    && !self
+                        .host
+                        .as_mut()
+                        .unwrap()
+                        .get_mut()
+                        .unwrap()
+                        .ready(&self.world)
+                {
+                    return;
+                }
+                self.phase = Phase::Ready;
+                if !self.staged {
+                    self.play()
+                }
+                return;
+            }
+            Phase::Ready => {
+                let number = |lead: f64| ((LEAD - lead) / BEAT).ceil();
+                let before = number(self.lead);
+                self.lead += seconds * self.speed as f64;
+                let now = number(self.lead);
+                if now < before && (1. ..=3.).contains(&now) {
+                    self.cues.push(Cue::Count(now as u8))
+                }
+                if self.lead >= LEAD {
+                    self.lead = LEAD;
+                    self.cues.push(Cue::Count(0));
+                    self.play()
+                }
+                return;
+            }
+            Phase::Break | Phase::Over => {
+                self.after += seconds * rate;
+                let shown = self.after / self.world.rules.tick_rate as f64;
+                if self.phase == Phase::Break && shown >= BREAK {
+                    self.next_round(self.world.rules.clone(), false)
+                } else if self.phase == Phase::Over && shown >= CHEER && self.pages.is_empty() {
+                    self.open(Page::Result)
+                }
+                return;
+            }
+            _ => (),
+        }
+        self.clock =
+            (self.clock + seconds * rate).min(self.clock.fract() + CATCH_UP * self.speed as f64);
+        while self.clock >= 1. && self.phase == Phase::Play {
+            if !self.playback
+                && !self
+                    .host
+                    .as_mut()
+                    .unwrap()
+                    .get_mut()
+                    .unwrap()
+                    .ready(&self.world)
+            {
+                // Both bots are on display and one is still thinking.
+                self.clock = 1.;
+                break;
+            }
+            self.clock -= 1.;
+            self.step();
+        }
+        self.alpha = if self.phase == Phase::Play {
+            self.clock as f32
+        } else {
+            1.
+        };
+    }
+    fn play(&mut self) {
+        // Presses made while waiting are over, held keys still count.
+        self.keys.flush();
+        self.phase = Phase::Play;
+        self.events.extend_from_slice(&self.world.events);
+    }
+    pub fn key(&mut self, key: KeyCode, pressed: bool, repeat: bool) {
+        use KeyCode::*;
+        let live = self.phase == Phase::Play && !self.paused && !self.spectator();
+        self.keys.event(key, pressed, repeat, live);
+        if !pressed || repeat {
+            return;
+        }
+        if key == F5 && !self.playback && self.phase != Phase::Over {
+            match Rules::load() {
+                Ok(r) if r.spawns.len() == self.input.len() => self.reload(r),
+                Ok(_) => self.error = Some("error"),
+                Err(e) => {
+                    report(&format!("config/rules.toml ignored: {e}"));
+                    self.error = Some("error")
+                }
+            }
+            return;
+        }
+        if key == F11 {
+            self.settings.fullscreen = !self.settings.fullscreen;
+            return self.store_settings();
+        }
+        if !self.pages.is_empty() {
+            return self.page_key(key);
+        }
+        match key {
+            KeyP | Escape if self.pausable() => self.pause(),
+            // Enter is also a charge key. Let the end be seen first.
+            Enter | NumpadEnter | Space | Escape if self.phase == Phase::Over => {
+                if self.after >= SHOWN * self.world.rules.tick_rate as f64 {
+                    self.open(Page::Result)
+                }
+            }
+            F3 => self.debug = !self.debug,
+            Digit1 if self.spectator() => self.speed = 1,
+            Digit2 if self.spectator() => self.speed = 2,
+            Digit4 if self.spectator() => self.speed = 4,
+            _ => (),
+        }
+    }
+}
+pub fn update(
+    mut s: ResMut<Session>,
+    time: Res<Time<Real>>,
+    mut keys: MessageReader<KeyboardInput>,
+    mut focus: MessageReader<WindowFocused>,
+    mut happenings: MessageWriter<Happening>,
+    mut cues: MessageWriter<Cue>,
+    mut even: Local<Even>,
+) {
+    for e in keys.read() {
+        s.key(e.key_code, e.state.is_pressed(), e.repeat)
+    }
+    // Key changes in other windows are never reported. Look again on return.
+    if let Some(e) = focus.read().last() {
+        let focused = e.focused;
+        s.keys.sync(|key| focused && physically_down(key))
+    }
+    s.advance(even.step(time.delta_secs_f64()));
+    let round = s.serial;
+    for event in std::mem::take(&mut s.events) {
+        happenings.write(Happening { round, event });
+    }
+    cues.write_batch(std::mem::take(&mut s.cues));
+}
+
+/// Pictures leave at even intervals, the measured times between frames jitter
+/// around them. Small deviations are taken out of each step and handed back
+/// little by little, so walking looks steady and time never runs away.
+#[derive(Default)]
+pub struct Even {
+    usual: f64,
+    owed: f64,
+}
+impl Even {
+    pub fn step(&mut self, measured: f64) -> f64 {
+        if self.usual == 0. || (measured - self.usual).abs() > 0.4 * self.usual {
+            // A new rate or a hitch counts as it is.
+            self.usual = if self.usual == 0. {
+                measured
+            } else {
+                self.usual + (measured - self.usual) * 0.2
+            };
+            let step = measured + self.owed;
+            self.owed = 0.;
+            return step.max(0.);
+        }
+        self.usual += (measured - self.usual) * 0.02;
+        self.owed += measured - self.usual;
+        let back = self.owed * 0.06;
+        self.owed -= back;
+        self.usual + back
+    }
+}
+
+#[cfg(test)]
+mod tests;

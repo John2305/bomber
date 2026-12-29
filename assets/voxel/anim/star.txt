@@ -1,0 +1,493 @@
+# How star moves: she leans into it and glides; the coat and the hair are drawn out behind her.
+# Format: see ../README.md. Ticks are 1/60 s. rot = degrees (x forward, y turn, z sideways), pos = cubes.
+# The black hole is not fastened to her body: it hangs in the air by itself and comes along a little late.
+
+clip idle
+length 120
+loop
+key 0
+  body   pos 0 0 0     rot 0 0 0
+  head   rot -8 0 0
+  hair   rot 4 0 0
+  lock   rot 6 0 0
+  arm_l  rot -6 0 10
+  arm_r  rot 4 0 -8
+  skirt  rot 0 0 0     scale 1
+  coat_l rot 0 0 0
+  coat_r rot 0 0 0
+  tail_l rot 0 0 0
+  tail_r rot 0 0 0
+  cape   rot 0 0 0
+  leg_l  rot 0 0 0     pos 0 0 0
+  leg_r  rot 0 0 0     pos 0 0 0
+  hole   pos 0 0 0     rot 22 0 -20   scale 1
+  ring   rot 0 0 0
+key 40
+  body   pos 0 -0.5 0
+  head   rot -6 0 -2
+  arm_l  rot -10 0 15
+  arm_r  rot 2 0 -11
+  hole   pos 0.6 1.6 0  rot 26 0 -12
+key 50
+  hair   rot 7 0 1
+  tail_l rot 5 0 2
+  tail_r rot 5 0 -2
+  cape   rot 6 0 3
+key 80
+  body   pos 0 0.2 0
+  head   rot -9 0 1
+  hole   pos 0 -0.6 0.8 rot 18 0 -26
+key 92
+  hair   rot 2 0 -1
+  tail_l rot -1 0 0
+  tail_r rot -1 0 0
+  cape   rot 0 0 0
+key 120 linear
+  ring   rot 0 360 0
+key 0 step
+  glad  scale 0
+key 88 step
+  glad  scale 1 1 0.2
+key 93 step
+  glad  scale 0
+
+clip walk
+length 24
+loop
+stride 36
+key 0
+  body   pos 0 -0.8 0   rot 11 -5 0
+  head   rot -18 4 0
+  arm_l  rot 30 0 12
+  arm_r  rot -34 0 -10
+  hair   rot 22 3 0
+  lock   rot 24 0 0
+  skirt  rot 2 -4 0     scale 1.03 0.98 1.03
+  coat_l rot -16 0 0
+  coat_r rot 14 0 0
+  tail_l rot 20 0 4
+  tail_r rot 26 0 -4
+  cape   rot 24 0 6
+  hole   pos 0 1 -2     rot 26 0 -20   scale 1
+  ring   rot 0 0 0
+key 4
+  hair   rot 26 4 -2
+  cape   rot 30 0 10
+key 6
+  body   pos 0 0.9 0    rot 13 0 2
+  head   rot -20 0 -2
+  arm_l  rot -2 0 14
+  arm_r  rot -2 0 -12
+  skirt  scale 0.99 1.02 0.99
+  coat_l rot 2 0 0
+  coat_r rot -4 0 0
+  tail_l rot 27 0 6
+  tail_r rot 21 0 -6
+  hole   pos 0 2 -2
+key 12
+  body   pos 0 -0.8 0   rot 11 5 0
+  head   rot -18 -4 0
+  arm_l  rot -34 0 12
+  arm_r  rot 30 0 -10
+  hair   rot 22 -3 0
+  skirt  rot 2 4 0      scale 1.03 0.98 1.03
+  coat_l rot 14 0 0
+  coat_r rot -16 0 0
+  tail_l rot 26 0 4
+  tail_r rot 20 0 -4
+  cape   rot 24 0 6
+  hole   pos 0 1 -2
+key 16
+  hair   rot 26 -4 2
+  cape   rot 30 0 3
+key 18
+  body   pos 0 0.9 0    rot 13 0 -2
+  head   rot -20 0 2
+  arm_l  rot -2 0 14
+  arm_r  rot -2 0 -12
+  skirt  scale 0.99 1.02 0.99
+  coat_l rot -4 0 0
+  coat_r rot 2 0 0
+  tail_l rot 21 0 6
+  tail_r rot 27 0 -6
+  hole   pos 0 2 -2
+key 24 linear
+  ring   rot 0 360 0
+
+# legs: ticks 0 to 12 the left foot stands and slides back exactly as fast as she moves on, then it swings; right the other way round
+key 0 linear
+  leg_l rot -26 0 0   pos 0 -0 5.3
+  leg_r rot 26 0 0   pos 0 1.7 -4.9
+key 3 linear
+  leg_l rot -13 0 0   pos 0 0.2 2.5
+  leg_r rot 28 0 0   pos 0 3.9 -1.9
+key 6 linear
+  leg_l rot 0 0 0   pos 0 0 0
+  leg_r rot 14 0 0   pos 0 4.2 2.2
+key 9 linear
+  leg_l rot 13 0 0   pos 0 1.1 -2.4
+  leg_r rot -8 0 0   pos 0 2.3 5.1
+key 12 linear
+  leg_l rot 26 0 0   pos 0 1.7 -4.9
+  leg_r rot -26 0 0   pos 0 -0 5.3
+key 15 linear
+  leg_l rot 28 0 0   pos 0 3.9 -1.9
+  leg_r rot -13 0 0   pos 0 0.2 2.5
+key 18 linear
+  leg_l rot 14 0 0   pos 0 4.2 2.2
+  leg_r rot 0 0 0   pos 0 0 0
+key 21 linear
+  leg_l rot -8 0 0   pos 0 2.3 5.1
+  leg_r rot 13 0 0   pos 0 1.1 -2.4
+
+# One hand, a short bow. Laid over idle or walk: only the parts named here change.
+clip place
+length 14
+over
+key 0
+  body   pos 0 0 0     rot 0 0 0
+  head   rot -8 0 0
+  arm_l  rot -6 0 10
+  arm_r  rot 4 0 -8
+  tail_l rot 0 0 0
+  tail_r rot 0 0 0
+  coat_l rot 0 0 0
+  coat_r rot 0 0 0
+  hair   rot 4 0 0
+key 4 out
+  body   pos 0 -3 0.8  rot 28 14 0
+  head   rot -26 -10 0
+  arm_l  rot 26 0 44
+  arm_r  rot -92 0 14
+  tail_l rot 34 0 14
+  tail_r rot 34 0 -14
+  coat_l rot -30 0 12
+  coat_r rot -30 0 -12
+  hair   rot -14 0 0
+key 8
+  body   pos 0 -2.4 0.6 rot 22 10 0
+  arm_r  rot -70 0 -6
+  hair   rot 14 0 0
+key 14
+  body   pos 0 0 0     rot 0 0 0
+  head   rot -8 0 0
+  arm_l  rot -6 0 10
+  arm_r  rot 4 0 -8
+  tail_l rot 0 0 0
+  tail_r rot 0 0 0
+  coat_l rot 0 0 0
+  coat_r rot 0 0 0
+  hair   rot 4 0 0
+
+# A straight, high kick with the body turned side-on.
+clip kick
+length 18
+over
+key 0
+  body   pos 0 0 0     rot 0 0 0
+  head   rot -8 0 0
+  arm_l  rot -6 0 10
+  arm_r  rot 4 0 -8
+  leg_l  rot 0 0 0     pos 0 0 0
+  leg_r  rot 0 0 0     pos 0 0 0
+  hair   rot 4 0 0
+  skirt  rot 0 0 0
+  coat_l rot 0 0 0
+  coat_r rot 0 0 0
+  tail_l rot 0 0 0
+  tail_r rot 0 0 0
+key 4 out
+  leg_l  rot -108 0 0  pos 0 2.4 1.5
+  leg_r  rot 12 0 0
+  body   pos 0 1 -1.4  rot -24 26 -6
+  head   rot 4 -20 4
+  arm_l  rot 40 0 50
+  arm_r  rot 30 0 -84
+  hair   rot 34 0 0
+  skirt  rot -24 0 0
+  coat_l rot -50 0 10
+  coat_r rot -20 0 -10
+  tail_l rot 40 0 16
+  tail_r rot 40 0 -16
+key 10
+  leg_l  rot -90 0 0   pos 0 2.2 1.5
+  body   pos 0 0.4 -0.8 rot -18 20 -4
+  hair   rot 8 0 0
+key 18
+  body   pos 0 0 0     rot 0 0 0
+  head   rot -8 0 0
+  arm_l  rot -6 0 10
+  arm_r  rot 4 0 -8
+  leg_l  rot 0 0 0     pos 0 0 0
+  leg_r  rot 0 0 0     pos 0 0 0
+  hair   rot 4 0 0
+  skirt  rot 0 0 0
+  coat_l rot 0 0 0
+  coat_r rot 0 0 0
+  tail_l rot 0 0 0
+  tail_r rot 0 0 0
+
+# One palm flat on the pillar, the black hole charging above the other hand. From here a bomb is thrown.
+clip push
+length 48
+loop
+key 0
+  body   pos 0 -0.8 0  rot 16 -14 0
+  head   rot -20 10 0
+  arm_l  rot -30 0 34
+  arm_r  rot -106 0 -6   pos -1 0 4
+  leg_l  rot -10 0 0   pos 0 0 0
+  leg_r  rot 30 0 0    pos 0 -0.3 -1
+  hair   rot -2 0 0
+  lock   rot -10 0 0
+  skirt  rot 2 0 0     scale 1
+  coat_l rot -6 0 0
+  coat_r rot 8 0 0
+  tail_l rot 12 0 4
+  tail_r rot 16 0 -4
+  cape   rot 10 0 4
+  hole   pos 1 5 2     rot 20 0 -14   scale 1.1
+  ring   rot 0 0 0
+key 12
+  body   pos 0 -0.3 0.7 rot 19 -14 0
+  hole   scale 1.35
+key 24
+  body   pos 0 -0.8 0  rot 16 -14 0
+  head   rot -22 10 -2
+  hair   rot 4 0 0
+  tail_l rot 16 0 6
+  tail_r rot 12 0 -6
+  hole   pos 1 6 2     rot 28 0 -20   scale 1.1
+key 36
+  body   pos 0 -0.3 0.7 rot 19 -14 0
+  hole   scale 1.35
+key 48 linear
+  ring   rot 0 720 0
+
+# The bomb leaves at tick 0. The left arm sweeps across and the black hole flies with it.
+clip throw
+length 24
+key 0
+  body   pos 0 1 -1    rot -14 24 0
+  head   rot -12 -16 0
+  arm_l  rot -170 0 14
+  arm_r  rot 20 0 -30
+  leg_l  rot 14 0 0    pos 0 0 0
+  leg_r  rot -16 0 0   pos 0 0 0
+  hair   rot 20 0 0
+  lock   rot 18 0 0
+  skirt  rot -8 0 0    scale 1
+  coat_l rot -20 0 0
+  coat_r rot -20 0 0
+  tail_l rot -4 0 0
+  tail_r rot -4 0 0
+  cape   rot 0 0 10
+  hole   pos -4 24 0   rot 20 0 -10   scale 1.5
+  ring   rot 0 0 0
+key 5 out
+  body   pos 0 1.6 1.6 rot 24 -22 0
+  head   rot -24 18 0
+  arm_l  rot -78 0 -10
+  arm_r  rot 40 0 -50
+  leg_l  rot -30 0 0   pos 0 1 0
+  leg_r  rot 30 0 0    pos 0 1 0
+  hair   rot -14 0 0
+  lock   rot -16 0 0
+  coat_l rot -30 0 8
+  coat_r rot 0 0 -8
+  tail_l rot 40 0 16
+  tail_r rot 40 0 -16
+  cape   rot 44 0 16
+  hole   pos -4 4 10   scale 0.8
+key 13
+  body   pos 0 -1.4 1  rot 16 -12 0
+  head   rot -18 10 0
+  arm_l  rot -40 0 -6
+  arm_r  rot 20 0 -30
+  leg_l  rot -20 0 0   pos 0 0 0
+  leg_r  rot 22 0 0    pos 0 0 0
+  hair   rot 20 0 0
+  lock   rot 14 0 0
+  tail_l rot 12 0 4
+  tail_r rot 12 0 -4
+  cape   rot 10 0 4
+  hole   pos 0 0 4     scale 0.95
+key 24
+  body   pos 0 0 0     rot 0 0 0
+  head   rot -8 0 0
+  arm_l  rot -6 0 10
+  arm_r  rot 4 0 -8
+  leg_l  rot 0 0 0     pos 0 0 0
+  leg_r  rot 0 0 0     pos 0 0 0
+  hair   rot 4 0 0
+  lock   rot 6 0 0
+  skirt  rot 0 0 0
+  coat_l rot 0 0 0
+  coat_r rot 0 0 0
+  tail_l rot 0 0 0
+  tail_r rot 0 0 0
+  cape   rot 0 0 0
+  hole   pos 0 0 0     rot 22 0 -20   scale 1
+  ring   rot 0 360 0
+
+# Hardly a movement: chin up, one hand on the hip, the black hole held high and turning.
+clip win
+length 120
+loop
+key 0
+  root   pos 0 0 0
+  body   pos 0 0 0     rot -4 14 0
+  head   rot -16 -8 0
+  arm_l  rot -14 0 126   pos 3 3 3
+  arm_r  rot 30 0 -46
+  leg_l  rot -10 0 6   pos 0 0 0
+  leg_r  rot 6 0 -4    pos 0 0 0
+  hair   rot 10 0 -3
+  lock   rot 12 0 0
+  skirt  rot 0 0 0     scale 1.02
+  coat_l rot -10 0 10
+  coat_r rot -6 0 -10
+  tail_l rot 22 0 14
+  tail_r rot 22 0 -14
+  cape   rot 26 0 16
+  hole   pos 2 21 1    rot 16 0 -10   scale 1.5
+  ring   rot 0 0 0
+key 30
+  body   pos 0 0.8 0
+  hair   rot 18 0 2
+  tail_l rot 32 0 20
+  cape   rot 36 0 22
+  hole   pos 2 23 1    scale 1.8
+key 60
+  body   pos 0 0 0     rot -6 14 0
+  head   rot -18 -8 4
+  hair   rot 11 0 4
+  tail_l rot 24 0 14
+  tail_r rot 32 0 -20
+  hole   pos 2 21 1    scale 1.5
+key 90
+  body   pos 0 0.8 0
+  hair   rot 18 0 0
+  tail_r rot 24 0 -14
+  cape   rot 24 0 14
+  hole   pos 2 23 1    scale 1.8
+key 120 linear
+  ring   rot 0 1080 0
+key 0 step
+  glad  scale 1 1 0.2
+
+# The blast knocks her up, then her own black hole opens wide, swallows her and closes with a snap.
+clip die
+length 60
+key 0
+  root   pos 0 0 0
+  body   pos 0 0 0     rot 0 0 0      scale 1
+  head   rot -8 0 0
+  arm_l  rot -6 0 10
+  arm_r  rot 4 0 -8
+  leg_l  rot 0 0 0     pos 0 0 0      scale 1
+  leg_r  rot 0 0 0     pos 0 0 0      scale 1
+  hair   rot 4 0 0
+  tail_l rot 0 0 0
+  tail_r rot 0 0 0
+  cape   rot 0 0 0
+  hole   pos 0 0 0     rot 22 0 -20   scale 1
+  ring   rot 0 0 0
+key 10 out
+  body   pos -3 9 0    rot -20 0 24   scale 1
+  head   rot -24 0 14
+  arm_l  rot -30 0 110
+  arm_r  rot -30 0 -120
+  leg_l  rot -26 0 26  pos -3 9 0     scale 1
+  leg_r  rot 30 0 -6   pos -3 9 0     scale 1
+  hair   rot -20 0 0
+  tail_l rot 30 0 40
+  tail_r rot 30 0 -40
+  cape   rot 20 0 40
+  hole   pos -4 3 2    scale 1.2
+key 22
+  body   pos -3 8 0    rot -30 60 40
+  leg_l  rot -40 60 40 pos -3 8 0
+  leg_r  rot 10 60 20  pos -3 8 0
+  hole   pos -12.5 0 0 rot 30 0 -10   scale 3
+key 42 in
+  body   pos 0 1 3.5   rot -60 420 80 scale 0.04
+  leg_l  rot -40 420 40 pos -2 7 3.5  scale 0.04
+  leg_r  rot 10 420 20 pos 2 7 3.5    scale 0.04
+  hole   pos -12.5 0 0 rot 20 0 0     scale 3.4
+key 48 out
+  hole   scale 4
+key 54 in
+  hole   scale 0.02
+  ring   rot 0 1440 0
+key 60
+  body   scale 0.001
+  leg_l  scale 0.001
+  leg_r  scale 0.001
+  hole   scale 0.001
+key 0 step
+  dizzy scale 0
+key 5 step
+  dizzy scale 1 1 0.2
+
+# The black hole opens over the tile, she steps out of it, it shrinks and takes its place at her side.
+clip spawn
+length 84
+key 0
+  body   pos 0 -4 -3.5 rot 0 -300 0   scale 0.001
+  head   rot -8 0 0
+  arm_l  rot -10 0 60
+  arm_r  rot -10 0 -60
+  leg_l  rot 0 -300 0  pos -2 4 -3.5  scale 0.001
+  leg_r  rot 0 -300 0  pos 2 4 -3.5   scale 0.001
+  hair   rot 30 0 0
+  lock   rot 6 0 0
+  skirt  rot 0 0 0     scale 1
+  coat_l rot -20 0 20
+  coat_r rot -20 0 -20
+  tail_l rot 40 0 30
+  tail_r rot 40 0 -30
+  cape   rot 40 0 30
+  hole   pos -12.5 -2 -8 rot 60 0 0   scale 0.01
+  ring   rot 0 -1080 0
+key 16 out
+  hole   pos -12.5 0 -8 rot 70 0 0    scale 4.4
+key 20
+  body   scale 0.05
+  leg_l  scale 0.05
+  leg_r  scale 0.05
+key 42 out
+  body   pos 0 5 0     rot 0 0 0      scale 1
+  leg_l  rot 14 0 0    pos 0 5 0      scale 1
+  leg_r  rot -14 0 0   pos 0 5 0      scale 1
+  hole   pos -12.5 2 -8 rot 70 0 0    scale 4
+key 52 in
+  body   pos 0 -2 0    rot 14 0 0
+  head   rot -22 0 0
+  leg_l  rot 0 0 0     pos 0 0 0
+  leg_r  rot 0 0 0     pos 0 0 0
+  hair   rot -10 0 0
+  tail_l rot 10 0 10
+  tail_r rot 10 0 -10
+  cape   rot 10 0 10
+key 56
+  hole   pos 2 13 -4   rot 30 0 -20   scale 1.6
+key 66
+  body   pos 0 0.6 0   rot -6 0 0
+  head   rot -14 0 0
+  arm_l  rot -40 0 40
+  arm_r  rot 20 0 -30
+  hair   rot 14 0 0
+key 84
+  body   pos 0 0 0     rot 0 0 0
+  head   rot -8 0 0
+  arm_l  rot -6 0 10
+  arm_r  rot 4 0 -8
+  hair   rot 4 0 0
+  coat_l rot 0 0 0
+  coat_r rot 0 0 0
+  tail_l rot 0 0 0
+  tail_r rot 0 0 0
+  cape   rot 0 0 0
+  hole   pos 0 0 0     rot 22 0 -20   scale 1
+  ring   rot 0 0 0

@@ -1,0 +1,22 @@
+# A tuft of dust from the ground.
+model dust_s
+
+part main
+joint 0 0 0
+pivot 2 0 2
+size 4 3 4
+layer 0
+....
+.55.
+.55.
+....
+layer 1
+.65.
+5656
+5566
+.56.
+layer 2
+.66.
+6666
+6666
+.66.

@@ -1,0 +1,11 @@
+# A leaf that falls or whirls up, darker.
+model leaf_b
+
+part main
+joint 0 0 0
+pivot 1.5 0.5 1.5
+size 3 1 3
+layer 0
+.A.
+ABA
+.B.

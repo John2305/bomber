@@ -1,0 +1,242 @@
+//! Pages with rows to choose from. What a row does is decided here, how it
+//! looks in `interface`.
+use crate::{
+    session::{Cue, Phase, Session},
+    settings::{LOUD, Quality},
+};
+use bevy::prelude::KeyCode;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Page {
+    Title,
+    Setup,
+    Options,
+    Help,
+    Pause,
+    Result,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Row {
+    Start,
+    Options,
+    Help,
+    Quit,
+    Control(usize),
+    Role(usize),
+    Wins,
+    Minutes,
+    Fuse,
+    Shrink,
+    Map,
+    Begin,
+    Volume,
+    Music,
+    Effects,
+    Fullscreen,
+    Shake,
+    Quality,
+    Back,
+    Resume,
+    Leave,
+    Again,
+    Change,
+    Home,
+}
+impl Row {
+    /// Whether left and right change its value.
+    pub fn adjustable(self) -> bool {
+        use Row::*;
+        matches!(
+            self,
+            Control(_)
+                | Role(_)
+                | Wins
+                | Minutes
+                | Fuse
+                | Shrink
+                | Map
+                | Volume
+                | Music
+                | Effects
+                | Fullscreen
+                | Shake
+                | Quality
+        )
+    }
+}
+fn cycle<T: PartialEq + Copy>(values: &[T], value: T, delta: isize) -> T {
+    let n = values.iter().position(|v| v == &value).unwrap_or(0);
+    values[(n as isize + delta).rem_euclid(values.len() as isize) as usize]
+}
+fn slide(v: u8, delta: isize) -> u8 {
+    (v as isize + delta).clamp(0, LOUD as isize) as u8
+}
+
+impl Session {
+    pub fn page(&self) -> Option<Page> {
+        self.pages.last().map(|p| p.0)
+    }
+    /// Chosen row of the current page.
+    pub fn row(&self) -> Option<Row> {
+        let &(page, at) = self.pages.last()?;
+        self.rows(page).get(at).copied()
+    }
+    pub fn rows(&self, page: Page) -> Vec<Row> {
+        use Row::*;
+        match page {
+            Page::Title => vec![Start, Options, Help, Quit],
+            Page::Setup => (0..self.input.len())
+                .flat_map(|i| [Control(i), Role(i)])
+                .chain([Wins, Minutes, Fuse, Shrink, Map, Begin, Back])
+                .collect(),
+            Page::Options => vec![Volume, Music, Effects, Fullscreen, Shake, Quality, Back],
+            Page::Help => vec![Back],
+            Page::Pause => vec![Resume, Options, Help, Leave],
+            Page::Result if self.playback => vec![Again, Home],
+            Page::Result => vec![Again, Change, Home],
+        }
+    }
+    pub fn open(&mut self, page: Page) {
+        self.pages.push((page, 0))
+    }
+    /// Move the cursor of the current page to a row.
+    pub fn point(&mut self, row: Row) {
+        if let Some(page) = self.page()
+            && let Some(at) = self.rows(page).iter().position(|r| *r == row)
+        {
+            self.pages.last_mut().unwrap().1 = at
+        }
+    }
+    /// Close the current page.
+    fn back(&mut self) {
+        match self.page() {
+            Some(Page::Title) => self.point(Row::Quit),
+            Some(Page::Result) => self.home(Page::Title),
+            Some(Page::Options) => {
+                self.store_settings();
+                self.pages.pop();
+            }
+            _ => {
+                self.pages.pop();
+            }
+        }
+        self.settle();
+        self.cues.push(Cue::Back);
+    }
+    /// A pause lasts as long as its page is open.
+    fn settle(&mut self) {
+        self.paused = self.pages.iter().any(|p| p.0 == Page::Pause);
+        self.keys.flush();
+    }
+    pub fn pause(&mut self) {
+        if self.paused {
+            self.pages.clear();
+            self.cues.push(Cue::Back);
+        } else {
+            self.open(Page::Pause);
+            self.cues.push(Cue::Confirm);
+        }
+        self.settle();
+    }
+    /// One key press while a page is open.
+    pub(crate) fn page_key(&mut self, key: KeyCode) {
+        use KeyCode::*;
+        let Some(&(page, at)) = self.pages.last() else {
+            return;
+        };
+        let n = self.rows(page).len();
+        let mut step = |to: usize| {
+            self.pages.last_mut().unwrap().1 = to;
+            self.cues.push(Cue::Move);
+        };
+        match key {
+            ArrowDown | KeyS => step((at + 1) % n),
+            ArrowUp | KeyW => step((at + n - 1) % n),
+            Escape | Backspace => self.back(),
+            KeyP if self.paused => self.pause(),
+            KeyQ if page == Page::Pause => self.home(Page::Setup),
+            ArrowLeft | KeyA => self.adjust(-1),
+            ArrowRight | KeyD => self.adjust(1),
+            Enter | NumpadEnter | Space => self.confirm(),
+            _ => (),
+        }
+    }
+    fn confirm(&mut self) {
+        let Some(row) = self.row() else { return };
+        if row.adjustable() {
+            return self.adjust(1);
+        }
+        let mut cue = Cue::Confirm;
+        match row {
+            Row::Start => {
+                self.open(Page::Setup);
+                self.point(Row::Begin);
+            }
+            Row::Options => self.open(Page::Options),
+            Row::Help => self.open(Page::Help),
+            Row::Quit => self.quit = true,
+            Row::Begin => self.begin(),
+            Row::Again => self.again(),
+            Row::Change | Row::Leave => self.home(Page::Setup),
+            Row::Home => self.home(Page::Title),
+            Row::Resume => return self.pause(),
+            Row::Back => return self.back(),
+            _ => cue = Cue::Move,
+        }
+        self.settle();
+        self.cues.push(cue);
+    }
+    fn adjust(&mut self, delta: isize) {
+        let Some(row) = self.row().filter(|r| r.adjustable()) else {
+            return;
+        };
+        let r = &mut self.world.rules;
+        let o = &mut self.settings;
+        match row {
+            Row::Control(seat) => {
+                let n = self.bots.len() as isize + 1;
+                self.input[seat] = (self.input[seat] as isize + delta).rem_euclid(n) as usize;
+            }
+            Row::Role(seat) => {
+                let n = self.characters.len() as isize;
+                let next = (self.roles[seat] as isize + delta).rem_euclid(n) as usize;
+                if let Some(j) = self.roles.iter().position(|&k| k == next) {
+                    self.roles.swap(j, seat)
+                } else {
+                    self.roles[seat] = next
+                }
+            }
+            Row::Wins => r.wins = cycle(&r.targets, r.wins, delta),
+            Row::Minutes => r.minutes = cycle(&r.durations, r.minutes, delta),
+            Row::Fuse => r.fuse = cycle(&r.fuses, r.fuse, delta),
+            Row::Shrink => r.shrink = !r.shrink,
+            Row::Map => {
+                let n = self.maps.len().max(1) as isize;
+                let at = self.maps.iter().position(|m| *m == self.map).unwrap_or(0);
+                let next = (at as isize + delta).rem_euclid(n) as usize;
+                if let Some(map) = self.maps.get(next) {
+                    self.map.clone_from(map)
+                }
+            }
+            Row::Volume => o.volume = slide(o.volume, delta),
+            Row::Music => o.music = slide(o.music, delta),
+            Row::Effects => o.effects = slide(o.effects, delta),
+            Row::Fullscreen => o.fullscreen = !o.fullscreen,
+            Row::Shake => o.shake = !o.shake,
+            Row::Quality => o.quality = cycle(&Quality::ALL, o.quality, delta),
+            _ => (),
+        }
+        self.cues.push(Cue::Change);
+    }
+    /// Leave whatever is going on for a page of the menu.
+    fn home(&mut self, page: Page) {
+        self.to_menu();
+        if page == Page::Title {
+            self.pages.truncate(1)
+        }
+    }
+    /// Whether the round on display can be interrupted.
+    pub fn pausable(&self) -> bool {
+        !matches!(self.phase, Phase::Menu | Phase::Over)
+    }
+}

@@ -1,0 +1,328 @@
+//! The two characters. Clips are chosen from what the rules report and laid
+//! over each other as described in `assets/voxel/README.md`.
+use crate::{
+    clip::{Clip, Clips, Pose},
+    effects::Cloud,
+    scene::{Kit, Look, Props, Rig, Roster},
+    session::{LEAD, Phase},
+    shade::Glow,
+    view::{ActorView, Happening, Snapshot},
+    voxel::{Model, TILE, assets},
+};
+use bevy::prelude::*;
+use bomber_core::{Deed, Dir, EventKind, Stance};
+use std::collections::HashMap;
+
+/// Models by role. Further roles start over.
+pub const CAST: [&str; 2] = ["tide", "star"];
+/// Degrees that both lean away from the camera, so that faces can be seen.
+pub const LEAN: f32 = 14.;
+/// Follow the body a moment later when it turns.
+const SOFT: [&str; 6] = ["hair", "skirt", "bow", "cape", "tail_l", "tail_r"];
+
+#[derive(Resource)]
+pub struct Moves(pub Vec<Clips>);
+impl Moves {
+    pub fn load(kit: &Kit) -> Result<Self, String> {
+        let root = assets();
+        CAST.iter()
+            .map(|who| {
+                let model = kit.library.model(who);
+                let names: Vec<_> = model.parts.iter().map(|p| p.name.as_str()).collect();
+                Clips::load(&root, &format!("{who}.txt"), &names)
+            })
+            .collect::<Result<_, _>>()
+            .map(Self)
+    }
+}
+
+pub fn degrees(d: Dir) -> f32 {
+    match d {
+        Dir::Down | Dir::Stay => 0.,
+        Dir::Right => 90.,
+        Dir::Up => 180.,
+        Dir::Left => -90.,
+    }
+}
+/// The shorter way around.
+fn wrap(a: f32) -> f32 {
+    (a + 180.).rem_euclid(360.) - 180.
+}
+
+/// Turns poses from different clips into one steady movement.
+#[derive(Default)]
+pub struct Mime {
+    playing: (&'static str, &'static str),
+    /// Pose when the clip changed, and ticks since.
+    old: Option<Pose>,
+    shown: Option<Pose>,
+    since: f32,
+    /// Direction of the body: goal, start of the turn, ticks since, now.
+    goal: f32,
+    from: f32,
+    turned: f32,
+    pub turn: f32,
+    follow: f32,
+    fresh: bool,
+}
+impl Mime {
+    pub fn facing(turn: f32) -> Self {
+        Self {
+            goal: turn,
+            from: turn,
+            turned: 99.,
+            turn,
+            follow: turn,
+            fresh: true,
+            since: 99.,
+            ..default()
+        }
+    }
+    /// `clip` and what lies over it, with the ticks to show of each.
+    pub fn play(
+        &mut self,
+        model: &Model,
+        clips: &Clips,
+        base: (&'static str, f32),
+        over: Option<(&'static str, f32)>,
+        goal: f32,
+        ticks: f32,
+    ) -> Pose {
+        let playing = (base.0, over.map_or("", |o| o.0));
+        if self.playing != playing {
+            // Falling and appearing begin at once.
+            let hard = self.fresh || matches!(playing.0, "die" | "spawn");
+            self.old = if hard { None } else { self.shown.take() };
+            self.since = 0.;
+            self.playing = playing;
+            self.fresh = false;
+        }
+        let mut pose = clips.get(base.0).sample(base.1);
+        if let Some((name, tick)) = over {
+            pose.cover(&clips.get(name).sample(tick));
+        }
+        if let Some(old) = &self.old
+            && self.since < 5.
+        {
+            let t = ((self.since + 1.) / 5.).min(1.);
+            pose = old.blend(&pose, t * t * (3. - 2. * t), model);
+        }
+        self.since += ticks;
+        self.shown = Some(pose.clone());
+
+        if wrap(goal - self.goal).abs() > 0.1 {
+            (self.goal, self.from, self.turned) = (goal, self.turn, 0.);
+        }
+        self.turned += ticks;
+        let u = (self.turned / 6.).min(1.);
+        let mut way = wrap(self.goal - self.from);
+        if way.abs() > 179. && wrap(self.from + way / 2.).abs() > 90. {
+            // Turning round shows the face, not the back.
+            way = -way;
+        }
+        self.turn = self.from + way * u * u * (3. - 2. * u);
+        self.follow += wrap(self.turn - self.follow) * (1. - 0.75f32.powf(ticks));
+        let drag = wrap(self.follow - self.turn).clamp(-28., 28.);
+        for (i, p) in model.parts.iter().enumerate() {
+            if SOFT.contains(&p.name.as_str()) {
+                pose.turn(i + 1, Vec3::Y * drag)
+            }
+        }
+        pose
+    }
+}
+/// Whoever goes sideways looks a little toward the viewer, or the hair would
+/// hide the face. The legs stay in line with the way.
+fn glance(model: &Model, pose: &mut Pose, turn: f32) {
+    let side = turn.to_radians().sin();
+    for (part, by) in [("body", 14.), ("head", 26.)] {
+        if let Some(i) = model.parts.iter().position(|p| p.name == part) {
+            pose.turn(i + 1, Vec3::Y * -by * side)
+        }
+    }
+}
+/// Upright on the ground, facing some way, leaning back from the camera.
+pub fn stand(at: Vec3, turn: f32, lean: f32) -> Transform {
+    Transform::from_translation(at).with_rotation(
+        Quat::from_rotation_x(-lean.to_radians()) * Quat::from_rotation_y(turn.to_radians()),
+    )
+}
+
+/// A push from outside that fades: up, squash, and away from something.
+#[derive(Default)]
+pub struct Jolt {
+    force: f32,
+    way: Vec3,
+    age: f32,
+    hop: bool,
+}
+#[derive(Default)]
+pub struct Body {
+    mime: Mime,
+    jolt: Jolt,
+    /// Seconds after death, for what follows it.
+    fallen: bool,
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn draw(
+    view: Res<Snapshot>,
+    moves: Res<Moves>,
+    mut happenings: MessageReader<Happening>,
+    mut props: Props,
+    mut glow: ResMut<Glow>,
+    mut cloud: ResMut<Cloud>,
+    mut roster: Local<Roster<(u64, usize, usize), Rig>>,
+    mut marks: Local<Roster<(u64, usize), Entity>>,
+    mut bodies: Local<HashMap<(u64, usize), Body>>,
+    mut clock: Local<f32>,
+) {
+    let shown = if view.phase == Phase::Menu {
+        &[]
+    } else {
+        &view.actors[..]
+    };
+    let ticks = ((view.clock - *clock) * 60.).clamp(0., 30.);
+    *clock = view.clock;
+    let key = |a: &ActorView| (view.round, a.seat, a.role);
+    let keys: Vec<_> = shown.iter().map(key).collect();
+    bodies.retain(|k, _| k.0 == view.round && !shown.is_empty());
+    roster.sync(&mut props, &keys, |props, (_, _, role)| {
+        props.rig(CAST[role % CAST.len()], Look::LIVE, Transform::default())
+    });
+    // The exact middle, only for tuning.
+    let dots: Vec<_> = shown
+        .iter()
+        .filter(|_| view.debug)
+        .map(|a| (view.round, a.seat))
+        .collect();
+    marks.sync(&mut props, &dots, |props, _| {
+        props.thing("mote_ice", 0, Look::LIGHT, Transform::default())
+    });
+    for a in shown {
+        bodies.entry((view.round, a.seat)).or_insert_with(|| Body {
+            mime: Mime::facing(degrees(a.facing)),
+            ..default()
+        });
+    }
+    for Happening { round, event: e } in happenings.read() {
+        if *round != view.round {
+            continue;
+        }
+        // What shakes someone, how far it reaches and how strongly.
+        let (reach, force, hop) = match e.kind {
+            EventKind::Explode if e.quick == Some(true) => (2.2, 0.35, false),
+            EventKind::Explode => (3.4, 1., false),
+            EventKind::Land => (1.6, 0.6, true),
+            EventKind::Stop => (1.1, 0.35, true),
+            EventKind::Thorn => (1.3, 0.4, true),
+            EventKind::Pickup => (0.6, 0.8, true),
+            _ => continue,
+        };
+        let at = view.ground(view.cells(e.px, e.py), 0.);
+        for a in shown {
+            let gap = view.ground(a.at, 0.) - at;
+            let near = 1. - gap.length() / reach;
+            let b = bodies.get_mut(&(view.round, a.seat)).unwrap();
+            if near > 0. && force * near > b.jolt.force * (1. - b.jolt.age / 16.).max(0.) {
+                b.jolt = Jolt {
+                    force: force * near.sqrt(),
+                    way: gap.normalize_or(Vec3::Z),
+                    age: 0.,
+                    hop,
+                };
+            }
+        }
+    }
+    for a in shown {
+        let clips = &moves.0[a.role % CAST.len()];
+        let model = roster.get(key(a)).model.clone();
+        let b = bodies.get_mut(&(view.round, a.seat)).unwrap();
+        let (base, over) = choose(a, &view, clips);
+        // Nobody turns the back on the camera at the end.
+        let goal = match a.stance {
+            Stance::Win => 0.,
+            _ => degrees(a.facing),
+        };
+        let goal = if view.waiting.is_some() { 0. } else { goal };
+        let mut pose = b.mime.play(&model, clips, base, over, goal, ticks);
+        b.jolt.age += ticks;
+        let t = b.jolt.age / 16.;
+        if b.jolt.force > 0. && t < 1. && !matches!(a.stance, Stance::Dead | Stance::Win) {
+            let bend = (1. - t) * (1. - t) * b.jolt.force;
+            // Into the frame of the body.
+            let way = Quat::from_rotation_y(-b.mime.turn.to_radians()) * b.jolt.way;
+            pose.turn(0, Vec3::new(way.z, 0., -way.x) * 13. * bend);
+            let up = if b.jolt.hop { 4. } else { 2.4 };
+            let height = up * b.jolt.force * (t * std::f32::consts::PI).sin();
+            pose.shift(0, Vec3::Y * height);
+            let squash = 0.1 * bend * (t * 9.).cos();
+            pose.stretch(0, Vec3::new(1. + squash, 1. - squash, 1. + squash));
+        }
+        glance(&model, &mut pose, b.mime.turn);
+        let rig = roster.get(key(a)).clone();
+        let at = view.ground(a.at, 0.);
+        props.put(rig.root, stand(at, b.mime.turn, LEAN));
+        props.pose(&rig, &pose);
+        if view.debug {
+            let e = *marks.get((view.round, a.seat));
+            let place = Transform::from_translation(view.ground(a.at, 1.6));
+            props.put(e, place.with_scale(Vec3::splat(3.)));
+        }
+        // The black hole shines a little.
+        if a.role % 2 == 1 && a.stance != Stance::Dead {
+            let light = Vec3::new(0.10, 0.22, 0.30);
+            glow.lamp(at.xz(), Vec2::splat(0.1), light, 1.);
+        }
+        if a.stance == Stance::Dead && !b.fallen && a.age * 60. > 24. {
+            b.fallen = true;
+            cloud.dust(at.with_y(0.05), 10, 1.2);
+        }
+    }
+}
+/// Clip and tick for the whole body, and what lies over it.
+fn choose(
+    a: &ActorView,
+    view: &Snapshot,
+    clips: &Clips,
+) -> ((&'static str, f32), Option<(&'static str, f32)>) {
+    if view.waiting.is_some() {
+        // Appear one after the other, then wait for the start.
+        let tick = view.clock * 60. - 6. * a.seat as f32;
+        let spawn = clips.get("spawn");
+        return if tick < spawn.length {
+            (("spawn", tick), None)
+        } else {
+            (("idle", tick - spawn.length), None)
+        };
+    }
+    let tick = a.stance_age * 60.;
+    let walk = |c: &Clip| a.travel * TILE / c.stride * c.length;
+    let base = match a.stance {
+        Stance::Dead => return (("die", tick), None),
+        Stance::Win => return (("win", tick), None),
+        Stance::Push => ("push", tick),
+        Stance::Walk => ("walk", walk(clips.get("walk"))),
+        // Goes on from where the countdown left it.
+        Stance::Stand if a.stance_age >= view.now => {
+            let spawn = clips.get("spawn").length;
+            (
+                "idle",
+                (LEAD as f32 + view.now) * 60. - 6. * a.seat as f32 - spawn,
+            )
+        }
+        Stance::Stand => ("idle", tick),
+    };
+    let Some((deed, age)) = a.deed else {
+        return (base, None);
+    };
+    let age = age * 60.;
+    let walking = a.stance == Stance::Walk;
+    match deed {
+        Deed::Place if age < 14. => (base, Some(("place", age))),
+        Deed::Kick if age < 18. => (base, Some(("kick", age))),
+        // The whole body throws, but nobody slides over the ground.
+        Deed::Throw if age < if walking { 9. } else { 24. } => (("throw", age), None),
+        _ => (base, None),
+    }
+}

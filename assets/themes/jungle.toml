@@ -1,0 +1,101 @@
+# One map: which models it is built from, its light and its music. To add
+# another one, copy this file, put new models into assets/voxel and name it in
+# config/zh.toml as `map_<file name>`. Every list may be longer or shorter.
+# A name that stands in a list twice is picked twice as often, "" is nothing.
+# The size of the models and which way they face: assets/voxel/README.md.
+
+[ground]
+# Tiles where x + y is even, and the others.
+even = ["ground_grass_a", "ground_grass_b"]
+odd = ["ground_soil_a", "ground_soil_b"]
+
+[field]
+pillars = ["pillar_a", "pillar_b", "pillar_c"]
+# Each needs a second model `break_<name>`, cut into the chunks it falls into.
+boxes = [
+    "tree_a", "tree_b", "log_a", "pot_a", "tree_c",
+    "log_b", "pot_b", "tree_a", "log_a", "tree_b",
+]
+# Boxes that only look good from the front and from behind.
+straight = ["log_a", "log_b"]
+eggs = ["egg_a", "egg_b", "egg_c"]
+# What closes the field in the last minute: warning, growing, grown.
+thorns = ["thorn_1", "thorn_2", "thorn_3"]
+# Its light, red green blue.
+thornlight = [1.0, 0.2, 0.5]
+
+[edge]
+walls = ["hedge_a", "hedge_a", "hedge_b", "hedge_c"]
+corners = ["border_rock"]
+
+[outside]
+ground = ["wild_a", "wild_b"]
+# Right behind the wall, and further away. These sway in the wind.
+near = ["fern", "", "", "broadleaf"]
+far = ["tall_palm", "fern", "broadleaf", "tall_palm", ""]
+# Too tall for the lower edge, where `low` stands in their place.
+tall = ["tall_palm"]
+low = "fern"
+
+[light]
+# Toward the sun: x to the right, y up, z to the viewer.
+sun = [-0.52, 0.66, 0.54]
+# Colors of the sun, of the sky from above and of the light from below.
+warm = [1.16, 1.02, 0.80]
+sky = [0.36, 0.43, 0.56]
+below = [0.20, 0.19, 0.15]
+# Behind everything.
+back = [20, 30, 22]
+# Strength of the shade of passing clouds, and of the wind.
+clouds = 0.16
+wind = 0.05
+
+[air]
+# Sails over the field now and then.
+drift = ["leaf_a", "leaf_b"]
+# Rains on the winner.
+cheer = ["leaf_a", "petal", "mote_gold", "leaf_b", "petal", "mote_cream"]
+
+[music]
+# Files in assets/sound. `tense` is laid over `battle` in the last half minute.
+menu = "jungle_menu"
+battle = "jungle_battle"
+tense = "jungle_tense"
+
+# What stands around on the title and behind the winner: model, place to the
+# right and to the viewer, quarter turns, and a clip if it moves.
+[stage]
+menu = [
+    { model = "pillar_a", x = -4.9, z = -3.6 },
+    { model = "pillar_b", x = 4.9, z = -3.6 },
+    { model = "pillar_c", x = 6.7, z = -3.5 },
+    { model = "tree_a", x = -5.6, z = -2.2 },
+    { model = "pot_a", x = -4.4, z = -2.5, turn = 1 },
+    { model = "log_a", x = 5.7, z = -2.3 },
+    { model = "tree_c", x = -3.7, z = -4.6, turn = 2 },
+    { model = "pot_b", x = 3.6, z = -4.5 },
+    { model = "tree_b", x = 2.5, z = -5.0, turn = 1 },
+    { model = "log_b", x = -2.4, z = -5.0 },
+    { model = "tree_a", x = 0.6, z = -5.1, turn = 3 },
+    { model = "egg_a", x = -6.6, z = -3.1, clip = "egg" },
+    { model = "egg_c", x = 4.45, z = -2.6, clip = "egg" },
+    { model = "bomb_1", x = -2.05, z = -1.35, clip = "swell" },
+    { model = "pod_1", x = 2.1, z = -1.3, clip = "swell" },
+    { model = "item_fire", x = -5.3, z = -0.75, clip = "item" },
+    { model = "item_speed", x = 5.3, z = -0.75, clip = "item" },
+]
+# The first one is the pedestal of the winner.
+podium = [
+    { model = "pillar_a", x = -2.3, z = -2.4 },
+    { model = "pillar_b", x = -5.6, z = -4.6 },
+    { model = "pillar_c", x = 5.6, z = -4.6 },
+    { model = "tree_a", x = -4.6, z = -4.8 },
+    { model = "tree_c", x = 4.4, z = -4.9, turn = 1 },
+    { model = "tree_b", x = 2.8, z = -5.0, turn = 2 },
+    { model = "log_a", x = 1.4, z = -5.0 },
+    { model = "pot_a", x = -0.9, z = -4.7 },
+    { model = "egg_a", x = -3.3, z = -4.6, clip = "egg" },
+    { model = "egg_b", x = 0.2, z = -4.9, clip = "egg" },
+    { model = "item_bomb", x = -0.9, z = -1.4, clip = "item" },
+    { model = "item_fire", x = -3.55, z = -1.4, clip = "item" },
+]

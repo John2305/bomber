@@ -1,0 +1,4 @@
+name = "Basic"
+command = ["bomber-bot-basic.exe"]
+author = ""
+version = "0.1.0"

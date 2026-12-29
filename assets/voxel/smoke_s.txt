@@ -1,0 +1,22 @@
+# Smoke after a blast.
+model smoke_s
+
+part main
+joint 0 0 0
+pivot 2 0 2
+size 4 3 4
+layer 0
+....
+.77.
+.77.
+....
+layer 1
+.77.
+7777
+7777
+.77.
+layer 2
+.77.
+7777
+7777
+.77.

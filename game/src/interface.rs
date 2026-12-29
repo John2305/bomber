@@ -1,0 +1,860 @@
+//! Labels: what both players carry, the time, and the pages of the menu.
+//!
+//! Everything is laid out in dots, which are as large as the cubes on the
+//! field, counted from the middle of the screen.
+use crate::{
+    menu::{Page, Row},
+    scene::{Frame, Lens, View, beside},
+    session::{Phase, Session, Tally},
+    settings::LOUD,
+    skin::{Board, CREAM, DIM, GOLD, IVORY, Ink, RED, ROLES, Sign, Skin, color},
+    view::Snapshot,
+    words::Letters,
+};
+use bevy::{
+    ecs::system::SystemParam,
+    prelude::*,
+    text::{FontSize, LineBreak},
+};
+
+/// Pictures of the two characters and of the pickups.
+const FACES: [&str; 2] = ["face_tide", "face_star"];
+/// On the bright bar behind the chosen row.
+const DARK: Ink = [44, 24, 14];
+
+/// Jumps up in size for a moment, to show that a number has changed.
+#[derive(Component)]
+pub struct Pop(f32);
+
+#[derive(Clone, Copy, PartialEq)]
+enum Side {
+    Left,
+    Middle,
+    Right,
+}
+#[derive(SystemParam)]
+pub struct Draw<'w, 's> {
+    commands: Commands<'w, 's>,
+    images: ResMut<'w, Assets<Image>>,
+    skin: ResMut<'w, Skin>,
+    letters: Res<'w, Letters>,
+    view: Res<'w, View>,
+}
+/// Somewhere to draw. `dot` is the size of a dot as a share of the height of
+/// the screen in percent.
+#[derive(Clone, Copy)]
+struct Sheet {
+    root: Entity,
+    dot: f32,
+}
+impl Draw<'_, '_> {
+    /// An empty layer with its origin in the middle of the screen.
+    fn sheet(&mut self, dot: f32, order: i32) -> Sheet {
+        let root = self
+            .commands
+            .spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: percent(50),
+                    top: percent(50),
+                    width: px(0),
+                    height: px(0),
+                    ..default()
+                },
+                UiTargetCamera(self.view.camera),
+                GlobalZIndex(order),
+            ))
+            .id();
+        Sheet { root, dot }
+    }
+    fn node(&self, s: Sheet, x: f32, y: f32, w: f32, h: f32) -> Node {
+        Node {
+            position_type: PositionType::Absolute,
+            left: vh(x * s.dot),
+            top: vh(y * s.dot),
+            width: vh(w * s.dot),
+            height: vh(h * s.dot),
+            ..default()
+        }
+    }
+    fn picture(
+        &mut self,
+        s: Sheet,
+        image: Handle<Image>,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+    ) -> Entity {
+        let node = self.node(s, x, y, w, h);
+        let e = self.commands.spawn((ImageNode::new(image), node)).id();
+        self.commands.entity(s.root).add_child(e);
+        e
+    }
+    fn board(&mut self, s: Sheet, kind: Board, x: f32, y: f32, w: f32, h: f32) {
+        let image = self.skin.board(&mut self.images, kind, w as i32, h as i32);
+        self.picture(s, image, x, y, w, h);
+    }
+    fn icon(&mut self, s: Sheet, name: &str, x: f32, y: f32, size: f32) {
+        let image = self.skin.icon(&mut self.images, name);
+        self.picture(s, image, x, y, size, size);
+    }
+    fn sign(&mut self, s: Sheet, kind: Sign, x: f32, y: f32, scale: f32) {
+        let (image, size) = self.skin.sign(&mut self.images, kind);
+        self.picture(s, image, x, y, size.x * scale, size.y * scale);
+    }
+    /// A number in big dots. x is its left, middle or right.
+    #[allow(clippy::too_many_arguments)]
+    fn number(
+        &mut self,
+        s: Sheet,
+        v: &str,
+        x: f32,
+        y: f32,
+        scale: f32,
+        ink: Ink,
+        side: Side,
+    ) -> Entity {
+        let (image, size) = self.skin.digits(&mut self.images, v, ink);
+        let size = size * scale;
+        let x = match side {
+            Side::Left => x,
+            Side::Middle => x - size.x / 2.,
+            Side::Right => x - size.x,
+        };
+        self.picture(s, image, x, y, size.x, size.y)
+    }
+    /// One line of text around the height y. x is its left, middle or right.
+    #[allow(clippy::too_many_arguments)]
+    fn text(&mut self, s: Sheet, v: &str, x: f32, y: f32, size: f32, ink: Ink, side: Side) {
+        const ROOM: f32 = 400.;
+        let (left, justify) = match side {
+            Side::Left => (x, JustifyContent::FlexStart),
+            Side::Middle => (x - ROOM / 2., JustifyContent::Center),
+            Side::Right => (x - ROOM, JustifyContent::FlexEnd),
+        };
+        let mut line = self.node(s, left, y - size, ROOM, size * 2.);
+        line.justify_content = justify;
+        line.align_items = AlignItems::Center;
+        let line = self.commands.spawn(line).id();
+        self.commands.entity(s.root).add_child(line);
+        let mut e = self.commands.spawn((
+            Text::new(v),
+            TextFont {
+                font: self.letters.font.clone().into(),
+                font_size: FontSize::Vh(size * s.dot),
+                weight: self.letters.weight,
+                ..default()
+            },
+            TextColor(color(ink)),
+            TextLayout::new(Justify::Left, LineBreak::NoWrap),
+        ));
+        if ink != DARK {
+            e.insert(TextShadow {
+                offset: Vec2::splat(size * 0.13),
+                color: Color::srgba(0.03, 0.03, 0.02, 0.85),
+            });
+        }
+        let e = e.id();
+        self.commands.entity(line).add_child(e);
+    }
+    /// One choice of a page, `w` wide around x. The value stands on the right.
+    #[allow(clippy::too_many_arguments)]
+    fn row(
+        &mut self,
+        s: Sheet,
+        label: &str,
+        value: Option<Value>,
+        x: f32,
+        y: f32,
+        w: f32,
+        on: bool,
+    ) {
+        const HIGH: f32 = 17.;
+        let ink = if on { DARK } else { IVORY };
+        if on {
+            self.board(s, Board::Bar, x - w / 2., y - HIGH / 2., w, HIGH);
+        }
+        let Some(value) = value else {
+            self.text(s, label, x, y, 9.5, ink, Side::Middle);
+            return;
+        };
+        self.text(s, label, x - w / 2. + 9., y, 8.5, ink, Side::Left);
+        let right = x + w / 2. - 9.;
+        match value {
+            Value::Text(v, tint) => {
+                let ink = if on { DARK } else { tint };
+                // Room for the longest value between the arrows.
+                let middle = right - 34.;
+                self.text(s, &v, middle, y, 8.5, ink, Side::Middle);
+                if on {
+                    self.sign(s, Sign::Arrow(false), right - 72., y - 3.5, 1.);
+                    self.sign(s, Sign::Arrow(true), right, y - 3.5, 1.);
+                }
+            }
+            Value::Steps(n) => {
+                for i in 0..LOUD {
+                    let x = right - 6. * (LOUD - i) as f32 + 1.;
+                    self.sign(s, Sign::Pip(i < n), x, y - 3., 1.);
+                }
+            }
+        }
+    }
+}
+enum Value {
+    Text(String, Ink),
+    Steps(u8),
+}
+fn plain(v: impl Into<String>) -> Option<Value> {
+    Some(Value::Text(v.into(), CREAM))
+}
+
+/// One layer on display: what it was made from, and its root.
+#[derive(Default)]
+pub struct Layer {
+    made: String,
+    root: Option<Entity>,
+}
+impl Layer {
+    /// Whether the layer has to be drawn again. Clears it if so.
+    fn stale(&mut self, draw: &mut Draw, wanted: String) -> bool {
+        if self.made == wanted {
+            return false;
+        }
+        if let Some(e) = self.root.take() {
+            draw.commands.entity(e).despawn()
+        }
+        self.made = wanted;
+        !self.made.is_empty()
+    }
+}
+
+/// What one seat carries, as far as it is on display.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Bag {
+    role: usize,
+    won: u32,
+    free: i32,
+    bombs: i32,
+    fire: i32,
+    speed: i32,
+    quick: u32,
+    alive: bool,
+}
+fn bag(s: &Session, seat: usize) -> Bag {
+    let p = &s.world.players[seat];
+    let r = &s.world.rules;
+    Bag {
+        role: s.roles[seat],
+        won: s.score[seat],
+        free: s.world.free(seat),
+        bombs: p.bombs,
+        fire: p.fire,
+        speed: (p.speed - r.speed) / r.speed_gain.max(1),
+        quick: p.quick_left,
+        alive: p.alive,
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn draw(
+    mut draw: Draw,
+    s: Res<Session>,
+    snapshot: Res<Snapshot>,
+    time: Res<Time<Real>>,
+    camera: Query<(&Camera, &GlobalTransform)>,
+    mut lens: ResMut<Lens>,
+    mut layers: Local<[Layer; 7]>,
+    mut bags: Local<[Bag; 2]>,
+    mut fade: Local<(u64, bool)>,
+) {
+    let Ok((camera, eye)) = camera.get(draw.view.camera) else {
+        return;
+    };
+    let size = camera.logical_target_size().unwrap_or(Vec2::new(16., 9.));
+    let aspect = size.x / size.y;
+    let frame = Frame::field(snapshot.size, aspect);
+    let dots = 24. * frame.height.max(frame.width / aspect);
+    let page = s.page();
+    let board = snapshot.phase != Phase::Menu;
+
+    // A cut between pictures is hidden by a short fade.
+    let scene = (snapshot.round, page == Some(Page::Result));
+    if std::mem::replace(&mut *fade, scene) != scene {
+        lens.dark = 1.;
+    }
+    let dt = time.delta_secs().min(0.05);
+    let (dark, gray) = if s.paused { (0.5, 0.75) } else { (0., 0.) };
+    let k = 1. - (-9. * dt).exp();
+    lens.dark += (dark - lens.dark) * k;
+    lens.gray += (gray - lens.gray) * k;
+
+    // Both sides.
+    for seat in 0..2.min(s.input.len()) {
+        let b = bag(&s, seat);
+        let wanted = if board {
+            format!("{b:?}{}{dots}{aspect}", s.world.rules.wins)
+        } else {
+            String::new()
+        };
+        if layers[seat].stale(&mut draw, wanted) {
+            let sheet = draw.sheet(100. / dots, 1);
+            layers[seat].root = Some(sheet.root);
+            let old = std::mem::replace(&mut bags[seat], b);
+            let wide = dots * aspect / 2.;
+            if beside(aspect) {
+                let x = 180. + ((wide - 180.) / 2.).min(44.);
+                let x = if seat % 2 == 0 { -x } else { x };
+                tall(&mut draw, sheet, &s, x, b, old);
+            } else {
+                let x = wide - 84.;
+                let x = if seat % 2 == 0 { -x } else { x };
+                flat(&mut draw, sheet, &s, x, -dots / 2. + 30., b, old);
+            }
+        }
+    }
+
+    // The time.
+    let r = &s.world.rules;
+    let secs = r.limit().saturating_sub(s.world.tick).div_ceil(r.tick_rate);
+    let clock = if r.minutes == 0 {
+        "~".to_owned()
+    } else {
+        format!("{}:{:02}", secs / 60, secs % 60)
+    };
+    let hurry = r.minutes > 0 && secs <= 30;
+    let wanted = if board {
+        format!("{clock}{dots}{}{}", s.speed, s.playback)
+    } else {
+        String::new()
+    };
+    if layers[2].stale(&mut draw, wanted) {
+        let sheet = draw.sheet(100. / dots, 1);
+        layers[2].root = Some(sheet.root);
+        let top = -dots / 2. + if beside(aspect) { 1. } else { 8. };
+        draw.board(sheet, Board::Wood, -32., top, 64., 21.);
+        let ink = if hurry { RED } else { CREAM };
+        let e = draw.number(sheet, &clock, 0., top + 2., 1.9, ink, Side::Middle);
+        if hurry && secs <= 10 {
+            draw.commands.entity(e).insert(Pop(0.));
+        }
+        let mut notes = vec![];
+        if s.playback {
+            notes.push(s.language["replay"].clone());
+        }
+        if s.speed > 1 {
+            notes.push(format!("{} {}", s.speed, s.language["rate"]));
+        }
+        if !notes.is_empty() {
+            let text = notes.join("　");
+            let (x, y) = if beside(aspect) {
+                (0., dots / 2. - 6.)
+            } else {
+                (0., top + 30.)
+            };
+            draw.text(sheet, &text, x, y, 7., IVORY, Side::Middle);
+        }
+    }
+
+    // Above the big words.
+    let line = match s.phase {
+        Phase::Loading if board && page.is_none() => s.language["loading"].clone(),
+        Phase::Ready if page.is_none() => {
+            s.language["round"].replace("{}", &(s.round() + 1).to_string())
+        }
+        _ => String::new(),
+    };
+    let wanted = if line.is_empty() {
+        line.clone()
+    } else {
+        format!("{line}{dots}")
+    };
+    if layers[3].stale(&mut draw, wanted) {
+        let sheet = draw.sheet(100. / dots, 2);
+        layers[3].root = Some(sheet.root);
+        let w = line.chars().count() as f32 * 12. + 24.;
+        let w = w.min(180.);
+        draw.board(sheet, Board::Slate, -w / 2., -74., w, 25.);
+        draw.text(sheet, &line, 0., -61.5, 11.5, GOLD, Side::Middle);
+    }
+
+    // What the players say. A bubble follows its player.
+    for seat in 0..2.min(s.input.len()) {
+        let layer = &mut layers[4 + seat];
+        let note = &s.notes[seat];
+        let shown = board && page.is_none() && s.world.players[seat].alive && !note.is_empty();
+        let wanted = if shown {
+            format!("{note}{dots}")
+        } else {
+            String::new()
+        };
+        let dot = 100. / dots;
+        let w = (note
+            .chars()
+            .map(|c| if c.is_ascii() { 3.6 } else { 6.4 })
+            .sum::<f32>()
+            + 10.)
+            .ceil();
+        if layer.stale(&mut draw, wanted) {
+            let sheet = draw.sheet(dot, 0);
+            layer.root = Some(sheet.root);
+            draw.board(sheet, Board::Note, -w / 2., -12., w, 12.);
+            draw.text(sheet, note, 0., -6., 6.2, CREAM, Side::Middle);
+        }
+        if let Some(e) = layer.root
+            && let Ok(at) =
+                camera.world_to_viewport(eye, snapshot.ground(snapshot.actors[seat].at, 1.75))
+        {
+            let half = w / 2. * dot / 100. * size.y;
+            let x = at.x.clamp(half, (size.x - half).max(half));
+            draw.commands.entity(e).insert(Node {
+                position_type: PositionType::Absolute,
+                left: px(x),
+                top: px(at.y),
+                width: px(0),
+                height: px(0),
+                ..default()
+            });
+        }
+    }
+
+    // Pages of the menu.
+    let dot = 100. / 288. * (aspect / 1.72).min(1.);
+    let wanted = match (page, s.error) {
+        (None, None) => String::new(),
+        _ => format!(
+            "{:?}{:?}{:?}{:?}{:?}{:?}{:?}{}{dot}",
+            s.pages,
+            s.settings,
+            s.input,
+            s.roles,
+            s.error,
+            (r.wins, r.minutes, r.fuse, r.shrink),
+            s.score,
+            s.map,
+        ),
+    };
+    if layers[6].stale(&mut draw, wanted) {
+        let sheet = draw.sheet(dot, 5);
+        layers[6].root = Some(sheet.root);
+        if let Some(page) = page {
+            draw_page(&mut draw, sheet, &s, page)
+        }
+        if let Some(problem) = s.error {
+            draw.text(sheet, &s.language[problem], 0., 134., 7., RED, Side::Middle);
+        }
+    }
+    if s.debug && board {
+        // Kept apart: only for tuning, and drawn anew with every tick.
+        annotate(&mut draw, &s, &snapshot, camera, eye, size);
+    }
+}
+
+fn coins(draw: &mut Draw, sheet: Sheet, x: f32, y: f32, won: u32, of: u32, side: Side) {
+    let w = of as f32 * 9. - 2.;
+    let x = if side == Side::Middle { x - w / 2. } else { x };
+    for i in 0..of {
+        draw.sign(sheet, Sign::Coin(i < won), x + 9. * i as f32, y, 1.);
+    }
+}
+/// One value with its picture.
+#[allow(clippy::too_many_arguments)]
+fn stat(
+    draw: &mut Draw,
+    sheet: Sheet,
+    i: usize,
+    x: f32,
+    y: f32,
+    right: f32,
+    b: Bag,
+    old: Bag,
+    s: &Session,
+) {
+    let names = ["item_bomb", "item_fire", "item_speed", "pod"];
+    draw.icon(sheet, names[i], x, y, 18.);
+    let pop = match i {
+        0 => b.bombs > old.bombs,
+        1 => b.fire > old.fire,
+        2 => b.speed > old.speed,
+        _ => false,
+    } && old != Bag::default();
+    let mut e = None;
+    match i {
+        0 => {
+            let ink = if b.free > 0 { CREAM } else { DIM };
+            let v = format!("{}/{}", b.free, b.bombs);
+            e = Some(draw.number(sheet, &v, right, y + 2.5, 1.5, ink, Side::Right));
+        }
+        1 => {
+            let v = b.fire.to_string();
+            e = Some(draw.number(sheet, &v, right, y + 2.5, 1.5, CREAM, Side::Right));
+        }
+        _ => {
+            let (n, of) = if i == 2 {
+                (b.speed as u32, s.world.rules.speed_limit as u32)
+            } else {
+                (b.quick, s.world.rules.quick)
+            };
+            for k in 0..of.min(5) {
+                let x = right - 7. * (of.min(5) - k) as f32 + 1.;
+                draw.sign(sheet, Sign::Pip(k < n), x, y + 6., 1.2);
+            }
+        }
+    }
+    if let Some(e) = e.filter(|_| pop) {
+        draw.commands.entity(e).insert(Pop(0.));
+    }
+}
+fn face(draw: &mut Draw, sheet: Sheet, role: usize, x: f32, y: f32, size: f32, alive: bool) {
+    draw.board(sheet, Board::Niche(role), x, y, size, size);
+    let image = draw.skin.icon(&mut draw.images, FACES[role % 2]);
+    let e = draw.picture(sheet, image.clone(), x + 1., y + 1., size - 2., size - 2.);
+    if !alive {
+        let mut node = ImageNode::new(image);
+        node.color = Color::srgb(0.5, 0.52, 0.55);
+        draw.commands.entity(e).insert(node);
+    }
+}
+/// Beside the field, around x.
+fn tall(draw: &mut Draw, sheet: Sheet, s: &Session, x: f32, b: Bag, old: Bag) {
+    draw.board(sheet, Board::Slate, x - 34., -86., 68., 172.);
+    face(draw, sheet, b.role, x - 24., -79., 48., b.alive);
+    let ink = ROLES[b.role % 2];
+    draw.text(
+        sheet,
+        &s.characters[b.role],
+        x,
+        -23.,
+        9.5,
+        ink,
+        Side::Middle,
+    );
+    coins(
+        draw,
+        sheet,
+        x,
+        -13.,
+        b.won,
+        s.world.rules.wins,
+        Side::Middle,
+    );
+    for i in 0..4 {
+        let y = 0. + 20. * i as f32;
+        stat(draw, sheet, i, x - 28., y, x + 28., b, old, s);
+    }
+}
+/// Above the field on narrow screens, around x, from the height y.
+fn flat(draw: &mut Draw, sheet: Sheet, s: &Session, x: f32, y: f32, b: Bag, old: Bag) {
+    let (left, top) = (x - 80., y - 26.);
+    draw.board(sheet, Board::Slate, left, top, 160., 54.);
+    face(draw, sheet, b.role, left + 6., top + 6., 42., b.alive);
+    let ink = ROLES[b.role % 2];
+    draw.text(
+        sheet,
+        &s.characters[b.role],
+        left + 54.,
+        top + 12.,
+        8.,
+        ink,
+        Side::Left,
+    );
+    coins(
+        draw,
+        sheet,
+        left + 110.,
+        top + 8.5,
+        b.won,
+        s.world.rules.wins,
+        Side::Left,
+    );
+    for i in 0..4 {
+        let at = (
+            left + 52. + 54. * (i % 2) as f32,
+            top + 18. + 16. * (i / 2) as f32,
+        );
+        stat(draw, sheet, i, at.0, at.1, at.0 + 49., b, old, s);
+    }
+}
+
+fn value(s: &Session, row: Row) -> Option<Value> {
+    let t = &s.language;
+    let r = &s.world.rules;
+    let o = &s.settings;
+    let switch = |on: bool| plain(&t[if on { "on" } else { "off" }]);
+    match row {
+        Row::Control(i) => match s.input[i] {
+            0 => plain(&t["keyboard"]),
+            n if s.bots[n - 1].name == "Basic" => plain(&t["basic"]),
+            n => plain(&s.bots[n - 1].name),
+        },
+        Row::Role(i) => {
+            let role = s.roles[i];
+            Some(Value::Text(s.characters[role].clone(), ROLES[role % 2]))
+        }
+        Row::Wins => plain(r.wins.to_string()),
+        Row::Minutes if r.minutes == 0 => plain(&t["unlimited"]),
+        Row::Minutes => plain(format!("{} {}", r.minutes, t["minutes"])),
+        Row::Fuse => {
+            let v = r.fuse as f32 / r.tick_rate as f32;
+            plain(format!("{v} {}", t["seconds"]))
+        }
+        Row::Shrink => switch(r.shrink),
+        // A map without a label goes by the name of its file.
+        Row::Map => plain(t.get(&format!("map_{}", s.map)).unwrap_or(&s.map)),
+        Row::Volume => Some(Value::Steps(o.volume)),
+        Row::Music => Some(Value::Steps(o.music)),
+        Row::Effects => Some(Value::Steps(o.effects)),
+        Row::Fullscreen => switch(o.fullscreen),
+        Row::Shake => switch(o.shake),
+        Row::Quality => {
+            let names = t["qualities"].split('|').nth(o.quality as usize);
+            plain(names.unwrap_or_default())
+        }
+        _ => None,
+    }
+}
+fn label(s: &Session, row: Row) -> &str {
+    let key = match row {
+        Row::Start => "play",
+        Row::Options => "options",
+        Row::Help => "help",
+        Row::Quit => "quit",
+        Row::Control(_) => "control",
+        Row::Role(_) => "role",
+        Row::Wins => "wins",
+        Row::Minutes => "time",
+        Row::Fuse => "fuse",
+        Row::Shrink => "shrink",
+        Row::Map => "map",
+        Row::Begin => "begin",
+        Row::Volume => "volume",
+        Row::Music => "music",
+        Row::Effects => "effects",
+        Row::Fullscreen => "fullscreen",
+        Row::Shake => "shake",
+        Row::Quality => "quality",
+        Row::Back => "back",
+        Row::Resume => "resume",
+        Row::Leave => "leave",
+        Row::Again if s.playback => "watchagain",
+        Row::Again => "again",
+        Row::Change => "change",
+        Row::Home => "home",
+    };
+    &s.language[key]
+}
+
+fn draw_page(draw: &mut Draw, sheet: Sheet, s: &Session, page: Page) {
+    let t = &s.language;
+    let chosen = s.row();
+    let rows = s.rows(page);
+    let place = |draw: &mut Draw, row: Row, x: f32, y: f32, w: f32| {
+        draw.row(
+            sheet,
+            label(s, row),
+            value(s, row),
+            x,
+            y,
+            w,
+            chosen == Some(row),
+        );
+    };
+    let hint = if page == Page::Title {
+        "hinttitle"
+    } else {
+        "hint"
+    };
+    if page != Page::Help {
+        draw.text(sheet, &t[hint], 0., 136., 6., IVORY, Side::Middle);
+    }
+    match page {
+        Page::Title => {
+            draw.board(sheet, Board::Slate, -64., 30., 128., 92.);
+            for (i, &row) in rows.iter().enumerate() {
+                place(draw, row, 0., 46. + 20. * i as f32, 112.);
+            }
+        }
+        Page::Setup => {
+            draw.board(sheet, Board::Wood, -56., -132., 112., 26.);
+            draw.text(sheet, &t["setup"], 0., -118.5, 13., CREAM, Side::Middle);
+            let sides: Vec<_> = t["side"].split('|').collect();
+            for seat in 0..s.input.len() {
+                let x = if seat % 2 == 0 { -168. } else { 168. };
+                draw.board(sheet, Board::Slate, x - 74., -62., 148., 74.);
+                let ink = ROLES[s.roles[seat] % 2];
+                let name = sides.get(seat).copied().unwrap_or_default();
+                draw.text(sheet, name, x, -48., 9., ink, Side::Middle);
+                place(draw, Row::Control(seat), x, -27., 134.);
+                place(draw, Row::Role(seat), x, -8., 134.);
+            }
+            draw.board(sheet, Board::Slate, -84., -96., 168., 218.);
+            for (i, row) in [Row::Wins, Row::Minutes, Row::Fuse, Row::Shrink, Row::Map]
+                .into_iter()
+                .enumerate()
+            {
+                place(draw, row, 0., -76. + 23. * i as f32, 152.);
+            }
+            place(draw, Row::Begin, 0., 64., 120.);
+            place(draw, Row::Back, 0., 92., 120.);
+        }
+        Page::Options => {
+            draw.board(sheet, Board::Slate, -112., -92., 224., 196.);
+            draw.board(sheet, Board::Wood, -44., -106., 88., 26.);
+            draw.text(sheet, &t["options"], 0., -92.5, 13., CREAM, Side::Middle);
+            for (i, &row) in rows.iter().enumerate() {
+                let gap = if row == Row::Back { 6. } else { 0. };
+                place(draw, row, 0., -62. + 22. * i as f32 + gap, 200.);
+            }
+        }
+        Page::Help => help(draw, sheet, s),
+        Page::Pause => {
+            draw.board(sheet, Board::Slate, -70., -62., 140., 124.);
+            draw.board(sheet, Board::Wood, -40., -76., 80., 26.);
+            draw.text(sheet, &t["paused"], 0., -62.5, 13., CREAM, Side::Middle);
+            for (i, &row) in rows.iter().enumerate() {
+                place(draw, row, 0., -32. + 22. * i as f32, 124.);
+            }
+        }
+        Page::Result => result(draw, sheet, s, &rows, chosen),
+    }
+}
+fn result(draw: &mut Draw, sheet: Sheet, s: &Session, rows: &[Row], chosen: Option<Row>) {
+    let t = &s.language;
+    const X: f32 = 116.;
+    draw.board(sheet, Board::Slate, X - 112., -56., 224., 184.);
+    for seat in 0..s.input.len().min(2) {
+        let (x, role) = (if seat == 0 { X - 100. } else { X + 62. }, s.roles[seat]);
+        face(draw, sheet, role, x, -48., 38., s.winner != Some(1 - seat));
+        let side = if seat == 0 { Side::Left } else { Side::Right };
+        let at = if seat == 0 { X - 54. } else { X + 54. };
+        let ink = if s.winner == Some(seat) { GOLD } else { CREAM };
+        draw.number(sheet, &s.score[seat].to_string(), at, -45., 3.6, ink, side);
+    }
+    draw.number(sheet, ":", X, -40., 2.6, DIM, Side::Middle);
+    type Field = fn(&Tally) -> u32;
+    let list: [(&str, Field); 5] = [
+        ("charges", |v| v.charges),
+        ("boxes", |v| v.boxes),
+        ("pickups", |v| v.pickups),
+        ("kicks", |v| v.kicks),
+        ("throws", |v| v.throws),
+    ];
+    for (i, (name, get)) in list.into_iter().enumerate() {
+        let y = 0. + 13. * i as f32;
+        draw.text(sheet, &t[name], X, y, 7.5, IVORY, Side::Middle);
+        for (seat, side) in [(0, Side::Left), (1, Side::Right)] {
+            let x = if seat == 0 { X - 90. } else { X + 90. };
+            let n = s.tally.get(seat).map_or(0, get);
+            draw.number(sheet, &n.to_string(), x, y - 4.5, 1., CREAM, side);
+        }
+    }
+    for (i, &row) in rows.iter().enumerate() {
+        let y = 74. + 19. * i as f32;
+        draw.row(sheet, label(s, row), None, X, y, 130., chosen == Some(row));
+    }
+}
+fn help(draw: &mut Draw, sheet: Sheet, s: &Session) {
+    let t = &s.language;
+    draw.board(sheet, Board::Slate, -196., -126., 392., 260.);
+    draw.board(sheet, Board::Wood, -48., -138., 96., 26.);
+    draw.text(sheet, &t["help"], 0., -124.5, 13., CREAM, Side::Middle);
+    let caps = [
+        (-104., "keysleft", ["W", "A", "S", "D"], "space"),
+        (104., "keysright", ["↑", "←", "↓", "→"], "enter"),
+    ];
+    for (x, title, keys, fire) in caps {
+        draw.text(sheet, &t[title], x, -98., 9., GOLD, Side::Middle);
+        let spots = [(0., 0.), (-19., 19.), (0., 19.), (19., 19.)];
+        for (key, (i, j)) in keys.iter().zip(spots) {
+            let (a, b) = (x - 44. + i, -85. + j);
+            draw.board(sheet, Board::Cap, a - 9., b, 18., 18.);
+            draw.text(sheet, key, a, b + 7.5, 8.5, DARK, Side::Middle);
+        }
+        draw.text(sheet, &t["move"], x - 44., -40., 7., IVORY, Side::Middle);
+        draw.board(sheet, Board::Cap, x + 14., -75., 56., 18.);
+        draw.text(sheet, &t[fire], x + 42., -67.5, 8., DARK, Side::Middle);
+        draw.text(sheet, &t["bomb"], x + 42., -48., 7., IVORY, Side::Middle);
+    }
+    draw.text(sheet, &t["keysone"], 0., -27., 6.5, DIM, Side::Middle);
+    let lines = [
+        ("bomb", "helpplace"),
+        ("pod", "helpquick"),
+        ("kick", "helpkick"),
+        ("throw", "helpthrow"),
+    ];
+    for (i, (icon, key)) in lines.into_iter().enumerate() {
+        let y = -8. + 21. * i as f32;
+        draw.icon(sheet, icon, -182., y - 10., 20.);
+        draw.text(sheet, &t[key], -156., y, 7.6, CREAM, Side::Left);
+    }
+    let items = [
+        ("item_bomb", "itembomb"),
+        ("item_fire", "itemfire"),
+        ("item_speed", "itemspeed"),
+    ];
+    for (i, (icon, key)) in items.into_iter().enumerate() {
+        let x = -150. + 118. * i as f32;
+        draw.icon(sheet, icon, x, 73., 24.);
+        draw.text(sheet, &t[key], x + 28., 85., 8., CREAM, Side::Left);
+    }
+    draw.text(sheet, &t["other"], 0., 106., 6.4, DIM, Side::Middle);
+    draw.row(sheet, &t["back"], None, 0., 121., 90., true);
+}
+
+/// Coordinates and the ticks until each cell burns.
+#[derive(Component)]
+pub struct Scribble;
+fn annotate(
+    draw: &mut Draw,
+    s: &Session,
+    snapshot: &Snapshot,
+    camera: &Camera,
+    eye: &GlobalTransform,
+    size: Vec2,
+) {
+    let forecast = s.world.forecast();
+    let [w, h] = snapshot.size;
+    for y in 0..h {
+        for x in 0..w {
+            let Ok(at) = camera.world_to_viewport(eye, snapshot.tile([x, y], 0.7)) else {
+                continue;
+            };
+            let delay = forecast[(y * w + x) as usize].map_or("-".into(), |n| n.to_string());
+            let e = (
+                Text::new(format!("{x},{y}\n{delay}")),
+                TextFont {
+                    font_size: FontSize::Vh(1.4),
+                    ..default()
+                },
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(at.x - size.y * 0.02),
+                    top: px(at.y - size.y * 0.02),
+                    ..default()
+                },
+                UiTargetCamera(draw.view.camera),
+                Scribble,
+            );
+            draw.commands.spawn(e);
+        }
+    }
+}
+pub fn erase(mut commands: Commands, old: Query<Entity, With<Scribble>>) {
+    for e in &old {
+        commands.entity(e).despawn()
+    }
+}
+pub fn pop(
+    mut commands: Commands,
+    time: Res<Time<Real>>,
+    mut nodes: Query<(Entity, &mut Pop, &mut UiTransform)>,
+) {
+    for (e, mut pop, mut place) in &mut nodes {
+        pop.0 += time.delta_secs();
+        let t = pop.0 / 0.32;
+        place.scale = Vec2::splat(1. + 0.75 * (1. - t).max(0.).powi(2));
+        if t >= 1. {
+            commands.entity(e).remove::<Pop>();
+        }
+    }
+}

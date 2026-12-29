@@ -1,0 +1,387 @@
+//! A small, independent example client. All observations come from stdin.
+//!
+//! Every decision takes effect some ticks later. So the bot first works out where
+//! it will be by then, forecasts all blasts, and only considers moves after which
+//! it can still survive every one of them.
+use bomber_core::{DIRS, Dir, Point, Rules, cell, center};
+use bomber_protocol::{Act, FromHost, State};
+use serde_json::json;
+use std::io::{self, BufRead, Write};
+
+mod forecast;
+mod route;
+use forecast::{Charge, Forecast, reach, slide, tile};
+use route::{Goal, Route, SCALE};
+
+fn distance(p: Point, q: Point) -> i32 {
+    (p[0] - q[0]).abs() + (p[1] - q[1]).abs()
+}
+
+/// Ticks by which a walk may be late without harm.
+const CAREFUL: u32 = 3;
+// What a cell is worth, measured in cells of extra walking.
+const PICKUP: i32 = 30;
+const SHOT: i32 = 12;
+const BOXES: i32 = 6;
+const PER_BOX: i32 = 3;
+/// Loss for being where a blast is still due.
+const HASTE: i32 = 15;
+/// No need to come closer to an opponent than this.
+const CLOSE: i32 = 3;
+
+/// What the bot wants to do next.
+#[derive(Clone, Copy, Default)]
+struct Choice {
+    dir: Dir,
+    bomb: bool,
+}
+
+struct Pilot<'a> {
+    r: &'a Rules,
+    s: &'a State,
+    /// Direction in effect right now, before the pending actions.
+    active: Dir,
+    /// Latest decision.
+    last: Dir,
+    /// Take a risk to end a standoff.
+    bold: bool,
+}
+impl Pilot<'_> {
+    /// Follow the actions already sent until this decision takes effect.
+    /// Also tells where a pending press will leave a charge.
+    fn project(&self) -> (Point, Option<Point>) {
+        let (s, r) = (self.s, self.r);
+        let me = &s.players[s.you];
+        let mut pos = [me.px, me.py];
+        let mut dir = self.active;
+        let mut press = None;
+        for tick in s.tick..s.tick + r.act_delay {
+            if let Some(p) = s.pending.iter().find(|p| p.tick == tick) {
+                dir = p.action.dir;
+                if p.action.bomb && me.bombs_free > 0 {
+                    press = Some(cell(pos, r.unit))
+                }
+            }
+            if dir == Dir::Stay {
+                continue;
+            }
+            let here = cell(pos, r.unit);
+            let mid = center(here, r.unit);
+            let next = dir.offset(here, 1);
+            let blocked = tile(s, next) != b'.' || s.bombs.iter().any(|b| [b.x, b.y] == next);
+            let (a, c) = (dir.axis(), 1 - dir.axis());
+            if blocked {
+                // Square up in front of the obstacle.
+                for i in [a, c] {
+                    pos[i] += (mid[i] - pos[i]).clamp(-me.speed, me.speed)
+                }
+            } else {
+                // Returning to the lane uses up part of the speed.
+                let most = (me.speed * me.speed / 2).isqrt();
+                let side = (mid[c] - pos[c]).clamp(-most, most);
+                pos[c] += side;
+                pos[a] += dir.sign() * (me.speed * me.speed - side * side).isqrt();
+            }
+        }
+        (pos, press)
+    }
+    /// All charges on the board, placed where they will go off.
+    fn charges(&self) -> Vec<Charge> {
+        let (s, r) = (self.s, self.r);
+        s.bombs
+            .iter()
+            .map(|b| {
+                let (at, time) = match (&b.land, b.dir) {
+                    (Some(l), _) => ([l.x, l.y], b.fuse.max(l.left)),
+                    (None, Some(d)) => slide(s, r, b, d, 0),
+                    _ => ([b.x, b.y], b.fuse),
+                };
+                Charge {
+                    at,
+                    power: b.fire,
+                    time,
+                    quick: b.quick,
+                }
+            })
+            .collect()
+    }
+
+    fn choose(&self) -> Choice {
+        let (s, r) = (self.s, self.r);
+        let me = &s.players[s.you];
+        let enemies: Vec<Point> = s
+            .players
+            .iter()
+            .filter(|p| p.alive && r.teams[p.seat] != r.teams[s.you])
+            .map(|p| cell([p.px, p.py], r.unit))
+            .collect();
+        let (pos, press) = self.project();
+        let here = cell(pos, r.unit);
+        // Fire can still kill after the last opponent is gone, so keep dodging.
+        let nearest = enemies.iter().copied().min_by_key(|&p| distance(here, p));
+        let enemy = nearest.unwrap_or(here);
+        // Both corners get mirrored preferences. Going on comes first.
+        let mut order = DIRS;
+        if here[0] + here[1] > (r.width + r.height) / 2 {
+            order.rotate_left(2)
+        }
+        if let Some(i) = order.iter().position(|&d| d == self.last) {
+            order.rotate_left(i)
+        }
+        let delay = r.act_delay;
+        let fuse = if me.quick_left > 0 {
+            r.quick_fuse
+        } else {
+            r.fuse
+        };
+        let mine = |at, time| Charge {
+            at,
+            power: me.fire,
+            time,
+            quick: me.quick_left > 0,
+        };
+        let mut charges = self.charges();
+        if let Some(at) = press {
+            charges.push(mine(at, delay + fuse))
+        }
+        let free = if nearest.is_some() {
+            me.bombs_free - i32::from(press.is_some())
+        } else {
+            0
+        };
+        let taken = |p| charges.iter().any(|c| c.at == p);
+
+        // What each cell is worth: closeness to the opponent, a pickup, or a
+        // good place for the next charge.
+        let targets = |at: Point| {
+            let cells = reach(s, at, me.fire);
+            let boxes = cells
+                .iter()
+                .filter(|&&p| b"+E".contains(&tile(s, p)))
+                .count() as i32;
+            (boxes, cells.iter().any(|p| enemies.contains(p)))
+        };
+        // Opponents may drop a charge at any moment, where they are or one cell on.
+        let mut threats = vec![];
+        for p in &s.players {
+            let foe = p.alive && r.teams[p.seat] != r.teams[s.you];
+            if self.bold || !foe || p.bombs_free == 0 || p.quick_left > 0 {
+                continue;
+            }
+            let at = cell([p.px, p.py], r.unit);
+            for d in [Dir::Stay].into_iter().chain(DIRS) {
+                let at = d.offset(at, i32::from(d != Dir::Stay));
+                if tile(s, at) == b'.' && !taken(at) {
+                    threats.push(Charge {
+                        at,
+                        power: p.fire,
+                        time: delay + r.fuse,
+                        quick: false,
+                    })
+                }
+            }
+        }
+        let mut guarded = charges.clone();
+        guarded.extend(threats.first().cloned());
+        // Cells that can be walked to right now.
+        let mut near = vec![here];
+        let mut next = 0;
+        while let Some(&p) = near.get(next) {
+            next += 1;
+            for q in DIRS.map(|d| d.offset(p, 1)) {
+                if tile(s, q) == b'.' && !taken(q) && !near.contains(&q) {
+                    near.push(q)
+                }
+            }
+        }
+        // Only places with a way out afterwards are any good.
+        let escapable = |p: Point| {
+            let time = delay + (distance(here, p) * r.unit / me.speed) as u32;
+            let mut all = guarded.clone();
+            all.push(mine(p, time + fuse));
+            let board = Forecast::new(s, r, &all, CAREFUL);
+            !board.lit(p, time) && Route::new(&board, r, me.speed, order).survives(p, time)
+        };
+        let goals: Vec<Goal> = (0..r.width * r.height)
+            .map(|i| {
+                let p = [i % r.width, i / r.width];
+                let mut basic = -distance(p, enemy).max(CLOSE);
+                if s.items.iter().any(|v| [v.x, v.y] == p) {
+                    basic += PICKUP
+                }
+                let (boxes, shot) = targets(p);
+                let useful = near.contains(&p) && free > 0 && !taken(p) && (shot || boxes > 0);
+                let bonus = match shot {
+                    _ if !useful || !escapable(p) => 0,
+                    true => SHOT,
+                    false => BOXES + PER_BOX * boxes.min(3),
+                };
+                Goal {
+                    hasty: (basic - HASTE) * SCALE,
+                    calm: (basic + bonus) * SCALE,
+                }
+            })
+            .collect();
+        // Best move given a set of charges. None means certain death.
+        let plan = |charges: &[Charge], time: u32, goals: &[Goal], margin: u32| {
+            let board = Forecast::new(s, r, charges, margin);
+            Route::new(&board, r, me.speed, order).choose(pos, time, goals)
+        };
+        let with = |extra: Charge| {
+            let mut all = charges.clone();
+            all.push(extra);
+            let safe = threats.iter().all(|t| {
+                let mut worse = all.clone();
+                worse.push(t.clone());
+                plan(&worse, delay, &goals, CAREFUL).is_some()
+            });
+            plan(&all, delay, &goals, CAREFUL).filter(|_| safe)
+        };
+        // In a tight spot any chance is better than none.
+        let walk = plan(&guarded, delay, &goals, CAREFUL)
+            .or_else(|| plan(&charges, delay, &goals, CAREFUL))
+            .or_else(|| plan(&charges, delay, &goals, 0));
+
+        // Kick a charge at an opponent, or away when there is no other way out.
+        let centered = pos == center(here, r.unit);
+        for d in order.into_iter().filter(|_| centered || walk.is_none()) {
+            let next = d.offset(here, 1);
+            let Some(k) = s
+                .bombs
+                .iter()
+                .position(|b| b.state == "rest" && [b.x, b.y] == next)
+            else {
+                continue;
+            };
+            let (end, time) = slide(s, r, &s.bombs[k], d, delay);
+            if end == next || s.bombs[k].fuse <= delay {
+                continue;
+            }
+            let hits = reach(s, end, s.bombs[k].fire);
+            let useful = !s.bombs[k].quick && enemies.iter().any(|p| hits.contains(p));
+            if walk.is_some() && !useful {
+                continue;
+            }
+            let mut moved = charges.clone();
+            (moved[k].at, moved[k].time) = (end, time);
+            if walk.is_none() || plan(&moved, delay + r.decide_every, &goals, CAREFUL).is_some() {
+                return Choice {
+                    dir: d,
+                    bomb: false,
+                };
+            }
+        }
+
+        let (boxes, shot) = targets(here);
+        let settled = walk.is_some_and(|w| w.0 == Dir::Stay);
+        if free > 0 && walk.is_some() {
+            // Over a pillar the blast cannot come back. Lean first, then press.
+            for d in order {
+                let land = d.offset(here, r.stride);
+                if !centered
+                    || tile(s, d.offset(here, 1)) != b'#'
+                    || tile(s, land) != b'.'
+                    || taken(land)
+                {
+                    continue;
+                }
+                let (far, hit) = targets(land);
+                if !(hit || settled && far > boxes) {
+                    continue;
+                }
+                if with(mine(land, delay + fuse)).is_some_and(|w| w.0 == Dir::Stay || hit) {
+                    return Choice {
+                        dir: d,
+                        bomb: me.pushing == Some(d),
+                    };
+                }
+            }
+            let lit = Forecast::new(s, r, &charges, CAREFUL).lit(here, delay);
+            // Two presses in one cell cancel each other. Take turns.
+            let shared = here == enemy || cell([me.px, me.py], r.unit) == enemy;
+            let turn = s.tick / (2 * delay) + s.you as u32;
+            let clash = shared && !turn.is_multiple_of(2);
+            if !taken(here)
+                && !lit
+                && !clash
+                && (shot || boxes > 0 && (settled || me.quick_left > 0))
+            {
+                // Only with a way out.
+                if let Some((dir, _)) = with(mine(here, delay + fuse)) {
+                    return Choice { dir, bomb: true };
+                }
+            }
+        }
+        // Not a good place after all. Look for the next best one.
+        let walk = if settled && free > 0 && (boxes > 0 || shot) {
+            let mut others = goals.clone();
+            let own = &mut others[(here[1] * r.width + here[0]) as usize];
+            own.calm = own.hasty;
+            plan(&guarded, delay, &others, CAREFUL).or(walk)
+        } else {
+            walk
+        };
+        Choice {
+            dir: walk.map_or(Dir::Stay, |w| w.0),
+            bomb: false,
+        }
+    }
+}
+
+fn main() -> io::Result<()> {
+    let mut rules = Rules::default();
+    // Directions sent so far. The one from `act_delay` ticks ago is in effect.
+    let mut sent: Vec<(u32, Dir)> = vec![];
+    // Two careful players can wait for each other forever. After a while one of
+    // them gets bold. The seats take turns at that.
+    let (mut idle, mut bold_until) = (0, 0);
+    let mut out = io::stdout().lock();
+    for line in io::stdin().lock().lines() {
+        let msg: FromHost = serde_json::from_str(&line?)?;
+        let response = match msg {
+            FromHost::Hello { rules: r } => {
+                rules = r;
+                json!({"type":"ready","name":"Basic","version":env!("CARGO_PKG_VERSION")})
+            }
+            FromHost::Round {} => {
+                sent.clear();
+                (idle, bold_until) = (0, 0);
+                continue;
+            }
+            FromHost::State(s) => {
+                let quiet = s.bombs.is_empty() && sent.last().is_some_and(|v| v.1 == Dir::Stay);
+                idle = if quiet { idle + 1 } else { 0 };
+                let turn = s.tick / rules.tick_rate + s.you as u32;
+                if idle * rules.decide_every > rules.tick_rate && turn.is_multiple_of(2) {
+                    bold_until = s.tick + rules.tick_rate * 3;
+                    idle = 0;
+                }
+                let active = sent.iter().rev().find(|v| v.0 < s.tick);
+                let pilot = Pilot {
+                    r: &rules,
+                    s: &s,
+                    active: active.map_or(Dir::Stay, |v| v.1),
+                    last: sent.last().map_or(Dir::Stay, |v| v.1),
+                    bold: s.tick < bold_until,
+                };
+                let choice = pilot.choose();
+                sent.push((s.tick + rules.act_delay, choice.dir));
+                let act = Act {
+                    tick: s.tick,
+                    dir: choice.dir,
+                    alt: None,
+                    bomb: choice.bomb,
+                    note: String::new(),
+                };
+                let mut v = serde_json::to_value(act)?;
+                v["type"] = json!("act");
+                v
+            }
+            FromHost::RoundEnd {} => continue,
+            FromHost::MatchEnd {} => break,
+        };
+        writeln!(out, "{response}")?;
+        out.flush()?;
+    }
+    Ok(())
+}

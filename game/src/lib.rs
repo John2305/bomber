@@ -1,0 +1,98 @@
+//! The display of the game. See `docs/display.md`.
+use bevy::prelude::*;
+pub mod actors;
+mod arena;
+mod bombs;
+pub mod clip;
+mod effects;
+mod flames;
+mod input;
+mod interface;
+mod items;
+pub mod menu;
+pub mod scene;
+pub mod session;
+pub mod settings;
+pub mod shade;
+mod skin;
+mod sound;
+mod stage;
+pub mod theme;
+pub mod view;
+pub mod voxel;
+mod words;
+
+/// Shows the session. Shared with the offscreen fixture, which feeds
+/// [`session::update`] with its own clock and keys.
+pub struct DisplayPlugin;
+impl Plugin for DisplayPlugin {
+    fn build(&self, app: &mut App) {
+        let first = app.world().resource::<session::Session>().snapshot();
+        let kit = scene::Kit::load().unwrap_or_else(|e| {
+            bomber_protocol::report(&format!("Models: {e}"));
+            panic!("{e}")
+        });
+        let moves = actors::Moves::load(&kit).unwrap_or_else(|e| {
+            bomber_protocol::report(&format!("Movements: {e}"));
+            panic!("{e}")
+        });
+        let map = app.world().resource::<session::Session>().map.clone();
+        let theme = theme::Theme::load(&map).unwrap_or_else(|e| {
+            bomber_protocol::report(&format!("Map: {e}"));
+            panic!("{e}")
+        });
+        let letters = words::Letters::load(&mut app.world_mut().resource_mut());
+        app.add_plugins(shade::ShadePlugin)
+            .insert_resource(letters)
+            .insert_resource(ClearColor(Color::BLACK))
+            .insert_resource(first)
+            .insert_resource(kit)
+            .insert_resource(moves)
+            .insert_resource(theme)
+            .add_message::<view::Happening>()
+            .add_message::<session::Cue>()
+            .init_resource::<scene::Target>()
+            .init_resource::<scene::Lens>()
+            .init_resource::<effects::Cloud>()
+            .init_resource::<skin::Skin>()
+            .configure_sets(Update, view::Present.after(view::capture))
+            .add_systems(Startup, scene::setup)
+            .add_systems(
+                Update,
+                (
+                    session::update,
+                    view::capture,
+                    shade::clear,
+                    scene::quality,
+                    theme::follow,
+                )
+                    .chain(),
+            )
+            .add_systems(
+                Update,
+                (
+                    arena::build,
+                    arena::draw,
+                    items::draw,
+                    flames::draw,
+                    bombs::draw,
+                    actors::draw,
+                    stage::draw,
+                    effects::draw,
+                    words::draw,
+                    interface::erase,
+                    interface::draw,
+                    interface::pop,
+                    sound::play,
+                )
+                    .chain()
+                    .after(shade::clear)
+                    .in_set(view::Present),
+            )
+            .add_systems(
+                Update,
+                (scene::film, shade::paint).chain().after(view::Present),
+            );
+    }
+}
+pub use scene::Target;
