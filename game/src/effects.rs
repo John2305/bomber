@@ -184,6 +184,22 @@ impl Cloud {
         }
         self.dust(at + Vec3::Y * 0.1, 6, 1.);
     }
+    fn shells(&mut self, kit: &Kit, name: &str, at: Vec3) {
+        let model = format!("break_{name}");
+        for (i, p) in kit.library.model(&model).parts.iter().enumerate() {
+            let joint = p.joint / crate::voxel::TILE;
+            let way = Vec3::new(joint.x, 0., joint.z).normalize_or(Vec3::X);
+            let mut g = Grain::new(&model, at + joint * 0.68, Form::Chunk);
+            g.part = i;
+            g.size = 0.65;
+            g.shadow = true;
+            g.speed = way * between(1.3, 2.56) + Vec3::Y * between(1.5, 3.26);
+            g.gravity = 15.;
+            g.spin = Vec3::new(between(-12., 12.), between(-9., 9.), between(-12., 12.));
+            g.life = between(0.39, 0.54);
+            self.fresh.push(g);
+        }
+    }
     /// Something light rains on the winner.
     pub fn cheer(&mut self, kinds: &[String], at: Vec3, n: usize, spread: f32) {
         for i in 0..self.count(n) {
@@ -296,6 +312,19 @@ pub fn draw(
         let way = e.dir.map_or(Vec3::ZERO, heading);
         match e.kind {
             EventKind::Start | EventKind::Warning | EventKind::Thorn => (),
+            EventKind::EggLand => {
+                let p = [e.x, e.y];
+                let high = crate::eggs::catch_height(&view, p);
+                let at = at.with_y(high);
+                cloud.shells(&props.kit, &theme.field.eggs[0], at);
+                cloud.sparks("mote_cream", at + Vec3::Y * 0.3, 7, 1.15, 2.6);
+            }
+            EventKind::EggFry => {
+                cloud.sparks("mote_gold", at + Vec3::Y * 0.17, 5, 0.91, 1.47);
+                cloud.dust(at + Vec3::Y * 0.25, 3, 0.64);
+            }
+            // New mechanisms draw on their own map layer.
+            EventKind::Feature | EventKind::EggWarning => (),
             EventKind::Place => cloud.dust(at.with_y(0.05), 4, 0.6),
             EventKind::Throw => cloud.dust(at + way * 0.3 + Vec3::Y * 0.5, 5, 0.8),
             EventKind::Bounce => {

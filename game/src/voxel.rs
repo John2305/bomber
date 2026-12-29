@@ -14,6 +14,7 @@ use std::{
     sync::Arc,
 };
 
+pub(crate) mod ornament;
 mod smooth;
 pub use smooth::smooth_meshes;
 

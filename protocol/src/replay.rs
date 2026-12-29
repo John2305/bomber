@@ -11,6 +11,8 @@ pub struct Replay {
     pub map: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub wide: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub eggs: bool,
     pub seed: u64,
     /// Checksum of the rules the round was played with.
     #[serde(default)]
@@ -25,6 +27,7 @@ impl Replay {
         Self {
             map: (r.map_id() != "jungle").then(|| r.map_id().to_owned()),
             wide: r.wide(),
+            eggs: r.eggs,
             seed,
             rules: checksum(r),
             actions: vec![],
@@ -75,6 +78,7 @@ impl Replay {
             r.shrink = meta[5] == "1";
         }
         let replay: Self = serde_json::from_slice(&fs::read(path)?)?;
+        r.eggs = replay.eggs;
         let id = replay.map.as_deref().unwrap_or("jungle");
         if r.map_id() != id || r.wide() != replay.wide {
             r.select_map(id, replay.wide).map_err(io::Error::other)?;

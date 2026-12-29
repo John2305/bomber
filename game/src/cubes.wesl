@@ -16,7 +16,7 @@ struct Weather {
     ground: vec4<f32>,
     // Corner of the map and one over its size.
     map: vec4<f32>,
-    // Strength of the drifting shade of clouds, of the wind.
+    // Cloud cover, wind, transparency and blend mode.
     air: vec4<f32>,
 }
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> weather: Weather;
@@ -156,5 +156,5 @@ fn fragment(in: Point) -> @location(0) vec4<f32> {
     let s8 = s4*s4;
     let s16 = s8*s8;
     let sheen = in.gloss * (weather.warm.rgb * sun * s8*s*(0.33*s16*s16+0.1) + weather.sky.rgb * rim * 0.22);
-    return vec4(inlay(in.local,in.tint) * light + sheen, 1.0);
+    return vec4(inlay(in.local,in.tint) * light + sheen, 1.0-weather.air.z);
 }

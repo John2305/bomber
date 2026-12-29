@@ -12,13 +12,13 @@ Both are complete before any system of the `Present` set runs. New modules are r
 | File in `game/src` | What it does |
 | --- | --- |
 | session, input | Rounds, countdown, slow motion after the deciding hit, keys. Runs without a window |
-| menu, settings | Pages and rows and what they do. Choices kept in `settings.toml` |
+| menu, bindings, language, settings | Pages, gameplay keys and dictionaries. Choices kept in `settings.toml` |
 | view | Snapshot and Happening |
 | theme | One map from `assets/themes`: models, light, music and what stands on the stage |
 | voxel, clip | Read the text models and movements, build meshes, sample and blend poses |
 | scene | Camera, sun, quality, and `Props`, which spawns and moves models |
 | shade, cubes.wesl, finish.wesl | The one material of all cubes, the map of light on the field, the last pass over the picture |
-| arena, items, bombs, flames, actors | What is on the board |
+| arena, items, eggs, bombs, flames, actors | What is on the board |
 | effects | Loose particles: dust, embers, smoke, splinters, leaves. `Cloud` takes requests from any module |
 | words | Antialiased lettering from the bundled font, with a bevel and depth for headings |
 | stage | The clearing behind the menu and the podium of the winner |
@@ -29,6 +29,20 @@ Light of fires, glowing things and thorns does not use lights of the engine. A m
 
 [`Cue`](../game/src/session.rs) is a message for things to hear that are not part of a round: moving in a menu, changing, confirming, going back and the numbers of the countdown.
 
+## Falling eggs and pickup indicators
+
+Falling eggs are enabled by default. A turquoise ring, a shadow and two chevrons mark the landing cell. The egg uses the current board's mesh and fragments. The event deciding who caught it comes from the simulation, so the body gesture and the two independent flights to the score panels also work during replay. A fried egg lasts 1.85 seconds.
+
+Run the offscreen scene `eggs` at 60 Hz for 1,200 frames for four five-second takes. Each starts with a sparse board just before a warning. The movement script and a normal charge produce the four outcomes. To isolate one take use `egg_floor`, `egg_catch`, `egg_race` or `egg_fry`.
+
+## Text and controls
+
+The Windows user locale selects Simplified Chinese, Japanese or English on first launch. Other locales fall back to English. Each [dictionary](../assets/i18n/) is a complete set of UTF-8 strings. The installed file takes precedence over the built-in copy for its language. An edited [Chinese label file](../config/zh.toml) may still override the corresponding Chinese entries. Role names and the five actions are pipe-separated and keep the same order in each language.
+
+Choose Settings → Controls from either the main menu or pause. Arrows or WASD navigate, Enter starts capture and Escape cancels. If another action has the new key, the two swap. The on-screen keyboard in How to play reads the same bindings as live input. Buttons for navigation, playback and pause retain their usual meanings. Match options use board IDs and bot registration names so adding another bot leaves previous selections intact. Watching a replay leaves the saved choices alone.
+
+The offscreen scenes `customize`, `bindings` and `paused` use a temporary session. Use `--lang en`, `--lang ja` or `--lang zh` with any scene to check a specific dictionary. The ignored test `profile_survives_a_full_restart` requires a clean installation with no existing settings file.
+
 ## Round timing
 
 An opening runs for 2.4 seconds. After the deciding hit the first 0.4 seconds run in slow motion. The camera eases in and out during that interval if camera motion is enabled. Casualties and remaining hazards still settle in the simulation. Between rounds, allow 0.82 seconds for the verdict and 1.2 seconds for the next entrance, plus any wait for a driver. Space or Enter at the verdict skips to play as soon as the drivers are ready. A match point changes both the banner and the music. The timer pulses each second during the last half minute.
@@ -37,6 +51,7 @@ The result shows the longest chain per player. Credit goes to the owner of the i
 
 - `series` at 60 Hz plays a ten-round first-to-five with one draw. Allow 54 seconds to reach the podium. `skip` skips the first break using Enter.
 - `thirty` and `timeout` show the clock transition and a time draw.
+- `eggs --rate 60 --frames 1200 --at 0` cuts together four five-second fixtures in a sparse clearing. Individual scenes are `egg_floor`, `egg_catch`, `egg_race` and `egg_fry`. The fixture seeks to just before the first warning and places the two players on either side. The simulation chooses the destination, applies the keyboard actions and decides what lands.
 
 ## Boards and skins
 
@@ -97,6 +112,7 @@ Positions are in cells, x to the right and y down, with (0.5, 0.5) in the middle
 | actors | One entry per seat, dead or alive |
 | bombs, flames, items | What is on the board |
 | burning | Boxes on fire with the time until they are gone |
+| eggs | Landing cells with seconds remaining. The final 0.72 seconds carry the downward motion and its stereo cue |
 | warnings | Cells about to grow thorns with the time until then |
 | debug | Whether annotations are switched on |
 
@@ -128,6 +144,10 @@ Each one has the round and the [event](../core/src/lib.rs). Every event has a ti
 | explode | Charge | seat (owner), id, quick, arms (cells covered up, right, down, left) |
 | break | Box | seat (owner of the fire), quick, egg |
 | reveal | Pickup | item |
+| egg_warning | Landing cell | ticks to touchdown |
+| egg_land | Landing cell | item if delivered. Each successful catch also emits a pickup |
+| egg_fry | Burning landing cell | |
+| feature | Board element | feature and any motion details |
 | pickup | Player | seat, item |
 | burn | Pickup | seat (owner of the fire), quick, item |
 | dud | Charge that vanished after a death | seat (owner), id, quick |

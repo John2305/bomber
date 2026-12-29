@@ -3,6 +3,8 @@ use serde::{Deserialize, Serialize};
 
 mod arena;
 mod blast;
+mod eggs;
+pub use eggs::{EggTiming, FallingEgg};
 mod maps;
 pub use maps::{FeatureState, Features, Map};
 mod motion;
@@ -62,6 +64,10 @@ pub struct Rules {
     pub note_limit: usize,
     #[serde(default, skip_serializing_if = "Map::is_original")]
     pub map: Map,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub eggs: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub egg_timing: Option<EggTiming>,
 }
 impl Default for Rules {
     fn default() -> Self {
@@ -112,6 +118,9 @@ impl Rules {
                 r.slide
             ));
         }
+        if r.eggs && r.egg_timing.as_ref().is_none_or(|v| !v.valid(r.tick_rate)) {
+            return Err("Invalid egg schedule".into());
+        }
         self.map.validate(self)
     }
     /// Identifies every setting that can change the course of a round.
@@ -125,6 +134,9 @@ impl Rules {
         (r.decide_every, r.act_delay, r.crash_limit) = (0, 0, 0);
         (r.reply_ms, r.offline_ms, r.ready_ms) = (0, 0, 0);
         r.note_limit = 0;
+        if !r.eggs {
+            r.egg_timing = None;
+        }
         let text = toml::to_string(&r).unwrap();
         text.bytes().fold(0xcbf29ce484222325, |h, b| {
             (h ^ b as u64).wrapping_mul(0x100000001b3)
@@ -320,6 +332,13 @@ pub enum EventKind {
     Death,
     Warning,
     Thorn,
+    #[serde(rename = "egg_warning")]
+    EggWarning,
+    #[serde(rename = "egg_land")]
+    EggLand,
+    #[serde(rename = "egg_fry")]
+    EggFry,
+    Feature,
     End,
 }
 /// One thing that happened. Fields that do not apply are empty.
@@ -345,10 +364,13 @@ pub struct Event {
     pub arms: Option<[i32; 4]>,
     /// Landing cell of a throw or bounce.
     pub land: Option<Point>,
-    /// Flight time of a throw or bounce, or time until thorns grow.
+    /// Ticks until a landing or thorn growth.
     pub ticks: Option<u32>,
     /// Whether a broken box was a guaranteed one.
     pub egg: Option<bool>,
+    /// Name of a map-specific interaction. Absent on ordinary events.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub feature: Option<String>,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Flame {
@@ -375,6 +397,8 @@ pub struct ResultInfo {
 pub struct World {
     pub rules: Rules,
     pub features: Features,
+    pub eggs: Vec<FallingEgg>,
+    egg_clock: eggs::Clock,
     pub tick: u32,
     pub players: Vec<Player>,
     pub bombs: Vec<Bomb>,
@@ -443,6 +467,7 @@ impl World {
             land: None,
             ticks: None,
             egg: None,
+            feature: None,
         });
         self.events.last_mut().unwrap()
     }
@@ -468,11 +493,17 @@ impl World {
         }
         self.walk(actions);
         self.transport();
+        if self.rules.eggs {
+            self.deliver();
+        }
         self.collect();
         self.detonate();
         self.casualties(actions);
         self.cool();
         self.tick += 1;
         self.finish(actions);
+        if self.ending.is_some() || self.result.is_some() {
+            self.eggs.clear();
+        }
     }
 }

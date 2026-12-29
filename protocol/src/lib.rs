@@ -69,6 +69,8 @@ pub struct BombView {
 #[derive(Debug, Serialize, Deserialize)]
 pub struct State {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub eggs: Option<Vec<Burning>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub features: Option<FeatureState>,
     pub tick: u32,
     pub time_left: Option<u32>,
@@ -186,6 +188,16 @@ impl State {
             .map(|([x, y], t)| Thorn { x, y, r#in: t })
             .collect();
         Self {
+            eggs: r.eggs.then(|| {
+                w.eggs
+                    .iter()
+                    .map(|e| Burning {
+                        x: e.at[0],
+                        y: e.at[1],
+                        left: e.left,
+                    })
+                    .collect()
+            }),
             features: (r.map_id() != "jungle").then(|| w.features.state()),
             tick: w.tick,
             time_left: (r.minutes > 0).then(|| r.limit().saturating_sub(w.tick)),
@@ -292,6 +304,63 @@ pub fn report(text: &str) {
 #[cfg(test)]
 mod map_tests {
     use super::*;
+
+    #[test]
+    fn only_map_interactions_identify_a_feature() {
+        let mut w = World::new(Rules::default(), 71, 0);
+        w.step(&[Action {
+            bomb: true,
+            ..Action::default()
+        }]);
+        let mut e = w.events[0].clone();
+        let json = serde_json::to_value(&e).unwrap();
+        assert!(json.get("feature").is_none());
+        assert_eq!(serde_json::from_value::<Event>(json).unwrap(), e);
+        e.kind = EventKind::Feature;
+        e.feature = Some("bend".into());
+        let json = serde_json::to_value(&e).unwrap();
+        assert_eq!(json["kind"], "feature");
+        assert_eq!(json["feature"], "bend");
+        assert_eq!(serde_json::from_value::<Event>(json).unwrap(), e);
+    }
+
+    #[test]
+    fn only_the_cell_and_remaining_ticks_are_public_until_impact() {
+        for enabled in [false, true] {
+            let r = Rules {
+                eggs: enabled,
+                ..Rules::default()
+            };
+            let mut w = World::new(r.clone(), 5, 0);
+            for _ in 0..2220 {
+                w.step(&[]);
+            }
+            let state = serde_json::to_value(State::read(&w, 0, vec![], w.events.clone())).unwrap();
+            let tape = serde_json::to_value(replay::Replay::new(5, &r)).unwrap();
+            assert_eq!(tape.get("eggs").is_some(), enabled);
+            assert_eq!(
+                serde_json::from_value::<replay::Replay>(tape).unwrap().eggs,
+                enabled
+            );
+            if enabled {
+                let at = w.eggs[0].at;
+                assert_eq!(
+                    state["eggs"],
+                    serde_json::json!([{"x":at[0],"y":at[1],"left":180}])
+                );
+                assert_eq!(state["events"][0]["kind"], "egg_warning");
+                assert!(state["events"][0]["item"].is_null());
+            } else {
+                assert!(state.get("eggs").is_none());
+                assert!(
+                    serde_json::from_value::<State>(state)
+                        .unwrap()
+                        .eggs
+                        .is_none()
+                );
+            }
+        }
+    }
 
     #[test]
     fn optional_fields_keep_legacy_messages_and_tapes_unchanged() {

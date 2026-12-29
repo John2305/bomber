@@ -26,6 +26,8 @@ use bevy::{
 };
 use bomber_core::Rules;
 use bomber_game::sound::Print;
+#[path = "fixture/delivery.rs"]
+mod delivery;
 #[path = "fixture/duel.rs"]
 mod duel;
 #[path = "fixture/handling.rs"]
@@ -104,8 +106,7 @@ const GO: f64 = 2.6;
 fn scene(name: &str, option: &str, seed: u64) -> (Session, Script, f64) {
     use KeyCode::*;
     let menu = |keys: &[KeyCode]| {
-        let mut s = Session::new(None);
-        s.settings = default();
+        let mut s = Session::for_recording();
         choose_board(&mut s);
         for &k in keys {
             s.key(k, true, false);
@@ -133,11 +134,50 @@ fn scene(name: &str, option: &str, seed: u64) -> (Session, Script, f64) {
             s.cues.clear();
             (s, script, 0.)
         }
+        "bindings" => {
+            let mut s = menu(&[ArrowDown, Enter]);
+            s.point(Row::Bindings);
+            s.open(Page::Bindings);
+            (s, vec![], 1.5)
+        }
+        "customize" => {
+            let mut s = menu(&[ArrowDown, Enter]);
+            s.point(Row::Language);
+            s.cues.clear();
+            let events = [
+                (0.9, ArrowRight),
+                (2.1, ArrowRight),
+                (3.3, ArrowRight),
+                (4.2, ArrowDown),
+                (4.7, Enter),
+                (5.7, Enter),
+                (6.2, KeyP),
+                (7.35, KeyI),
+                (7.9, ArrowRight),
+                (8.35, Enter),
+                (8.95, KeyI),
+                (9.75, ArrowUp),
+                (10.1, Enter),
+                (10.55, KeyE),
+                (11.4, Escape),
+                (11.75, Escape),
+                (12.1, ArrowDown),
+                (12.5, Enter),
+            ];
+            (
+                s,
+                events.into_iter().map(|(t, k)| (t, k, t + 0.05)).collect(),
+                0.,
+            )
+        }
+        "paused" => (board(rules(|_| ()), 5), vec![(3.0, Escape, 3.05)], 3.8),
         "options" => (menu(&[ArrowDown, Enter]), vec![], 1.5),
         "help" => (menu(&[ArrowDown, ArrowDown, Enter]), vec![], 1.5),
         "count" => (board(rules(|_| ()), 5), vec![], 1.1),
         "opening" => (board(rules(|_| ()), 5), vec![], GO + 0.2),
         "replay" => (Session::new(Some(option.as_ref())), vec![], GO),
+        "eggs" => delivery::shot("egg_floor", seed),
+        "egg_floor" | "egg_catch" | "egg_race" | "egg_fry" => delivery::shot(name, seed),
         "stress" => (stress::session(), vec![], 0.),
         "keys80" | "keys96" | "keys112" | "keys128" => {
             let (r, script) = handling::route(name[4..].parse().unwrap(), GO);
@@ -474,13 +514,16 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let option = |name: &str| args.windows(2).find(|a| a[0] == name).map(|a| a[1].clone());
     let name = args.first().expect("Name a scene").clone();
-    let (mut session, script, from) = scene(
+    let (mut session, mut script, from) = scene(
         &name,
         &option("--file").unwrap_or_default(),
         option("--seed")
             .map(|n| n.parse().expect("seed"))
             .unwrap_or(120),
     );
+    if let Some(tag) = option("--lang") {
+        session.set_language(bomber_game::language::Language::detect(&tag));
+    }
     let number = |name: &str| option(name).map(|v| v.parse::<f64>().expect("A number"));
     // A replay identifies its own board. Only the original has a second skin.
     if (name == "stress" || session.playback)
@@ -513,6 +556,12 @@ fn main() {
             || number("--every").unwrap_or(1.) == 1.,
         "Films require consecutive frames"
     );
+    let takes = (name == "eggs").then(|| {
+        delivery::Takes::prepare(
+            &mut script,
+            option("--seed").map(|n| n.parse().unwrap()).unwrap_or(120),
+        )
+    });
     let film = Film {
         finish,
         result: 0,
@@ -573,6 +622,9 @@ fn main() {
     );
     image.texture_descriptor.usage |= TextureUsages::COPY_SRC;
     let handle = app.world_mut().resource_mut::<Assets<Image>>().add(image);
+    if let Some(takes) = takes {
+        app.insert_resource(takes);
+    }
     if name == "stress" {
         app.insert_resource(stress::Repeat::new(&session.world));
     }
@@ -589,7 +641,7 @@ fn main() {
         .add_systems(Startup, |film: Res<Film>| {
             println!("startup in {:.3}s", film.start.elapsed().as_secs_f32())
         })
-        .add_systems(PreUpdate, (stress::repeat, press).chain())
+        .add_systems(PreUpdate, (stress::repeat, delivery::cut, press).chain())
         .add_systems(Last, capture);
     if audio {
         Print::attach(&mut app);

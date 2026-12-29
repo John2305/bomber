@@ -54,7 +54,23 @@ pub struct Cubes {
     #[sampler(2)]
     map: Handle<Image>,
 }
+impl Cubes {
+    /// Reuse the current light map on surfaces that gradually come or go.
+    pub fn fading(&self, opacity: f32) -> Self {
+        let mut faded = self.clone();
+        faded.weather.air.z = 1. - opacity.clamp(0., 1.);
+        faded.weather.air.w = 1.;
+        faded
+    }
+}
 impl Material for Cubes {
+    fn alpha_mode(&self) -> AlphaMode {
+        if self.weather.air.w > 0.5 {
+            AlphaMode::Blend
+        } else {
+            AlphaMode::Opaque
+        }
+    }
     fn vertex_shader() -> ShaderRef {
         "embedded://bomber_game/cubes.wesl".into()
     }

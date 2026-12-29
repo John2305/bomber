@@ -189,6 +189,27 @@ impl Pilot<'_> {
         }
         let mut guarded = charges.clone();
         guarded.extend(threats.first().cloned());
+        // A delivery is worth contesting if the approach and the wait both
+        // fit. Route still has to find a way through every known blast.
+        let delivery = s
+            .eggs
+            .as_ref()
+            .and_then(|list| list.first())
+            .and_then(|egg| {
+                let at = [egg.x, egg.y];
+                let eta =
+                    delay + ((distance(pos, center(at, r.unit)) + me.speed - 1) / me.speed) as u32;
+                let forecast = Forecast::new(s, r, &guarded, CAREFUL);
+                (eta <= egg.left + r.decide_every
+                    && !taken(at)
+                    && forecast.safe(
+                        at,
+                        eta.min(egg.left),
+                        egg.left + r.act_delay + r.decide_every,
+                    ))
+                .then_some((at, egg.left))
+            });
+        let waiting = delivery.is_some_and(|(at, _)| at == here);
         // Cells that can be walked to right now.
         let mut near = vec![here];
         let mut next = 0;
@@ -225,6 +246,9 @@ impl Pilot<'_> {
                 Goal {
                     hasty: (basic - HASTE) * SCALE,
                     calm: (basic + bonus) * SCALE,
+                    delivery: delivery
+                        .filter(|(at, _)| *at == p)
+                        .map(|(_, due)| (due, PICKUP * SCALE)),
                 }
             })
             .collect();
@@ -280,7 +304,7 @@ impl Pilot<'_> {
 
         let (boxes, shot) = targets(here);
         let settled = walk.is_some_and(|w| w.0 == Dir::Stay);
-        if free > 0 && walk.is_some() {
+        if free > 0 && walk.is_some() && !waiting {
             // Over a pillar the blast cannot come back. Lean first, then press.
             for d in order {
                 let land = d.offset(here, r.stride);
@@ -319,7 +343,7 @@ impl Pilot<'_> {
             }
         }
         // Not a good place after all. Look for the next best one.
-        let walk = if settled && free > 0 && (boxes > 0 || shot) {
+        let walk = if settled && free > 0 && (boxes > 0 || shot) && !waiting {
             let mut others = goals.clone();
             let own = &mut others[(here[1] * r.width + here[0]) as usize];
             own.calm = own.hasty;
@@ -331,6 +355,72 @@ impl Pilot<'_> {
             dir: walk.map_or(Dir::Stay, |w| w.0),
             bomb: false,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bomber_core::{FallingEgg, World};
+
+    #[test]
+    fn collect_on_arrival_but_do_not_walk_through_fire() {
+        let r = Rules::default();
+        let mut w = World::new(r.clone(), 27, 0);
+        w.eggs.push(FallingEgg {
+            at: [0, 3],
+            left: 120,
+        });
+        let mut s = State::read(&w, 0, vec![], vec![]);
+        s.grid = vec![".".repeat(r.width as usize); r.height as usize];
+        let decide = |s: &State| {
+            Pilot {
+                r: &r,
+                s,
+                active: Dir::Stay,
+                last: Dir::Stay,
+                bold: false,
+            }
+            .choose()
+        };
+        assert_eq!(decide(&s).dir, Dir::Down);
+        s.flames.push(bomber_protocol::Fire {
+            x: 0,
+            y: 1,
+            quick: false,
+            left: 60,
+        });
+        assert_ne!(decide(&s).dir, Dir::Down);
+        s.flames.clear();
+        [s.players[0].px, s.players[0].py] = center([0, 3], r.unit);
+        s.eggs.as_mut().unwrap()[0].left = 16;
+        let hold = decide(&s);
+        assert_eq!(hold.dir, Dir::Stay);
+        assert!(!hold.bomb);
+    }
+
+    #[test]
+    fn a_long_detour_can_miss_a_nearby_delivery() {
+        let r = Rules::default();
+        let w = World::new(r.clone(), 37, 0);
+        let mut s = State::read(&w, 0, vec![], vec![]);
+        s.grid = vec![".".repeat(r.width as usize); r.height as usize];
+        s.grid[1].replace_range(..2, "##");
+        let f = Forecast::new(&s, &r, &[], CAREFUL);
+        let route = Route::new(&f, &r, r.speed, DIRS);
+        let mut goals = vec![Goal::default(); f.cells()];
+        // Exactly two cells away, six steps on foot.
+        let id = f.id([0, 2]).unwrap();
+        goals[id].delivery = Some((45, PICKUP * SCALE));
+        assert_eq!(
+            route.choose(center([0, 0], r.unit), 0, &goals).unwrap().0,
+            Dir::Stay
+        );
+        goals[id].delivery = Some((120, PICKUP * SCALE));
+        assert_eq!(
+            route.choose(center([0, 0], r.unit), 0, &goals).unwrap().0,
+            Dir::Right
+        );
     }
 }
 

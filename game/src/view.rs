@@ -146,6 +146,8 @@ pub struct Snapshot {
     pub bombs: Vec<BombView>,
     pub flames: Vec<FlameView>,
     pub items: Vec<(Point, Kind)>,
+    /// Cell and time left until a delivery, in seconds.
+    pub eggs: Vec<(Point, f32)>,
     /// Boxes on fire and the time until they are gone.
     pub burning: Vec<(Point, f32)>,
     /// Cells about to be overgrown and the time until then.
@@ -369,6 +371,11 @@ impl Session {
             bombs,
             flames,
             items: w.items.clone(),
+            eggs: w
+                .eggs
+                .iter()
+                .map(|e| (e.at, (e.left as f32 - alpha).max(0.) / rate))
+                .collect(),
             burning,
             warnings: w
                 .warnings()

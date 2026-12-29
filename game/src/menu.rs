@@ -12,6 +12,7 @@ pub enum Page {
     Setup,
     Maps,
     Options,
+    Bindings,
     Help,
     Pause,
     Result,
@@ -28,6 +29,7 @@ pub enum Row {
     Minutes,
     Fuse,
     Shrink,
+    Eggs,
     Map,
     Begin,
     Volume,
@@ -36,6 +38,10 @@ pub enum Row {
     Fullscreen,
     Shake,
     Quality,
+    Language,
+    Bindings,
+    Bind(usize),
+    Defaults,
     Back,
     Resume,
     Leave,
@@ -55,6 +61,7 @@ impl Row {
                 | Minutes
                 | Fuse
                 | Shrink
+                | Eggs
                 | Map
                 | Volume
                 | Music
@@ -62,6 +69,7 @@ impl Row {
                 | Fullscreen
                 | Shake
                 | Quality
+                | Language
         )
     }
 }
@@ -88,10 +96,13 @@ impl Session {
             Page::Title => vec![Start, Options, Help, Quit],
             Page::Setup => (0..self.input.len())
                 .flat_map(|i| [Control(i), Role(i)])
-                .chain([Wins, Minutes, Fuse, Shrink, Map, Begin, Back])
+                .chain([Wins, Minutes, Fuse, Shrink, Eggs, Map, Begin, Back])
                 .collect(),
             Page::Maps => vec![Map; self.maps.len() + 1],
-            Page::Options => vec![Volume, Music, Effects, Fullscreen, Shake, Quality, Back],
+            Page::Options => vec![
+                Volume, Music, Effects, Fullscreen, Shake, Quality, Language, Bindings, Back,
+            ],
+            Page::Bindings => (0..10).map(Bind).chain([Defaults, Back]).collect(),
             Page::Help => vec![Back],
             Page::Pause => vec![Resume, Options, Help, Leave],
             Page::Result if self.playback => vec![Again, Home],
@@ -152,6 +163,9 @@ impl Session {
             self.cues.push(Cue::Move);
         };
         match key {
+            ArrowLeft | KeyA | ArrowRight | KeyD if page == Page::Bindings && at < 10 => {
+                step((at + 5) % 10)
+            }
             ArrowRight | KeyD if page == Page::Maps => step((at + 1) % n),
             ArrowLeft | KeyA if page == Page::Maps => step((at + n - 1) % n),
             ArrowDown | KeyS => step((at + 1) % n),
@@ -180,6 +194,9 @@ impl Session {
                 self.pages.push((Page::Maps, self.map_index()));
             }
             self.cues.push(Cue::Confirm);
+            if self.page() == Some(Page::Setup) {
+                self.remember();
+            }
             return;
         }
         if row.adjustable() {
@@ -192,6 +209,12 @@ impl Session {
                 self.point(Row::Begin);
             }
             Row::Options => self.open(Page::Options),
+            Row::Bindings => self.open(Page::Bindings),
+            Row::Bind(i) => {
+                self.binding = Some(i);
+                self.rejected = false;
+            }
+            Row::Defaults => self.reset_keys(),
             Row::Help => self.open(Page::Help),
             Row::Quit => self.quit = true,
             Row::Begin => self.begin(),
@@ -229,6 +252,12 @@ impl Session {
             Row::Minutes => r.minutes = cycle(&r.durations, r.minutes, delta),
             Row::Fuse => r.fuse = cycle(&r.fuses, r.fuse, delta),
             Row::Shrink => r.shrink = !r.shrink,
+            Row::Eggs => {
+                if r.egg_timing.is_none() {
+                    r.egg_timing = bomber_core::Rules::default().egg_timing;
+                }
+                r.eggs = !r.eggs;
+            }
             Row::Map => {
                 let n = (self.maps.len() + 1) as isize;
                 let next = (self.map_index() as isize + delta).rem_euclid(n) as usize;
@@ -237,6 +266,14 @@ impl Session {
                     self.error = Some("error");
                 }
             }
+            Row::Language => {
+                let lang = cycle(
+                    &crate::language::Language::ALL,
+                    o.language.unwrap_or_default(),
+                    delta,
+                );
+                self.set_language(lang);
+            }
             Row::Volume => o.volume = slide(o.volume, delta),
             Row::Music => o.music = slide(o.music, delta),
             Row::Effects => o.effects = slide(o.effects, delta),
@@ -244,6 +281,11 @@ impl Session {
             Row::Shake => o.shake = !o.shake,
             Row::Quality => o.quality = cycle(&Quality::ALL, o.quality, delta),
             _ => (),
+        }
+        if self.page() == Some(Page::Setup) {
+            self.remember()
+        } else {
+            self.store_settings();
         }
         self.cues.push(Cue::Change);
     }

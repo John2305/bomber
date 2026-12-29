@@ -17,6 +17,8 @@ pub struct Goal {
     pub hasty: i32,
     /// Once nothing threatens the cell any more.
     pub calm: i32,
+    /// Time of a contested delivery and value for being there on time.
+    pub delivery: Option<(u32, i32)>,
 }
 /// Price of the time it takes to walk one cell, in units of a goal's value.
 /// Fine enough to tell a short wait from no wait at all.
@@ -144,7 +146,9 @@ impl<'a> Route<'a> {
         let floor: Vec<usize> = (0..cells).filter(|&i| board.ever_open(i)).collect();
         let ceiling = floor
             .iter()
-            .map(|&i| goals[i].calm.max(goals[i].hasty))
+            .map(|&i| {
+                goals[i].calm.max(goals[i].hasty) + goals[i].delivery.map_or(0, |(_, value)| value)
+            })
             .max()?;
         let mut best = i32::MIN;
         for n in 0..layers {
@@ -157,7 +161,19 @@ impl<'a> Route<'a> {
                 }
                 let p = board.point(i);
                 let calm = board.safe(p, at(n), board.end.max(at(n)));
-                let value = if calm { goals[i].calm } else { goals[i].hasty };
+                let mut value = if calm { goals[i].calm } else { goals[i].hasty };
+                // A detour may be much longer than the straight-line estimate.
+                // Check the actual arrival, a safe wait and escape after impact.
+                if let Some((due, bonus)) = goals[i].delivery
+                    && at(n) <= due + slice
+                {
+                    let landing = (due.saturating_sub(time).div_ceil(slice) as usize)
+                        .max(n)
+                        .min(layers);
+                    if alive[landing * cells + i] && board.safe(p, at(n), at(landing).max(due)) {
+                        value += bonus;
+                    }
+                }
                 best = best.max(value - n as i32 * STEP / cross as i32);
                 if wait(p, n) && alive[(n + 1) * cells + i] {
                     front[(n + 1) * cells + i] = true

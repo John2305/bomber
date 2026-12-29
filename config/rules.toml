@@ -50,3 +50,11 @@ offline_ms = 30000
 ready_ms = 30000
 crash_limit = 3
 note_limit = 40
+eggs = true
+
+[egg_timing]
+first_seconds = 40
+gap_seconds = [8, 12]
+notice_seconds = 3
+min_distance = 3
+max_difference = 2

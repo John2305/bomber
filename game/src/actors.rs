@@ -169,6 +169,7 @@ pub struct Body {
     jolt: Jolt,
     /// Seconds after death, for what follows it.
     fallen: bool,
+    caught: Option<f32>,
     anticipate: Vec3,
     press: f32,
 }
@@ -215,10 +216,25 @@ pub fn draw(
             ..default()
         });
     }
-    for Happening { round, event: e } in happenings.read() {
-        if *round != view.round {
-            continue;
+    let events: Vec<_> = happenings
+        .read()
+        .filter(|h| h.round == view.round)
+        .map(|h| &h.event)
+        .collect();
+    for &e in &events {
+        if e.kind == EventKind::Pickup
+            && let Some(seat) = e.seat
+            && events.iter().any(|land| {
+                land.kind == EventKind::EggLand
+                    && land.item == e.item
+                    && (land.tick, land.x, land.y) == (e.tick, e.x, e.y)
+            })
+            && let Some(body) = bodies.get_mut(&(view.round, seat))
+        {
+            body.caught = Some(view.clock);
         }
+    }
+    for e in events {
         // What shakes someone, how far it reaches and how strongly.
         let (reach, force, hop) = match e.kind {
             EventKind::Explode if e.quick == Some(true) => (2.2, 0.35, false),
@@ -234,6 +250,9 @@ pub fn draw(
             let gap = view.ground(a.at, 0.) - at;
             let near = 1. - gap.length() / reach;
             let b = bodies.get_mut(&(view.round, a.seat)).unwrap();
+            if e.kind == EventKind::Pickup && b.caught == Some(view.clock) {
+                continue;
+            }
             if near > 0. && force * near > b.jolt.force * (1. - b.jolt.age / 16.).max(0.) {
                 b.jolt = Jolt {
                     force: force * near.sqrt(),
@@ -317,6 +336,31 @@ pub fn draw(
                     "dizzy" => pose.stretch(j + 1, Vec3::new(1., 1., 0.2)),
                     _ => (),
                 }
+            }
+        }
+        if let Some(start) = b.caught
+            && !matches!(a.stance, Stance::Dead | Stance::Win)
+        {
+            let t = (view.clock - start) / 0.42;
+            if t < 1. {
+                let duck = (t * std::f32::consts::PI * 2.).sin() * (1. - t);
+                let reach = (t * std::f32::consts::PI).sin();
+                pose.stretch(
+                    0,
+                    Vec3::new(1. + duck * 0.048, 1. - duck * 0.11, 1. + duck * 0.048),
+                );
+                for (j, p) in model.parts.iter().enumerate() {
+                    match p.name.as_str() {
+                        "head" => {
+                            pose.shift(j + 1, -Vec3::Y * duck * 1.8);
+                            pose.turn(j + 1, Vec3::X * (duck * 9. - reach * 6.));
+                        }
+                        "arm_l" | "arm_r" => pose.turn(j + 1, Vec3::X * (-29. * reach)),
+                        _ => (),
+                    }
+                }
+            } else {
+                b.caught = None
             }
         }
         glance(&model, &mut pose, b.mime.turn);

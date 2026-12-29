@@ -1,36 +1,44 @@
 //! Keyboard state between two ticks. No press is lost and none waits longer
 //! than the next tick. Held keys are tracked at all times, also in menus.
+use crate::bindings::DEFAULTS;
+pub use crate::bindings::physically_down;
 use bevy::prelude::KeyCode;
 use bomber_core::{Action, Dir};
 
-/// Keys of the left and the right layout. Stay stands for the charge key.
-const KEYS: [(KeyCode, usize, Dir); 10] = [
-    (KeyCode::KeyW, 0, Dir::Up),
-    (KeyCode::KeyA, 0, Dir::Left),
-    (KeyCode::KeyS, 0, Dir::Down),
-    (KeyCode::KeyD, 0, Dir::Right),
-    (KeyCode::Space, 0, Dir::Stay),
-    (KeyCode::ArrowUp, 1, Dir::Up),
-    (KeyCode::ArrowLeft, 1, Dir::Left),
-    (KeyCode::ArrowDown, 1, Dir::Down),
-    (KeyCode::ArrowRight, 1, Dir::Right),
-    (KeyCode::Enter, 1, Dir::Stay),
-];
-fn meaning(key: KeyCode) -> Option<(usize, Dir)> {
-    KEYS.iter().find(|k| k.0 == key).map(|k| (k.1, k.2))
-}
+/// Each layout has four directions and a charge key.
+const ACTIONS: [Dir; 5] = [Dir::Up, Dir::Left, Dir::Down, Dir::Right, Dir::Stay];
 
-#[derive(Default)]
 pub struct Keyboard {
+    bindings: [KeyCode; 10],
     /// Keys that are down, oldest press first.
     held: Vec<KeyCode>,
     /// Presses since the last tick in order, including released ones.
     fresh: Vec<KeyCode>,
 }
+impl Default for Keyboard {
+    fn default() -> Self {
+        Self {
+            bindings: DEFAULTS,
+            held: vec![],
+            fresh: vec![],
+        }
+    }
+}
 impl Keyboard {
+    pub fn bind(&mut self, keys: [KeyCode; 10]) {
+        self.bindings = keys;
+        self.held.clear();
+        self.fresh.clear();
+    }
+    fn meaning(&self, key: KeyCode) -> Option<(usize, Dir)> {
+        self.bindings
+            .iter()
+            .position(|k| *k == key)
+            .map(|i| (i / 5, ACTIONS[i % 5]))
+    }
     /// Follow one key. Presses count as input only while `live`.
     pub fn event(&mut self, key: KeyCode, pressed: bool, repeat: bool, live: bool) {
-        if meaning(key).is_none() || pressed && self.held.contains(&key) {
+        if self.meaning(key).is_none() || pressed && self.held.contains(&key) {
             return;
         }
         self.held.retain(|&k| k != key);
@@ -45,7 +53,7 @@ impl Keyboard {
     /// Adopt the physical state, for example when the window regains focus.
     pub fn sync(&mut self, down: impl Fn(KeyCode) -> bool) {
         self.held.retain(|&k| down(k));
-        for (key, ..) in KEYS {
+        for key in self.bindings {
             if down(key) && !self.held.contains(&key) {
                 self.held.push(key)
             }
@@ -58,7 +66,7 @@ impl Keyboard {
     pub fn intent(&self, layouts: [usize; 2], seat: usize) -> (Dir, bool) {
         let mut dir = Dir::Stay;
         let mut bomb = false;
-        for (which, action) in self.fresh.iter().filter_map(|&key| meaning(key)) {
+        for (which, action) in self.fresh.iter().filter_map(|&key| self.meaning(key)) {
             if layouts[which] != seat {
                 continue;
             }
@@ -80,7 +88,7 @@ impl Keyboard {
         let actions = (0..seats)
             .map(|seat| {
                 let mine = |key: &KeyCode| {
-                    meaning(*key)
+                    self.meaning(*key)
                         .filter(|v| owner[v.0] == seat)
                         .map(|v| (*key, v.1))
                 };
@@ -118,34 +126,4 @@ impl Keyboard {
         self.fresh = later;
         actions
     }
-}
-
-/// Whether a key is physically down right now, independent of window focus.
-#[cfg(windows)]
-pub fn physically_down(key: KeyCode) -> bool {
-    #[link(name = "user32")]
-    unsafe extern "system" {
-        fn GetAsyncKeyState(key: i32) -> i16;
-        fn MapVirtualKeyW(code: u32, kind: u32) -> u32;
-    }
-    // Letters are identified by position, like everywhere else in the game.
-    let letter = |scan| unsafe { MapVirtualKeyW(scan, 3) as i32 };
-    let code = match key {
-        KeyCode::KeyW => letter(0x11),
-        KeyCode::KeyA => letter(0x1e),
-        KeyCode::KeyS => letter(0x1f),
-        KeyCode::KeyD => letter(0x20),
-        KeyCode::Space => 0x20,
-        KeyCode::Enter => 0x0d,
-        KeyCode::ArrowLeft => 0x25,
-        KeyCode::ArrowUp => 0x26,
-        KeyCode::ArrowRight => 0x27,
-        KeyCode::ArrowDown => 0x28,
-        _ => return false,
-    };
-    unsafe { GetAsyncKeyState(code) < 0 }
-}
-#[cfg(not(windows))]
-pub fn physically_down(_: KeyCode) -> bool {
-    false
 }

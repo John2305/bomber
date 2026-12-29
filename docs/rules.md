@@ -10,6 +10,20 @@ The 13 by 11 interior has an impassable boundary and a pillar at every odd-colum
 
 Each row-major half excluding the center gets four capacity, four range and three speed upgrades, shuffled independently. Special boxes are filled first. The center gets a separate random upgrade. Players collect in the cell of their center. Simultaneous collectors all gain the upgrade. Even a capped player consumes it.
 
+## Falling eggs
+
+All boards offer a neutral delivery at 40 seconds and then every 8 to 12 whole seconds. A separate seeded stream picks locations, intervals and contents. It leaves the starting boxes and their contents unchanged. Disable deliveries with `eggs = false` in [rules.toml](../config/rules.toml) or `bomber-runner --eggs off`. Replays remember the switch. Older recordings without it always use the original rules.
+
+Three seconds before impact, a marker shows the landing cell. Select it in the following order.
+
+1. Consider only floor cells. Exclude pickups, grounded charges, map mechanisms, announced landing cells of eggs and airborne charges, and cells that will grow thorns before impact.
+2. Measure the shortest walking distances, treating solid tiles and grounded charges as obstacles. If both players can reach any common cell, keep only cells reachable by both. If their paths are completely disconnected, use Manhattan distances instead and allow cells in any region.
+3. Choose uniformly among remaining cells at least three steps from both players whose distances differ by at most two. When none qualify, waive both numeric limits and choose the smallest distance difference, breaking ties randomly. Skip this delivery if no cells survived the first two steps.
+
+The egg cracks after charges land and before pickup collection. A player on the target immediately collects the upgrade. If both are there, both collect it. The egg cannot hurt or displace a player or move a charge. An existing flame fries it. A now-solid cell wastes it. A charge parked there after the warning can sit over the upgrade and burn it when it explodes.
+
+At impact, choose uniformly among capacity, range and speed upgrades that at least one player can still use. If both players reach every cap, deliveries stop. A death or the end of the round cancels pending deliveries.
+
 ## Movement and turning
 
 A player starts at 80 units per tick, gains 16 per speed upgrade and can take three increases. Players can overlap. The center decides which cell a player occupies, and a center never rests exactly on a cell border.
@@ -40,8 +54,8 @@ After a death, no new charges can be placed and untriggered charges disappear, i
 
 Optional shrinking is off by default and requires a finite clock. With 60, 45, 30 and 15 seconds left, each successive ring grows clockwise from the upper left and lower right. Each pair takes 16 ticks. Pillars are skipped. A warning appears up to 60 ticks before growth. Growth kills occupants and removes boxes, pickups and grounded charges. The last open region is five by three. Each axis stops closing when it reaches that size. Extra columns or rows keep closing at the same cadence during the final wave.
 
-Each tick applies growth, placement or throwing, movement and kicks, sliding and landing, pickup collection, fuses and explosions, deaths, cooling, then victory. Each step also reports what happened, see [the display interface](display.md). The display forecast assumes no more inputs and ignores concealed drops.
+Each tick applies growth, placement or throwing, movement and kicks, sliding and landing, falling eggs, pickup collection, fuses and explosions, deaths, cooling, then victory. For event details see [the display interface](display.md). The display forecast assumes no more inputs and ignores concealed drops.
 
 ## Reproducibility
 
-The same rules, seed, spawn rotation and inputs always give the same round, including its events. [Rules::digest](../core/src/lib.rs) identifies all settings that influence a round. Opposite corners are exact mirror images. Two players with mirrored inputs and mirrored pickups stay mirrored to the last unit.
+The same rules, seed, spawn rotation and inputs always give the same round, including its events. [Rules::digest](../core/src/lib.rs) identifies all settings that influence a round. Opposite corners are exact mirror images. A single neutral delivery can break the symmetry of a mirrored round.

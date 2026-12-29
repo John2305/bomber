@@ -17,6 +17,8 @@ use bevy::{
     text::{FontSize, LineBreak},
 };
 
+pub(crate) mod gifts;
+
 /// Pictures of the two characters and of the pickups.
 const FACES: [&str; 2] = ["face_tide", "face_star"];
 /// On the bright bar behind the chosen row.
@@ -99,9 +101,9 @@ impl Draw<'_, '_> {
         let image = self.skin.icon(&mut self.images, name);
         self.picture(s, image, x, y, size, size);
     }
-    fn sign(&mut self, s: Sheet, kind: Sign, x: f32, y: f32, scale: f32) {
+    fn sign(&mut self, s: Sheet, kind: Sign, x: f32, y: f32, scale: f32) -> Entity {
         let (image, size) = self.skin.sign(&mut self.images, kind);
-        self.picture(s, image, x, y, size.x * scale, size.y * scale);
+        self.picture(s, image, x, y, size.x * scale, size.y * scale)
     }
     /// Numbers share the label face. Keep y at the top of the nine-dot slot.
     #[allow(clippy::too_many_arguments)]
@@ -179,17 +181,42 @@ impl Draw<'_, '_> {
             self.board(s, Board::Bar, x - w / 2., y - HIGH / 2., w, HIGH);
         }
         let Some(value) = value else {
-            self.text(s, label, x, y, 9.5, ink, Side::Middle);
+            self.text(
+                s,
+                label,
+                x,
+                y,
+                self.letters.fit(label, 9.5, w - 12.),
+                ink,
+                Side::Middle,
+            );
             return;
         };
-        self.text(s, label, x - w / 2. + 9., y, 8.5, ink, Side::Left);
+        self.text(
+            s,
+            label,
+            x - w / 2. + 9.,
+            y,
+            self.letters.fit(label, 8.5, w - 95.),
+            ink,
+            Side::Left,
+        );
         let right = x + w / 2. - 9.;
         match value {
             Value::Text(v, tint) => {
                 let ink = if on { DARK } else { tint };
                 // Room for the longest value between the arrows.
                 let middle = right - 34.;
-                self.text(s, &v, middle, y, 8.5, ink, Side::Middle);
+                let v = self.letters.shorten(&v, 10.2);
+                self.text(
+                    s,
+                    &v,
+                    middle,
+                    y,
+                    self.letters.fit(&v, 8.5, 60.),
+                    ink,
+                    Side::Middle,
+                );
                 if on {
                     self.sign(s, Sign::Arrow(false), right - 72., y - 3.5, 1.);
                     self.sign(s, Sign::Arrow(true), right, y - 3.5, 1.);
@@ -235,6 +262,7 @@ impl Layer {
 /// What one seat carries, as far as it is on display.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Bag {
+    seat: usize,
     role: usize,
     won: u32,
     free: i32,
@@ -248,6 +276,7 @@ fn bag(s: &Session, seat: usize) -> Bag {
     let p = &s.world.players[seat];
     let r = &s.world.rules;
     Bag {
+        seat,
         role: s.roles[seat],
         won: s.score[seat],
         free: s.world.free(seat),
@@ -268,8 +297,7 @@ pub fn draw(
     camera: Query<(&Camera, &GlobalTransform)>,
     mut lens: ResMut<Lens>,
     mut layers: Local<[Layer; 7]>,
-    mut bags: Local<[Bag; 2]>,
-    mut fade: Local<(u64, bool)>,
+    mut fade: Local<Option<(u64, bool)>>,
 ) {
     let Ok((camera, eye)) = camera.get(draw.view.camera) else {
         return;
@@ -283,7 +311,7 @@ pub fn draw(
 
     // A cut between pictures is hidden by a short fade.
     let scene = (snapshot.round, page == Some(Page::Result));
-    if std::mem::replace(&mut *fade, scene) != scene {
+    if fade.replace(scene).is_some_and(|last| last != scene) {
         lens.dark = 1.;
     }
     let dt = time.delta_secs().min(0.05);
@@ -298,7 +326,8 @@ pub fn draw(
         let wanted = if board {
             format!(
                 "{b:?}{}{dots}{aspect}{:?}",
-                s.world.rules.wins, snapshot.size
+                s.world.rules.wins,
+                (snapshot.size, s.settings.language)
             )
         } else {
             String::new()
@@ -306,16 +335,15 @@ pub fn draw(
         if layers[seat].stale(&mut draw, wanted) {
             let sheet = draw.sheet(100. / dots, 1);
             layers[seat].root = Some(sheet.root);
-            let old = std::mem::replace(&mut bags[seat], b);
             let wide = dots * aspect / 2.;
             if beside(aspect) {
                 let x = side_center(snapshot.size[0], wide);
                 let x = if seat % 2 == 0 { -x } else { x };
-                tall(&mut draw, sheet, &s, x, b, old);
+                tall(&mut draw, sheet, &s, x, b);
             } else {
                 let x = wide - 84.;
                 let x = if seat % 2 == 0 { -x } else { x };
-                flat(&mut draw, sheet, &s, x, -dots / 2. + 30., b, old);
+                flat(&mut draw, sheet, &s, x, -dots / 2. + 30., b);
             }
         }
     }
@@ -330,7 +358,13 @@ pub fn draw(
     };
     let hurry = r.minutes > 0 && secs <= 30;
     let wanted = if board {
-        format!("{clock}{dots}{}{}{}", s.speed, s.playback, beside(aspect))
+        format!(
+            "{clock}{dots}{}{}{}{:?}",
+            s.speed,
+            s.playback,
+            beside(aspect),
+            s.settings.language
+        )
     } else {
         String::new()
     };
@@ -347,7 +381,7 @@ pub fn draw(
                 &s.language["last_thirty"],
                 -72.,
                 top + 10.5,
-                10.,
+                draw.letters.fit(&s.language["last_thirty"], 10., 69.),
                 DARK,
                 Side::Middle,
             );
@@ -373,7 +407,15 @@ pub fn draw(
                 (0., top + 31.)
             };
             draw.board(sheet, Board::Slate, x - width / 2., y - 9., width, 18.);
-            draw.text(sheet, &text, x, y, 8., IVORY, Side::Middle);
+            draw.text(
+                sheet,
+                &text,
+                x,
+                y,
+                draw.letters.fit(&text, 8., width - 8.),
+                IVORY,
+                Side::Middle,
+            );
         }
     }
 
@@ -403,10 +445,26 @@ pub fn draw(
         let w = w.min(180.);
         if s.phase == Phase::Break {
             draw.board(sheet, Board::Slate, -w / 2., 22., w, 21.);
-            draw.text(sheet, &line, 0., 32.5, 10., IVORY, Side::Middle);
+            draw.text(
+                sheet,
+                &line,
+                0.,
+                32.5,
+                draw.letters.fit(&line, 10., w - 8.),
+                IVORY,
+                Side::Middle,
+            );
         } else {
             draw.board(sheet, Board::Slate, -w / 2., -82., w, 25.);
-            draw.text(sheet, &line, 0., -69.5, 11.5, GOLD, Side::Middle);
+            draw.text(
+                sheet,
+                &line,
+                0.,
+                -69.5,
+                draw.letters.fit(&line, 11.5, w - 8.),
+                GOLD,
+                Side::Middle,
+            );
         }
     }
 
@@ -460,8 +518,8 @@ pub fn draw(
             s.settings,
             s.input,
             s.roles,
-            s.error,
-            (r.wins, r.minutes, r.fuse, r.shrink),
+            (s.error, s.binding, s.rejected),
+            (r.wins, r.minutes, r.fuse, r.shrink, r.eggs),
             s.score,
             s.chosen_map(),
         ),
@@ -491,25 +549,9 @@ fn coins(draw: &mut Draw, sheet: Sheet, x: f32, y: f32, won: u32, of: u32, side:
 }
 /// One value with its picture.
 #[allow(clippy::too_many_arguments)]
-fn stat(
-    draw: &mut Draw,
-    sheet: Sheet,
-    i: usize,
-    x: f32,
-    y: f32,
-    right: f32,
-    b: Bag,
-    old: Bag,
-    s: &Session,
-) {
+fn stat(draw: &mut Draw, sheet: Sheet, i: usize, x: f32, y: f32, right: f32, b: Bag, s: &Session) {
     let names = ["item_bomb", "item_fire", "item_speed", "pod"];
     draw.icon(sheet, names[i], x, y, 18.);
-    let pop = match i {
-        0 => b.bombs > old.bombs,
-        1 => b.fire > old.fire,
-        2 => b.speed > old.speed,
-        _ => false,
-    } && old != Bag::default();
     let mut e = None;
     match i {
         0 => {
@@ -529,12 +571,15 @@ fn stat(
             };
             for k in 0..of.min(5) {
                 let x = right - 7. * (of.min(5) - k) as f32 + 1.;
-                draw.sign(sheet, Sign::Pip(k < n), x, y + 6., 1.2);
+                let pip = draw.sign(sheet, Sign::Pip(k < n), x, y + 6., 1.2);
+                if k + 1 == n {
+                    e = Some(pip);
+                }
             }
         }
     }
-    if let Some(e) = e.filter(|_| pop) {
-        draw.commands.entity(e).insert(Pop(0., 0.75));
+    if let Some(e) = e {
+        draw.commands.entity(e).insert(gifts::Figure(b.seat, i));
     }
 }
 fn face(draw: &mut Draw, sheet: Sheet, role: usize, x: f32, y: f32, size: f32, alive: bool) {
@@ -553,7 +598,7 @@ pub(crate) fn side_center(columns: i32, half_screen: f32) -> f32 {
     edge + ((half_screen - edge) * 0.5).min(44.)
 }
 /// Beside the field, around x.
-fn tall(draw: &mut Draw, sheet: Sheet, s: &Session, x: f32, b: Bag, old: Bag) {
+fn tall(draw: &mut Draw, sheet: Sheet, s: &Session, x: f32, b: Bag) {
     draw.board(sheet, Board::Slate, x - 34., -86., 68., 172.);
     face(draw, sheet, b.role, x - 24., -79., 48., b.alive);
     let ink = ROLES[b.role % 2];
@@ -577,11 +622,11 @@ fn tall(draw: &mut Draw, sheet: Sheet, s: &Session, x: f32, b: Bag, old: Bag) {
     );
     for i in 0..4 {
         let y = 0. + 20. * i as f32;
-        stat(draw, sheet, i, x - 28., y, x + 28., b, old, s);
+        stat(draw, sheet, i, x - 28., y, x + 28., b, s);
     }
 }
 /// Above the field on narrow screens, around x, from the height y.
-fn flat(draw: &mut Draw, sheet: Sheet, s: &Session, x: f32, y: f32, b: Bag, old: Bag) {
+fn flat(draw: &mut Draw, sheet: Sheet, s: &Session, x: f32, y: f32, b: Bag) {
     let (left, top) = (x - 80., y - 26.);
     draw.board(sheet, Board::Slate, left, top, 160., 54.);
     face(draw, sheet, b.role, left + 6., top + 6., 42., b.alive);
@@ -609,7 +654,7 @@ fn flat(draw: &mut Draw, sheet: Sheet, s: &Session, x: f32, y: f32, b: Bag, old:
             left + 52. + 54. * (i % 2) as f32,
             top + 18. + 16. * (i / 2) as f32,
         );
-        stat(draw, sheet, i, at.0, at.1, at.0 + 49., b, old, s);
+        stat(draw, sheet, i, at.0, at.1, at.0 + 49., b, s);
     }
 }
 
@@ -636,11 +681,13 @@ fn value(s: &Session, row: Row) -> Option<Value> {
             plain(format!("{v} {}", t["seconds"]))
         }
         Row::Shrink => switch(r.shrink),
+        Row::Eggs => switch(r.eggs),
         // A map without a label goes by the name of its file.
         Row::Map => plain(map_name(s, s.chosen_map())),
         Row::Volume => Some(Value::Steps(o.volume)),
         Row::Music => Some(Value::Steps(o.music)),
         Row::Effects => Some(Value::Steps(o.effects)),
+        Row::Language => plain(&t["language_name"]),
         Row::Fullscreen => switch(o.fullscreen),
         Row::Shake => switch(o.shake),
         Row::Quality => {
@@ -662,6 +709,7 @@ fn label(s: &Session, row: Row) -> &str {
         Row::Minutes => "time",
         Row::Fuse => "fuse",
         Row::Shrink => "shrink",
+        Row::Eggs => "eggs",
         Row::Map => "map",
         Row::Begin => "begin",
         Row::Volume => "volume",
@@ -670,6 +718,9 @@ fn label(s: &Session, row: Row) -> &str {
         Row::Fullscreen => "fullscreen",
         Row::Shake => "shake",
         Row::Quality => "quality",
+        Row::Language => "language",
+        Row::Bindings | Row::Bind(_) => "bindings",
+        Row::Defaults => "defaults",
         Row::Back => "back",
         Row::Resume => "resume",
         Row::Leave => "leave",
@@ -833,8 +884,10 @@ fn draw_page(draw: &mut Draw, sheet: Sheet, s: &Session, page: Page) {
     } else {
         "hint"
     };
-    if !matches!(page, Page::Help | Page::Maps) {
-        draw.text(sheet, &t[hint], 0., 136., 6., IVORY, Side::Middle);
+    if !matches!(page, Page::Help | Page::Maps | Page::Bindings) {
+        let w = (draw.letters.width(&t[hint]) * 7.2 + 18.).min(378.);
+        draw.board(sheet, Board::Note, -w * 0.5, 125., w, 16.);
+        draw.text(sheet, &t[hint], 0., 133., 7.2, IVORY, Side::Middle);
     }
     match page {
         Page::Title => {
@@ -857,34 +910,52 @@ fn draw_page(draw: &mut Draw, sheet: Sheet, s: &Session, page: Page) {
                 place(draw, Row::Role(seat), x, -8., 134.);
             }
             draw.board(sheet, Board::Slate, -90., -96., 180., 218.);
-            for (i, row) in [Row::Wins, Row::Minutes, Row::Fuse, Row::Shrink, Row::Map]
-                .into_iter()
-                .enumerate()
+            for (i, row) in [
+                Row::Wins,
+                Row::Minutes,
+                Row::Fuse,
+                Row::Shrink,
+                Row::Eggs,
+                Row::Map,
+            ]
+            .into_iter()
+            .enumerate()
             {
-                place(draw, row, 0., -80. + 19. * i as f32, 164.);
+                place(draw, row, 0., -82. + 17.5 * i as f32, 164.);
             }
             let id = s.chosen_map();
-            map_picture(draw, sheet, s, id, -47., 34., 68.);
-            map_blurb(draw, sheet, s, id, Vec2::new(35., 27.), 86., 6.6);
-            draw.text(sheet, &t["see_maps"], 35., 49., 6.4, GOLD, Side::Middle);
+            map_picture(draw, sheet, s, id, -47., 40., 62.);
+            map_blurb(draw, sheet, s, id, Vec2::new(35., 33.), 86., 6.6);
+            draw.text(sheet, &t["see_maps"], 35., 54., 6.4, GOLD, Side::Middle);
             place(draw, Row::Begin, 0., 80., 120.);
             place(draw, Row::Back, 0., 103., 120.);
         }
         Page::Maps => gallery(draw, sheet, s),
+        Page::Bindings => bindings_page(draw, sheet, s),
         Page::Options => {
-            draw.board(sheet, Board::Slate, -112., -92., 224., 196.);
-            draw.board(sheet, Board::Wood, -44., -106., 88., 26.);
-            draw.text(sheet, &t["options"], 0., -92.5, 13., CREAM, Side::Middle);
+            draw.board(sheet, Board::Slate, -112., -112., 224., 222.);
+            draw.board(sheet, Board::Wood, -50., -128., 100., 26.);
+            draw.text(sheet, &t["options"], 0., -114.5, 13., CREAM, Side::Middle);
             for (i, &row) in rows.iter().enumerate() {
                 let gap = if row == Row::Back { 6. } else { 0. };
-                place(draw, row, 0., -62. + 22. * i as f32 + gap, 200.);
+                place(draw, row, 0., -86. + 21. * i as f32 + gap, 200.);
             }
         }
         Page::Help => help(draw, sheet, s),
         Page::Pause => {
-            draw.board(sheet, Board::Slate, -70., -62., 140., 124.);
-            draw.board(sheet, Board::Wood, -40., -76., 80., 26.);
-            draw.text(sheet, &t["paused"], 0., -62.5, 13., CREAM, Side::Middle);
+            draw.board(sheet, Board::Slate, -74., -74., 148., 137.);
+            draw.board(sheet, Board::Wood, -40., -89., 80., 26.);
+            draw.text(sheet, &t["paused"], 0., -75.5, 13., CREAM, Side::Middle);
+            let round = t["round"].replace("{}", &(s.round() + 1).to_string());
+            draw.text(
+                sheet,
+                &format!("{round}   {} : {}", s.score[0], s.score[1]),
+                0.,
+                -53.,
+                8.8,
+                GOLD,
+                Side::Middle,
+            );
             for (i, &row) in rows.iter().enumerate() {
                 place(draw, row, 0., -32. + 22. * i as f32, 124.);
             }
@@ -928,39 +999,153 @@ fn result(draw: &mut Draw, sheet: Sheet, s: &Session, rows: &[Row], chosen: Opti
         draw.row(sheet, label(s, row), None, X, y, 130., chosen == Some(row));
     }
 }
+fn bindings_page(draw: &mut Draw, sheet: Sheet, s: &Session) {
+    let t = &s.language;
+    draw.board(sheet, Board::Wood, -65., -136., 130., 26.);
+    draw.text(sheet, &t["bindings"], 0., -122., 12., CREAM, Side::Middle);
+    for (side, x) in [-100., 100.].into_iter().enumerate() {
+        draw.board(sheet, Board::Slate, x - 94., -99., 188., 145.);
+        let color = ROLES[s.roles[side] % 2];
+        draw.text(
+            sheet,
+            &t[if side == 0 { "keysleft" } else { "keysright" }],
+            x,
+            -84.,
+            10.,
+            color,
+            Side::Middle,
+        );
+        for (action, title) in t["actions"].split('|').enumerate() {
+            let key = side * 5 + action;
+            let y = -60. + action as f32 * 22.;
+            let chosen = s.row() == Some(Row::Bind(key));
+            if chosen {
+                draw.board(sheet, Board::Bar, x - 83., y - 9.5, 166., 19.);
+            }
+            draw.text(
+                sheet,
+                title,
+                x - 65.,
+                y,
+                8.8,
+                if chosen { DARK } else { IVORY },
+                Side::Left,
+            );
+            draw.board(
+                sheet,
+                Board::Niche(s.roles[side]),
+                x + 2.,
+                y - 8.5,
+                69.,
+                17.,
+            );
+            let cap = if s.binding == Some(key) {
+                &t[if s.rejected {
+                    "bind_blocked"
+                } else {
+                    "bind_wait"
+                }]
+            } else {
+                s.key_name(key)
+            };
+            let ink = if chosen && s.rejected {
+                [255, 225, 110]
+            } else {
+                CREAM
+            };
+            draw.text(
+                sheet,
+                cap,
+                x + 36.,
+                y,
+                draw.letters.fit(cap, 8., 63.),
+                ink,
+                Side::Middle,
+            );
+        }
+    }
+    draw.board(sheet, Board::Slate, -107., 52., 214., 63.);
+    for (row, key, y) in [(Row::Defaults, "defaults", 72.), (Row::Back, "back", 94.)] {
+        draw.row(sheet, &t[key], None, 0., y, 190., s.row() == Some(row));
+    }
+    let hint = if s.rejected {
+        "bind_invalid"
+    } else if s.binding.is_some() {
+        "bind_prompt"
+    } else {
+        "bind_hint"
+    };
+    draw.board(sheet, Board::Note, -188., 120., 376., 19.);
+    draw.text(
+        sheet,
+        &t[hint],
+        0.,
+        129.,
+        draw.letters.fit(&t[hint], 8.4, 360.),
+        if s.binding.is_some() { GOLD } else { IVORY },
+        Side::Middle,
+    );
+}
+
 fn help(draw: &mut Draw, sheet: Sheet, s: &Session) {
     let t = &s.language;
     draw.board(sheet, Board::Slate, -196., -126., 392., 260.);
-    draw.board(sheet, Board::Wood, -48., -138., 96., 26.);
+    draw.board(sheet, Board::Wood, -58., -138., 116., 26.);
     draw.text(sheet, &t["help"], 0., -124.5, 13., CREAM, Side::Middle);
-    let caps = [
-        (-104., "keysleft", ["W", "A", "S", "D"], "space"),
-        (104., "keysright", ["↑", "←", "↓", "→"], "enter"),
-    ];
-    for (x, title, keys, fire) in caps {
-        draw.text(sheet, &t[title], x, -98., 9., GOLD, Side::Middle);
-        let spots = [(0., 0.), (-19., 19.), (0., 19.), (19., 19.)];
-        for (key, (i, j)) in keys.iter().zip(spots) {
-            let (a, b) = (x - 44. + i, -85. + j);
-            draw.board(sheet, Board::Cap, a - 9., b, 18., 18.);
-            draw.text(sheet, key, a, b + 7.5, 8.5, DARK, Side::Middle);
+    for (index, (x, title)) in [(-104., "keysleft"), (104., "keysright")]
+        .into_iter()
+        .enumerate()
+    {
+        let ink = ROLES[s.roles[index] % 2];
+        draw.text(sheet, &t[title], x, -98., 9., ink, Side::Middle);
+        let spots = [(0., 0.), (-34., 19.), (0., 19.), (34., 19.)];
+        for (action, (i, j)) in spots.into_iter().enumerate() {
+            let (a, b) = (x - 34. + i, -85. + j);
+            let key = s.key_name(5 * index + action);
+            draw.board(sheet, Board::Cap, a - 16., b, 32., 18.);
+            draw.text(
+                sheet,
+                key,
+                a,
+                b + 7.5,
+                draw.letters.fit(key, 8.5, 28.),
+                DARK,
+                Side::Middle,
+            );
         }
-        draw.text(sheet, &t["move"], x - 44., -40., 7., IVORY, Side::Middle);
-        draw.board(sheet, Board::Cap, x + 14., -75., 56., 18.);
-        draw.text(sheet, &t[fire], x + 42., -67.5, 8., DARK, Side::Middle);
-        draw.text(sheet, &t["bomb"], x + 42., -48., 7., IVORY, Side::Middle);
+        draw.text(sheet, &t["move"], x - 34., -40., 7., IVORY, Side::Middle);
+        draw.board(sheet, Board::Cap, x + 26., -75., 56., 18.);
+        draw.text(
+            sheet,
+            s.key_name(index * 5 + 4),
+            x + 54.,
+            -67.5,
+            8.,
+            DARK,
+            Side::Middle,
+        );
+        draw.text(sheet, &t["bomb"], x + 54., -48., 7., IVORY, Side::Middle);
     }
-    draw.text(sheet, &t["keysone"], 0., -27., 6.5, DIM, Side::Middle);
+    draw.text(sheet, &t["keysone"], 0., -27., 7.2, IVORY, Side::Middle);
     let lines = [
         ("bomb", "helpplace"),
         ("pod", "helpquick"),
         ("kick", "helpkick"),
         ("throw", "helpthrow"),
+        ("egg", "helpegg"),
     ];
     for (i, (icon, key)) in lines.into_iter().enumerate() {
-        let y = -8. + 21. * i as f32;
-        draw.icon(sheet, icon, -182., y - 10., 20.);
-        draw.text(sheet, &t[key], -156., y, 7.6, CREAM, Side::Left);
+        let y = -10. + 18. * i as f32;
+        draw.icon(sheet, icon, -181., y - 8.5, 17.);
+        draw.text(
+            sheet,
+            &t[key],
+            -156.,
+            y,
+            draw.letters.fit(&t[key], 7.6, 336.),
+            CREAM,
+            Side::Left,
+        );
     }
     let items = [
         ("item_bomb", "itembomb"),
@@ -972,7 +1157,15 @@ fn help(draw: &mut Draw, sheet: Sheet, s: &Session) {
         draw.icon(sheet, icon, x, 73., 24.);
         draw.text(sheet, &t[key], x + 28., 85., 8., CREAM, Side::Left);
     }
-    draw.text(sheet, &t["other"], 0., 106., 6.4, DIM, Side::Middle);
+    draw.text(
+        sheet,
+        &t["other"],
+        0.,
+        105.,
+        draw.letters.fit(&t["other"], 7.5, 370.),
+        IVORY,
+        Side::Middle,
+    );
     draw.row(sheet, &t["back"], None, 0., 121., 90., true);
 }
 

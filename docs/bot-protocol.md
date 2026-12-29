@@ -43,6 +43,7 @@ The host sends a state before tick zero and normally every four ticks. The game 
 | features | Optional map state, an empty object when the selected additional board has no moving parts |
 | burning | Objects with x, y and left in ticks |
 | items | Objects with x, y and kind (`bomb`, `fire` or `speed`) |
+| eggs | When enabled, pending neutral deliveries with x, y and left in ticks. An empty array means no marker is active |
 | bombs | Objects with id, x, y, px, py, owner, fire, fuse, quick, state, dir, land |
 | flames | Objects with x, y, left, quick. Overlap is possible |
 | players | Objects with seat, px, py, dir, moving, alive, bombs, bombs_free, fire, speed, quick_left, pushing |
@@ -52,7 +53,7 @@ The host sends a state before tick zero and normally every four ticks. The game 
 
 Position fields px and py use integer subunits. Divide by unit and round down for cell coordinates. Speed is subunits per tick. A charge can be `rest`, `slide` or `air`. Its dir is null at rest. During flight, land gives x, y and left for the current hop. Otherwise land is null. Pushing is the direction of a supported throw or null. No concealed item, seed or opponent queue is transmitted.
 
-Every event has tick, kind, cell x and y, and the exact position px and py. The other fields are seat, id, item, quick, dir, arms, land, ticks and egg. Fields that do not apply are null. Expect further kinds and fields in later versions and ignore those you do not know. The [display interface](display.md) explains each kind and its fields. Relevant for play are `place`, `throw`, `bounce`, `land`, `kick`, `stop`, `explode`, `break`, `reveal`, `pickup`, `burn`, `dud`, `death`, `warning` and `thorn`.
+Every event has tick, kind, cell x and y, and the exact position px and py. The other fields are seat, id, item, quick, dir, arms, land, ticks and egg. Fields that do not apply are null. Expect further kinds and fields in later versions and ignore those you do not know. The [display interface](display.md) explains the common events. Relevant for play are `place`, `throw`, `bounce`, `land`, `kick`, `stop`, `explode`, `break`, `reveal`, `pickup`, `burn`, `dud`, `death`, `warning`, `thorn`, `egg_warning`, `egg_land` and `egg_fry`.
 
 Reply once, echoing the observation tick.
 
@@ -62,7 +63,23 @@ Reply once, echoing the observation tick.
 
 Use up, right, down, left or stay for move. The optional alt is a backup direction. A true bomb is one press. Walking and placement implicitly handle kicks and throws. The optional note displays up to 40 characters. An action for tick 120 takes effect at tick 128 at the earliest. Movement continues until replaced.
 
+## Falling eggs
+
+An enabled host includes `rules.eggs = true` and `rules.egg_timing` on hello. With deliveries off, the host omits both fields and the state omits `eggs`. Treat missing fields as off. The rules for [landing and collection](rules.md#falling-eggs) apply on all boards.
+
+The default `egg_timing` object uses whole seconds and cell distances.
+
+```json
+{"first_seconds":40,"gap_seconds":[8,12],"notice_seconds":3,"min_distance":3,"max_difference":2}
+```
+
+The first marker appears at `(first_seconds - notice_seconds) * tick_rate`. The next interval between landings is private and lies within the inclusive range `gap_seconds`. A skipped landing still advances the schedule.
+
+For instance, a state at tick 2220 can include `"eggs":[{"x":6,"y":4,"left":180}]`. The item lands during the step that advances tick 2399 to 2400. The `egg_warning` event gives the target and original countdown in `ticks`. Only `egg_land` reveals the `item`, which is null for a wasted delivery. On existing fire, `egg_fry` replaces `egg_land`. A same-step `pickup` or `burn` can remove the item before the next observation. The `egg` flag on a box break still describes a guaranteed box.
+
 ## Map details
+
+The optional `feature` event uses the additional string field `feature` to name a map interaction. Its coordinates give the cell involved. The optional `id` identifies a charge and `dir` describes its exit or the edge involved. Ordinary events omit this field. Ignore unknown interactions.
 
 On `post_office`, `rules.map.features.sorting` gives the middle cells of the two sorting lanes as [x,y] pairs. They offer normal two-cell throws in both directions. Starting boxes marked G in the layout appear as E in the live grid. No additional action is needed for a bounce. A thrown charge tests its target again on touchdown.
 

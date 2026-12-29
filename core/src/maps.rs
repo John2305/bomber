@@ -12,6 +12,11 @@ pub struct Features {
 #[derive(Clone, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FeatureState {}
 impl Features {
+    pub fn occupies(&self, [x, y]: Point) -> bool {
+        self.sorting
+            .iter()
+            .any(|&[a, b]| b == y && (x - a).abs() <= 2)
+    }
     pub fn state(&self) -> FeatureState {
         FeatureState::default()
     }
@@ -208,6 +213,7 @@ mod tests {
         let mut r = Rules::default();
         r.select_map("jungle_pixel", true).unwrap();
         assert_eq!(r, Rules::default());
+        r.eggs = false;
         assert_eq!(r.digest(), 0xf68e9bf9d7ffbf87);
         assert!(!toml::to_string(&r).unwrap().contains("layout"));
         assert!(r.select_map("../rules", false).is_err());

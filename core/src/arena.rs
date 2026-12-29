@@ -1,9 +1,10 @@
 use super::*;
 
 // SplitMix64 with explicit wraparound and a fixed traversal order.
-struct Deck(u64);
+#[derive(Clone)]
+pub(super) struct Deck(pub(super) u64);
 impl Deck {
-    fn pick(&mut self, n: usize) -> usize {
+    pub(super) fn pick(&mut self, n: usize) -> usize {
         self.0 = self.0.wrapping_add(0x9e3779b97f4a7c15);
         let mut z = self.0;
         z = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
@@ -151,6 +152,8 @@ impl World {
             growth.sort_by_key(|v| v.0);
         }
         let mut world = Self {
+            egg_clock: eggs::Clock::new(&r, seed),
+            eggs: Vec::new(),
             features: r.map.features.clone(),
             rules: r,
             tick: 0,

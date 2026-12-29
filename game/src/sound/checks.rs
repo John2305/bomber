@@ -12,6 +12,34 @@ fn board() -> (Session, Theme, Score) {
     (s, Theme::load("jungle").unwrap(), Score::default())
 }
 #[test]
+fn a_drop_moves_to_the_correct_speaker_and_never_repeats_while_paused() {
+    let (mut s, t, mut score) = board();
+    let mut v = s.snapshot();
+    v.eggs = vec![([1, 2], 2.99)];
+    assert!(score.frame(&s, &v, &t, [], []).1.is_empty());
+    v.eggs[0].1 = 0.71;
+    s.paused = true;
+    assert!(score.frame(&s, &v, &t, [], []).1.is_empty());
+    s.paused = false;
+    let hit = score.frame(&s, &v, &t, [], []).1;
+    assert_eq!(hit[0].name, "egg_fall");
+    assert!(hit[0].pan < -0.4);
+    assert!(score.frame(&s, &v, &t, [], []).1.is_empty());
+    v.eggs.clear();
+    let mut e = s.world.events[0].clone();
+    for (kind, name) in [
+        (EventKind::EggLand, "egg_crack"),
+        (EventKind::EggFry, "egg_fry"),
+    ] {
+        e.kind = kind;
+        let sound = score.frame(&s, &v, &t, [&e], []).1;
+        assert!(sound.iter().any(|h| h.name == name));
+    }
+    v.eggs.push(([v.size[0] - 1, 2], 0.67));
+    assert!(score.frame(&s, &v, &t, [], []).1[0].pan > 0.4);
+}
+
+#[test]
 fn last_half_minute_and_match_point() {
     let (mut s, t, mut score) = board();
     s.score[0] = s.world.rules.wins - 1;

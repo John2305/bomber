@@ -1,6 +1,20 @@
 //! Choices of the person at the keyboard, kept in `settings.toml`.
+use crate::{bindings, language::Language};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
+
+#[derive(Clone, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MatchOptions {
+    pub board: String,
+    pub opponents: Vec<String>,
+    pub roles: Vec<usize>,
+    pub wins: Option<u32>,
+    pub minutes: Option<u32>,
+    pub fuse: Option<u32>,
+    pub shrink: Option<bool>,
+    pub eggs: Option<bool>,
+}
 
 /// Loudest step of a volume.
 pub const LOUD: u8 = 10;
@@ -33,6 +47,9 @@ pub struct Settings {
     pub fullscreen: bool,
     pub shake: bool,
     pub quality: Quality,
+    pub language: Option<Language>,
+    pub keys: [String; 10],
+    pub last: MatchOptions,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -43,6 +60,9 @@ impl Default for Settings {
             fullscreen: true,
             shake: true,
             quality: Quality::High,
+            language: None,
+            keys: bindings::defaults(),
+            last: MatchOptions::default(),
         }
     }
 }
@@ -55,6 +75,9 @@ impl Settings {
             .unwrap_or_default();
         for v in [&mut s.volume, &mut s.music, &mut s.effects] {
             *v = (*v).min(LOUD);
+        }
+        if bindings::decode(&s.keys).is_none() {
+            s.keys = bindings::defaults()
         }
         s
     }

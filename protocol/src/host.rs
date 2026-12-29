@@ -263,7 +263,11 @@ impl Seat {
                 self.waiting = Some(Wait::Hello(
                     Instant::now() + Duration::from_millis(r.ready_ms),
                 ));
-                self.send(json!({"type":"hello","protocol":1,"game":"bomber","seat":seat,"rules":r,
+                let mut public = r.clone();
+                if !r.eggs {
+                    public.egg_timing = None;
+                }
+                self.send(json!({"type":"hello","protocol":1,"game":"bomber","seat":seat,"rules":public,
                     "timing":{"tick_rate":r.tick_rate,"decide_every":r.decide_every,"act_delay":r.act_delay,"reply_ms":r.reply_ms}}).to_string());
             }
         }

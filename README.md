@@ -16,12 +16,13 @@ What makes it its own game:
   already lies there, it bounces on to the next place.
 - **No slow opening.** The first four bombs of each player are seed pods. They burst after one second, clear boxes and
   hurt nobody.
+- **You never stop growing.** When the boxes are gone, painted eggs fall from the sky. The place shows three seconds
+  ahead, about as far from you as from the other player. Stand there and what is inside is yours, unless there is fire.
 - **Computer players are separate programs.** They get what a person sees on the screen and answer with key presses,
   over a small text protocol. Write one in any language.
 
 There are three maps so far, seven more are on the way, each with a trick of its own. In the night post office two bombs
-thrown over the same counter carry the second one a whole row further. The menus are in Chinese, English and Japanese are
-being made. BOMBER is a working title.
+thrown over the same counter carry the second one a whole row further. BOMBER is a working title.
 
 | | |
 |---|---|
@@ -31,15 +32,15 @@ being made. BOMBER is a working title.
 | Thrown over a pillar, with the landing place marked | The end of a match |
 | ![The jungle made of cubes](docs/images/pixel.jpg) | ![The night post office](docs/images/post_office.jpg) |
 | The same jungle made of cubes | The night post office |
-| ![Choosing a map](docs/images/maps.jpg) | ![Choosing a match](docs/images/setup.jpg) |
-| Choosing a map | Setting up a match |
+| ![An egg on its way down](docs/images/eggs.jpg) | ![Choosing a map](docs/images/maps.jpg) |
+| An egg on its way down, and both want it | Choosing a map |
 
 ## Running it (Windows)
 
-Download `BOMBER-v0.3.0-windows.zip` from the [Releases page](../../releases), unzip it and double-click
-`bomber-game.exe`. On the title press Enter twice to start a match against the computer. The right side of the page of
-settings (右边) is the second player: with the arrow keys it can be changed from 基础电脑 (basic computer player) to 键盘
-(keyboard).
+Download `BOMBER-v0.4.0-windows.zip` from the [Releases page](../../releases), unzip it and double-click
+`bomber-game.exe`. On the title press Enter twice to start a match against the computer. To play with a friend, change
+the right player from Basic bot to Keyboard in the match setup. The game speaks English, Chinese and Japanese and starts in
+the language of your Windows.
 
 To build it yourself, install [Rust](https://rustup.rs/) 1.100.1 with the MSVC toolchain and run in PowerShell, in the
 folder of the repository:
@@ -57,7 +58,7 @@ target/release/bomber-game.exe
 | Walk | W A S D | Arrow keys |
 | Bomb | Space | Enter |
 
-Alone at the keyboard you may use either set.
+Alone at the keyboard you may use either set. All of them can be changed under Settings, Controls.
 
 - Fire kills whoever stands in it, its owner included. The last one standing wins the round, dying together is a draw.
   First to three rounds.
@@ -66,7 +67,7 @@ Alone at the keyboard you may use either set.
 - To kick, walk into a bomb. To throw, push squarely against a pillar and press the bomb key.
 - P or Escape pauses, F11 switches full screen. While two computer players fight, 1, 2 and 4 set the speed.
 
-The number of rounds, the time, the fuse and a shrinking field can be changed before a match. All other numbers are in
+The number of rounds, the time, the fuse, a shrinking field and the falling eggs can be changed before a match. All other numbers are in
 [config/rules.toml](config/rules.toml), F5 reads the file again during a match.
 
 ## Write your own computer player

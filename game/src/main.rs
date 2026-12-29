@@ -24,6 +24,9 @@ fn window(
         exit.write(AppExit::Success);
     }
     for mut w in &mut windows {
+        if w.title != s.language["title"] {
+            w.title.clone_from(&s.language["title"])
+        }
         let wanted = mode(s.settings.fullscreen);
         if w.mode != wanted {
             w.mode = wanted;

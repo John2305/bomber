@@ -117,9 +117,13 @@ fn worker(o: &Options, r: &Rules, job: u32) -> io::Result<Totals> {
             if repeat.tick != w.tick
                 || repeat.result != w.result
                 || repeat.events != w.events
+                || repeat.features != w.features
+                || repeat.eggs != w.eggs
+                || repeat.items != w.items
                 || repeat.players.iter().zip(&w.players).any(|(a, b)| {
                     a.pos != b.pos
                         || a.travel != b.travel
+                        || (a.bombs, a.fire, a.speed) != (b.bombs, b.fire, b.speed)
                         || a.alive != b.alive
                         || a.self_kill != b.self_kill
                 })
@@ -169,6 +173,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = std::env::args().collect();
     let arg = |key: &str| args.windows(2).find(|p| p[0] == key).map(|p| p[1].as_str());
     let mut r = Rules::load()?;
+    if let Some(flag) = arg("--eggs") {
+        r.eggs = match flag {
+            "off" => false,
+            "on" => true,
+            _ => return Err("Expected --eggs on or off".into()),
+        };
+        r.validate()?;
+    }
     if let Some(id) = arg("--map") {
         r.select_map(id, args.iter().any(|a| a == "--wide"))?;
     }

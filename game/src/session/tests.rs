@@ -5,6 +5,8 @@ use bomber_core::{Action, Dir, EventKind, Motion, Stance};
 
 #[path = "controls.rs"]
 mod controls;
+#[path = "custom.rs"]
+mod custom;
 #[path = "../../examples/fixture/handling.rs"]
 mod handling;
 #[path = "rhythm.rs"]
@@ -668,6 +670,7 @@ fn time_between_pictures_is_evened_out_but_never_lost() {
 fn installed_bots_play_a_match_on_display() {
     let play = |seats: Vec<usize>, frame: f64, real: bool| {
         let mut s = Session::new(None);
+        s.store = None;
         assert_eq!((s.error, s.bots.is_empty()), (None, false));
         s.input = seats;
         s.world.rules.wins = 1;

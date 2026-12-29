@@ -1,4 +1,4 @@
-# Sound for the jungle
+# Music and sound effects
 
 All notes, drums, impacts and noise are synthesized here in Rust. No samples
 or device access are needed. Build the game example `bomber-sound` and run
@@ -15,9 +15,13 @@ it from the game root with the corresponding configuration and assets.
   ten-bomb chain moving left to right at 12 s.
 
 Files use little-endian 16-bit PCM at 24 kHz. Short sounds are mono, the
-three music stems are stereo. Name them in the theme without the extension.
+music stems are stereo. Name them in the theme without the extension.
 The melody and harmony in `music.rs` are arranged independently of the drums.
-The 80 BPM menu has 24 bars. The 120 BPM battle has 32. Each instrument's
+The 80 BPM menu has 24 bars. The 120 BPM jungle battle has 32.
+The night post office pairs a felt piano and bass with a faster sorting
+rhythm, stamps, paper and desk bells. Egg deliveries pan with the target.
+The whistle rises in level as the pitch falls. A dry crack or a soft hiss
+ends the descent, depending on the event reported by the simulation. Each instrument's
 decay wraps into the next cycle, including the room reflections. The urgent
 part shares the battle sample index, even when its gain is zero.
 

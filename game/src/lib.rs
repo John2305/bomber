@@ -5,12 +5,15 @@ mod arena;
 mod bombs;
 pub mod clip;
 mod effects;
+mod eggs;
 #[rustfmt::skip]
 mod features;
+mod bindings;
 mod flames;
 mod input;
 mod interface;
 mod items;
+pub mod language;
 pub mod menu;
 pub mod scene;
 pub mod session;
@@ -36,7 +39,7 @@ impl Plugin for DisplayPlugin {
     fn build(&self, app: &mut App) {
         sound::register(app);
         features::install(app);
-        let first = app.world().resource::<session::Session>().snapshot();
+
         let kit = scene::Kit::load().unwrap_or_else(|e| {
             bomber_protocol::report(&format!("Models: {e}"));
             panic!("{e}")
@@ -47,10 +50,21 @@ impl Plugin for DisplayPlugin {
             let id = name.strip_suffix("_wide").unwrap_or(name);
             theme::Theme::load(id).is_ok_and(|t| t.missing(&kit).is_empty())
         });
+        if !s.playback
+            && s.phase == session::Phase::Menu
+            && !s.maps.is_empty()
+            && !s.maps.contains(&s.map)
+        {
+            let fallback = s.maps[0].clone();
+            if let Err(e) = s.select_map(&fallback, false) {
+                bomber_protocol::report(&e)
+            }
+        }
         let moves = actors::Moves::load(&kit).unwrap_or_else(|e| {
             bomber_protocol::report(&format!("Movements: {e}"));
             panic!("{e}")
         });
+        let first = app.world().resource::<session::Session>().snapshot();
         let map = app
             .world()
             .resource::<session::Session>()
@@ -100,6 +114,7 @@ impl Plugin for DisplayPlugin {
                 (
                     arena::build,
                     arena::draw,
+                    eggs::draw,
                     items::draw,
                     flames::draw,
                     bombs::draw,
@@ -110,6 +125,7 @@ impl Plugin for DisplayPlugin {
                     words::draw,
                     interface::erase,
                     interface::draw,
+                    interface::gifts::draw,
                     interface::pop,
                 )
                     .chain()

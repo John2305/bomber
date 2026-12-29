@@ -58,7 +58,7 @@ pub fn record(
     window: Single<&Window, With<PrimaryWindow>>,
     s: Res<Session>,
 ) {
-    let toggle = keys.just_pressed(KeyCode::F4);
+    let toggle = s.binding.is_none() && keys.just_pressed(KeyCode::F4);
     if toggle {
         meter.enabled = !meter.enabled
     }

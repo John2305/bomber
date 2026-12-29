@@ -60,6 +60,35 @@ impl Letters {
             weight: FontWeight::BOLD,
         }
     }
+    /// The font has non-uniform advances. Reserve extra space for bold.
+    pub fn width(&self, text: &str) -> f32 {
+        let Some(font) = FontRef::from_index(&self.data, 0) else {
+            return text.chars().count() as f32;
+        };
+        let map = font.charmap();
+        let metrics = font.glyph_metrics(&[]).scale(1.);
+        text.chars()
+            .map(|ch| metrics.advance_width(map.map(ch)) + 0.055)
+            .sum()
+    }
+    pub fn fit(&self, text: &str, em: f32, available: f32) -> f32 {
+        em.min(available / self.width(text).max(1.))
+    }
+    pub fn shorten(&self, text: &str, limit: f32) -> String {
+        if self.width(text) <= limit {
+            return text.to_owned();
+        }
+        let mut line = String::new();
+        for c in text.chars() {
+            line.push(c);
+            if self.width(&line) + 1.1 > limit {
+                line.pop();
+                break;
+            }
+        }
+        line.push('…');
+        line
+    }
     /// Render the actual ink extents, retaining coverage at fractional edges.
     /// In particular, the punctuation in a localized heading need not have
     /// symmetric side bearings.

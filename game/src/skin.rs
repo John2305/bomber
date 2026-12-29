@@ -253,6 +253,26 @@ fn sign(kind: Sign) -> Image {
     }
     p.image()
 }
+fn egg_icon() -> Image {
+    let mut icon = Paint::new(36, 36);
+    for y in 0..36 {
+        for x in 0..36 {
+            let p = Vec2::new(x as f32 - 17.5, y as f32 - 17.5);
+            let r = p.length();
+            if (14.2..17.45).contains(&r) && (p.x.abs() - p.y.abs()).abs() > 2.4 {
+                icon.dot(x, y, [37, 234, 244], 255);
+            }
+            let q = p / Vec2::new(8.2 + p.y * 0.145, 11.4);
+            if q.length() <= 1. {
+                icon.dot(x, y, [255, 243, 200], 255)
+            }
+            if (p - Vec2::Y * 2.).length() < 4.5 {
+                icon.dot(x, y, [255, 168, 24], 255)
+            }
+        }
+    }
+    icon.image()
+}
 /// Pictures of the interface, made once and kept.
 #[derive(Resource, Default)]
 pub struct Skin {
@@ -285,6 +305,9 @@ impl Skin {
         self.icons
             .entry(name.into())
             .or_insert_with(|| {
+                if name == "egg" {
+                    return images.add(egg_icon());
+                }
                 let path = assets().join("ui").join(format!("{name}.png"));
                 let image = std::fs::read(&path).ok().and_then(|data| {
                     Image::from_buffer(

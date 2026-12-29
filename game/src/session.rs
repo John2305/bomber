@@ -22,6 +22,7 @@ use std::{
 
 mod boards;
 mod chains;
+mod preferences;
 
 pub type Labels = BTreeMap<String, String>;
 
@@ -65,6 +66,7 @@ pub enum Cue {
     Change,
     Confirm,
     Back,
+    Reserved,
     /// Numbers of the countdown, 0 to start.
     Count(u8),
 }
@@ -82,6 +84,9 @@ pub struct Tally {
 #[derive(Resource)]
 pub struct Session {
     pub language: Labels,
+    local: Labels,
+    pub binding: Option<usize>,
+    pub rejected: bool,
     pub bots: Vec<Bot>,
     pub input: Vec<usize>,
     pub roles: Vec<usize>,
@@ -143,7 +148,7 @@ impl Session {
     pub fn new(path: Option<&Path>) -> Self {
         let text = std::fs::read_to_string("config/zh.toml")
             .unwrap_or_else(|_| include_str!("../../config/zh.toml").into());
-        let language: Labels = toml::from_str(&text).unwrap();
+        let language: Labels = toml::from_str(&text).unwrap_or_default();
         let seed = SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
             .unwrap_or_default()
@@ -174,8 +179,10 @@ impl Session {
         if !s.bots.is_empty() {
             s.input[1] = 1;
         }
+        s.restore();
         if let Some((record, rotation)) = replay {
             s.playback = true;
+            s.random_map = false;
             s.pages.clear();
             s.phase = Phase::Loading;
             (s.seed, s.rotation) = (record.seed, rotation);
@@ -186,15 +193,27 @@ impl Session {
         }
         s
     }
-    /// A menu without reading any file.
-    pub fn with(r: Rules, language: Labels, bots: Vec<Bot>, seed: u64) -> Self {
-        let mut language = language;
-        let labels = crate::voxel::assets().join("i18n/zh.toml");
-        if let Ok(text) = std::fs::read_to_string(labels)
-            && let Ok(extra) = toml::from_str::<Labels>(&text)
-        {
-            language.extend(extra);
+    /// Installed catalogue, but no personal settings, saved replays or writes.
+    pub fn for_recording() -> Self {
+        let text = std::fs::read_to_string("config/zh.toml").unwrap_or_default();
+        let mut s = Self::with(
+            Rules::load().unwrap_or_default(),
+            toml::from_str(&text).unwrap_or_default(),
+            discover(),
+            1,
+        );
+        s.maps = boards::installed(&s.world.rules);
+        if !s.bots.is_empty() {
+            s.input[1] = 1;
         }
+        s.staged = true;
+        s.set_language(crate::language::Language::Zh);
+        s
+    }
+    /// A menu with the supplied rules and local names.
+    pub fn with(r: Rules, language: Labels, bots: Vec<Bot>, seed: u64) -> Self {
+        let local = language;
+        let language = crate::language::Language::Zh.labels(&local);
         let characters = language["characters"]
             .split('|')
             .map(str::to_owned)
@@ -203,6 +222,9 @@ impl Session {
         let n = world.players.len();
         Self {
             language,
+            local,
+            binding: None,
+            rejected: false,
             characters,
             bots,
             input: vec![0; n],
@@ -259,6 +281,9 @@ impl Session {
     }
     /// Start a match with the choices of the menu.
     pub(crate) fn begin(&mut self) {
+        if self.store.is_some() {
+            self.remember()
+        }
         if self.random_map
             && let Err(e) = self.draw_map()
         {
@@ -351,6 +376,7 @@ impl Session {
             host.get_mut().unwrap().close(&self.world.rules)
         }
         self.host = None;
+        let was_replay = self.playback;
         let r = if self.playback {
             self.random_map = false;
             self.map = boards::choice(&self.base);
@@ -365,6 +391,9 @@ impl Session {
         self.phase = Phase::Menu;
         self.paused = false;
         self.speed = 1;
+        if was_replay {
+            self.restore_match();
+        }
         self.pages = vec![(Page::Title, 0), (Page::Setup, 0)];
         self.point(Row::Begin);
         self.events.clear();
@@ -389,6 +418,9 @@ impl Session {
         }
         if now.fuse != old.fuse {
             r.fuse = now.fuse
+        }
+        if now.eggs != old.eggs {
+            r.eggs = now.eggs
         }
         if now.shrink != old.shrink {
             r.shrink = now.shrink
@@ -646,6 +678,9 @@ impl Session {
         self.keys.event(key, pressed, repeat, live);
         if !pressed || repeat {
             return;
+        }
+        if self.binding.is_some() {
+            return self.capture_key(key);
         }
         if key == F5 && !self.playback && self.phase != Phase::Over {
             match Rules::load() {

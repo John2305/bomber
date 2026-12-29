@@ -29,6 +29,7 @@ struct Wick {
 pub struct Score {
     board: Option<u64>,
     wicks: HashMap<u64, Wick>,
+    drops: Vec<bomber_core::Point>,
     feet: Vec<(u32, bool)>,
     urgent: bool,
     note: u32,
@@ -103,6 +104,10 @@ impl Score {
                 Cue::Change => play("change", middle, 0.78, 0.04),
                 Cue::Confirm => play("confirm", middle, 0.83, 0.),
                 Cue::Back => play("back", middle, 0.81, 0.),
+                Cue::Reserved => {
+                    play("back", middle, 0.43, 0.);
+                    play("push", middle, 0.78, 0.);
+                }
                 Cue::Count(0) => play("start", middle, 0.97, 0.),
                 Cue::Count(n) => {
                     if n == 3 && point(s) {
@@ -119,6 +124,15 @@ impl Score {
             self.urgent = true;
             play("thirty", middle, 0.94, 0.);
         }
+        // Begin on the visible part of the fall. Track the cell so pauses,
+        // high frame rates and spectator speed changes cannot replay the cue.
+        self.drops.retain(|p| v.eggs.iter().any(|e| e.0 == *p));
+        for &(p, left) in &v.eggs {
+            if left <= 0.72 && !self.drops.contains(&p) && s.phase == Phase::Play {
+                play("egg_fall", crate::view::middle(p), 0.72, 0.02);
+                self.drops.push(p);
+            }
+        }
         let mut breaking = 0f32;
         let mut bursts = 0f32;
         for e in events {
@@ -130,6 +144,10 @@ impl Score {
                         play("start", middle, 0.95, 0.)
                     }
                 }
+                // Unrecognized mechanisms stay quiet.
+                Feature | EggWarning => (),
+                EggLand => play("egg_crack", at, 0.59, 0.04),
+                EggFry => play("egg_fry", at, 0.67, 0.025),
                 Place => play("place", at, 0.94, 0.085),
                 Kick => play("kick", at, 1.23, 0.055),
                 Throw => play("throw", at, 1., 0.065),

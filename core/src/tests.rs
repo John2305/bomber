@@ -67,6 +67,181 @@ fn kinds(w: &World) -> Vec<EventKind> {
 }
 
 #[test]
+fn invalid_or_overlapping_delivery_schedules_are_rejected() {
+    let mut r = Rules::default();
+    let timing = r.egg_timing.unwrap();
+    let original = r.digest();
+    for invalid in [
+        EggTiming {
+            notice_seconds: 0,
+            ..timing
+        },
+        EggTiming {
+            first_seconds: timing.notice_seconds,
+            ..timing
+        },
+        EggTiming {
+            gap_seconds: [timing.notice_seconds, 10],
+            ..timing
+        },
+        EggTiming {
+            gap_seconds: [12, 8],
+            ..timing
+        },
+        EggTiming {
+            max_difference: -1,
+            ..timing
+        },
+        EggTiming {
+            min_distance: -1,
+            ..timing
+        },
+        EggTiming {
+            first_seconds: u32::MAX,
+            ..timing
+        },
+    ] {
+        r.egg_timing = Some(invalid);
+        assert!(r.validate().is_err());
+        assert_ne!(r.digest(), original);
+    }
+    r.egg_timing = None;
+    assert!(r.validate().is_err());
+    r.eggs = false;
+    assert!(r.validate().is_ok());
+    let disabled = r.digest();
+    r.egg_timing = Some(timing);
+    assert_eq!(disabled, r.digest());
+}
+
+fn approach() -> (World, Point) {
+    let mut w = board();
+    advance(&mut w, 2219);
+    assert!(w.eggs.is_empty());
+    w.step(&[]);
+    assert_eq!(w.eggs[0].left, 180);
+    let at = w.eggs[0].at;
+    assert_eq!(kinds(&w), [EventKind::EggWarning]);
+    assert!(w.events[0].item.is_none());
+    assert!((at[0] + at[1] - 11).abs() <= 1);
+    advance(&mut w, 179);
+    assert_eq!(w.eggs[0].left, 1);
+    (w, at)
+}
+
+#[test]
+fn neutral_drop_lands_on_second_forty_and_both_collectors_get_it() {
+    let (mut w, at) = approach();
+    for seat in 0..2 {
+        move_to(&mut w, seat, at);
+    }
+    w.step(&[]);
+    assert_eq!(w.tick, 2400);
+    assert_eq!(
+        kinds(&w),
+        [EventKind::EggLand, EventKind::Pickup, EventKind::Pickup]
+    );
+    assert!(
+        w.events
+            .iter()
+            .all(|e| e.item.is_some() && e.item == w.events[0].item)
+    );
+    assert!(w.items.is_empty() && w.eggs.is_empty());
+    assert!(
+        w.players
+            .iter()
+            .all(|p| p.alive && (p.bombs, p.fire, p.speed) != (1, 2, 80))
+    );
+    let mut last = w.tick;
+    while w.result.is_none() {
+        w.step(&[]);
+        if kinds(&w).contains(&EventKind::EggLand) {
+            assert!((480..=720).contains(&(w.tick - last)));
+            last = w.tick;
+        }
+    }
+    assert!(last >= w.rules.limit() - 720);
+}
+
+#[test]
+fn neutral_drop_never_detonates_a_charge_or_overwrites_fire() {
+    let (mut w, at) = approach();
+    let mut frying = w.clone();
+    ignite(&mut frying, at, true);
+    frying.step(&[]);
+    assert_eq!(kinds(&frying), [EventKind::EggFry]);
+    assert!(frying.items.is_empty());
+    let mut closed = w.clone();
+    let i = closed.index(at);
+    closed.tiles[i] = Tile::Thorn;
+    closed.step(&[]);
+    assert_eq!(kinds(&closed), [EventKind::EggLand]);
+    assert!(closed.items.is_empty() && closed.events[0].item.is_none());
+    spawn(&mut w, at, 2, false);
+    w.step(&[]);
+    assert_eq!(w.bombs[0].fuse, 1);
+    assert_eq!(w.items[0].0, at);
+    w.step(&[]);
+    assert!(kinds(&w).contains(&EventKind::Burn));
+    assert!(w.items.is_empty());
+}
+
+#[test]
+fn neutral_drop_only_offers_useful_kinds_and_stops_on_death() {
+    let (mut w, at) = approach();
+    for p in &mut w.players {
+        p.bombs = w.rules.capacity_limit;
+        p.fire = w.rules.fire_limit;
+        p.speed = w.rules.speed + w.rules.speed_gain * w.rules.speed_limit;
+    }
+    let mut capped = w.clone();
+    advance(&mut capped, 800);
+    assert!(capped.items.is_empty() && capped.eggs.is_empty());
+    w.players[1].bombs -= 1;
+    w.step(&[]);
+    assert_eq!(w.items, [(at, Kind::Bomb)]);
+    while w.eggs.is_empty() {
+        w.step(&[]);
+        assert!(w.tick < 3120);
+    }
+    let start = w.at(w.players[0].pos);
+    ignite(&mut w, start, false);
+    w.step(&[]);
+    assert!(w.eggs.is_empty());
+    assert!(!w.players[0].alive);
+}
+
+#[test]
+fn neutral_drop_uses_an_independent_deck_and_excludes_future_thorns() {
+    let r = Rules::default();
+    let a = World::new(r.clone(), 88, 0);
+    let b = World::new(Rules { eggs: false, ..r }, 88, 0);
+    assert_eq!(a.tiles, b.tiles);
+    assert_eq!(a.hidden, b.hidden);
+    let mut w = board();
+    w.tiles.fill(Tile::Box);
+    // Two isolated pockets force the Manhattan fallback. Exclude a thorn,
+    // an item, a grounded charge and a landing site at equal distance.
+    for p in [[0, 0], [12, 10], [5, 6], [6, 5], [4, 7], [3, 8], [2, 9]] {
+        let i = w.index(p);
+        w.tiles[i] = Tile::Floor;
+    }
+    w.growth = vec![(2399, [5, 6])];
+    w.items.push(([6, 5], Kind::Fire));
+    spawn(&mut w, [4, 7], 2500, true);
+    advance(&mut w, 2219);
+    spawn(&mut w, [2, 7], 90, true);
+    w.bombs.last_mut().unwrap().motion = Motion::Air {
+        dir: Down,
+        land: [2, 9],
+        left: 24,
+        total: 24,
+    };
+    w.step(&[]);
+    assert_eq!(w.eggs[0].at, [3, 8]);
+}
+
+#[test]
 fn sorting_lane_interception_changes_touchdown() {
     let path =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../config/maps/post_office.toml");
@@ -870,6 +1045,8 @@ fn opposite_corners_play_exactly_alike() {
         let rules = Rules {
             minutes: 1,
             shrink: seed % 2 == 0,
+            // A single neutral delivery would break the paired pickup fixture.
+            eggs: false,
             // Reach every speed.
             speed: SPEEDS[seed as usize % 4],
             ..Rules::default()
