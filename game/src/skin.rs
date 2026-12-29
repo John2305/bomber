@@ -219,7 +219,7 @@ fn sign(kind: Sign) -> Image {
             &[
                 "..ooo..", ".oaaao.", "oaaaaao", "oaaaaao", "oaaaaao", ".oaaao.", "..ooo..",
             ],
-            [[70, 76, 74], [30, 38, 36], [0; 3]],
+            [[145, 153, 142], [38, 50, 49], [0; 3]],
         ),
         Sign::Pip(true) => (
             &["ooooo", "obbao", "obaao", "obaao", "obaao", "ooooo"],
@@ -227,7 +227,7 @@ fn sign(kind: Sign) -> Image {
         ),
         Sign::Pip(false) => (
             &["ooooo", "oaaao", "oaaao", "oaaao", "oaaao", "ooooo"],
-            [[70, 76, 74], [30, 38, 36], [0; 3]],
+            [[145, 153, 142], [38, 50, 49], [0; 3]],
         ),
         Sign::Arrow(false) => (
             &[
@@ -255,6 +255,37 @@ fn sign(kind: Sign) -> Image {
         }
     }
     p.image()
+}
+/// Bright rim and tapering kick strokes, tinted at draw time.
+fn charge_mark(name: &str) -> Image {
+    let mut p = Paint::new(96, 96);
+    for y in 0..96 {
+        for x in 0..96 {
+            let q = Vec2::new(x as f32 - 47.5, y as f32 - 47.5);
+            let opacity = if name == "roll_rim" {
+                (3.6 - (q.length() - 41.).abs()).clamp(0., 1.)
+            } else {
+                let (u, v) = match name {
+                    "kick_left" => (-q.x, -q.y),
+                    "kick_up" => (-q.y, q.x),
+                    "kick_down" => (q.y, -q.x),
+                    _ => (q.x, q.y),
+                };
+                let t = ((u + 42.) / 84.).clamp(0., 1.);
+                let curve = v - 5. * (1. - t * t);
+                let sweep = (1. + 5.9 * t - curve.abs()).clamp(0., 1.);
+                let tip = (5. - (u + curve.abs() * 1.17 - 36.).abs()).clamp(0., 1.)
+                    * (23. - curve.abs()).clamp(0., 1.);
+                let dash = (3.9 - (curve + 11.).abs()).clamp(0., 1.)
+                    * (23. - (u + 9.).abs()).clamp(0., 1.);
+                sweep.max(tip).max(dash) * (t * 3.).min(1.) * (42. - u).clamp(0., 1.)
+            };
+            p.dot(x, y, [255; 3], (255. * opacity) as u8);
+        }
+    }
+    let mut image = p.image();
+    image.sampler = ImageSampler::linear();
+    image
 }
 fn egg_icon() -> Image {
     let mut icon = Paint::new(36, 36);
@@ -308,6 +339,12 @@ impl Skin {
         self.icons
             .entry(name.into())
             .or_insert_with(|| {
+                if matches!(
+                    name,
+                    "kick_left" | "kick_right" | "kick_up" | "kick_down" | "roll_rim"
+                ) {
+                    return images.add(charge_mark(name));
+                }
                 if name == "egg" {
                     return images.add(egg_icon());
                 }

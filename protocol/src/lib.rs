@@ -104,7 +104,8 @@ impl State {
                         .unwrap_or(0);
                     burning.push(Burning { x, y, left });
                 }
-                row.push(t.glyph());
+                // Only interior cells enter this grid. A wall here is water.
+                row.push(if t == Tile::Wall { '~' } else { t.glyph() });
             }
             grid.push(row);
         }
@@ -304,6 +305,35 @@ pub fn report(text: &str) {
 #[cfg(test)]
 mod map_tests {
     use super::*;
+
+    #[test]
+    fn lines_travel_only_with_the_static_layout() {
+        let mut r = Rules::default();
+        r.map.id = "test".into();
+        r.map.features.lines.push(bomber_core::Edge {
+            at: [3, 0],
+            dir: bomber_core::Dir::Right,
+            len: 11,
+        });
+        let rules = serde_json::to_value(&r).unwrap();
+        assert_eq!(rules["map"]["features"]["lines"][0]["len"], 11);
+        let s = State::read(&World::new(r, 3, 0), 0, vec![], vec![]);
+        let state = serde_json::to_value(s).unwrap();
+        assert_eq!(state["features"], serde_json::json!({}));
+    }
+
+    #[test]
+    fn a_bay_is_distinct_from_a_throwable_post() {
+        let mut r = Rules::default();
+        r.map.id = "test".into();
+        r.map.layout[0].replace_range(4..5, "~");
+        r.map.layout[10].replace_range(8..9, "~");
+        let w = World::new(r, 55, 0);
+        let s = State::read(&w, 0, vec![], vec![]);
+        assert_eq!(s.grid[0].as_bytes()[4], b'~');
+        assert_eq!(s.grid[10].as_bytes()[8], b'~');
+        assert_eq!(s.grid[1].as_bytes()[1], b'#');
+    }
 
     #[test]
     fn screen_poses_are_in_layout_order_and_do_not_mutate_the_opening() {

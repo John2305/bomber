@@ -243,7 +243,7 @@ fn profile_survives_a_full_restart() {
     }
     s.point(Row::Map);
     tap(&mut s, Enter);
-    let index = s.maps.iter().position(|id| id == "post_office").unwrap();
+    let index = s.map_cards().position(|id| id == "post_office").unwrap();
     for _ in 0..index {
         tap(&mut s, ArrowRight);
     }

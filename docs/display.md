@@ -29,6 +29,12 @@ Light of fires, glowing things and thorns does not use lights of the engine. A m
 
 [`Cue`](../game/src/session.rs) is a message for things to hear that are not part of a round: moving in a menu, changing, confirming, going back and the numbers of the countdown.
 
+## Seats and round information
+
+Labels follow the seat when the characters change sides. The on-field panels, setup, starting corners and result use the same seat numbers. Replays identify both seats as playback. The countdown and pause panel show the board actually drawn for a random match. The gallery keeps the saved choice marked as the cursor moves. During startup a moving light and a board tip stay on screen until the last bot signals readiness.
+
+The lower row of each panel shows pods while any remain, then switches to fuse seconds from the active rules. The brief start signal moves above the central lane and clears within 0.48 seconds. Launch and victory captions expand in view.
+
 ## Small reactions
 
 The jungle uses the same footfall cadence for bending grass, stirring soil and playing its surface sounds. Two bees fly along the edges, leaving room for the action. Each character cycles through three idle gestures. Nearby charges with less than 0.85 seconds left pull their gaze and shoulders down. A hot tile keeps one scorch mark that fades over 4.5 seconds from the end of the last flame. Short pollen bursts do not burn the ground.
@@ -69,9 +75,9 @@ The result shows the longest chain per player. Credit goes to the owner of the i
 
 ## Boards and skins
 
-The map row cycles through complete board/theme pairs. Enter on the map row opens a three-picture carousel. The centre picture is the candidate. Escape leaves the current choice unchanged. Random draws one of the installed entries, including alternative skins, once for the whole match. Use `bomber-frames maps` to exercise keyboard browsing.
+Left and right on the map row cycle through boards. Enter opens a three-picture carousel. Browse with ← / → or A / D. The centre card previews a board. If it has two layouts, ↑ / ↓ or W / S switches the highlighted size. Enter confirms it. Escape leaves the current choice unchanged. Random picks a card, including alternative skins, then a size, once for the whole match. Use `bomber-frames maps` to exercise keyboard browsing.
 
-For a new choice, add a 7:5 board crop to `assets/ui/map_ID.png` and supply `map_ID` and `blurb_ID` in each language file. Separate lines with a vertical bar. Use a new key for a wide layout. The post office uses a muted piano, brushed paper, a desk bell and a stamp on a second throw that bounces from a sorting mark.
+For a new choice, add a 7:5 board crop to `assets/ui/map_ID.png` and supply `map_ID` and `blurb_ID` in each language file. Separate lines with a vertical bar. For a second layout add `assets/ui/map_ID_wide.png`, `map_ID_wide` and `blurb_ID_wide`. The carousel can use `group_ID` for the shared name and `size_ID` and `size_ID_wide` for the two buttons. The post office uses a muted piano, brushed paper, a desk bell and a stamp on a second throw that bounces from a sorting mark.
 
 Crescent Billiards has a four-beat walking bass, felt footfalls, and separate rack and gold-ball sounds. A `feature` event with the value `bend` plays a double rail click at the curve. The offscreen fixture `bank --map cue_hall` feeds mirrored keys to the two starting players at different times. Use 60 Hz.
 
@@ -81,7 +87,13 @@ A theme with `style = "letters"` keeps smooth scenery and block-built players. I
 
 In Shadow Theatre a `screen` event sounds where the flame stopped. A quick charge taps the paper. A live one adds a drum stroke. The hinge only sounds on a `pivot` event, with a click at the end of the 0.2 second turn. During a chain, a frame can play one impact and one pivot per side.
 
-Boards are discovered on startup. Each optional board needs [its layout](maps.md) in `config/maps`, a theme with the same ID, and the models referenced by that theme. A second layout appears as `ID_wide`. Only the original board has two skins, `jungle` and `jungle_pixel`. Both use exactly the same rules. Selecting a board replaces the geometry and both interpolation snapshots before any bot can start.
+Low Tide Docks treats water as an interior wall. The surf is a stereo effect on the match clock. A wash can wait for a gap between explosions. No new wave starts in the final thirty seconds. Both crate and buoy sounds come from the ordinary break event.
+
+On Kite Hill, a `snag` feature event immediately follows `Stop` for the same charge. Only the catch sounds. Its pitch starts high, dips and settles as the line recoils. A quick charge gets a higher, shorter note. A separate stop still plays the ordinary impact. The first blast retains its weight. Further blasts within 160 ms play more softly so the line remains audible.
+
+Rainy Rooftops has two open rows of wet tiles. Only a sideways stop on one of those rows splashes. Puddles do not change speed. A charge under a runner briefly shows its icon at the same ground position. This fades out as the runner steps away and stays off for throws in flight. A stroke in the kicker’s color points in the direction of impact for 0.2 seconds. A thin rim follows the rolling shell, first in the same color, then in white.
+
+Boards are discovered on startup. Each optional board needs [its layout](maps.md) in `config/maps`, a theme with the same ID, and the models referenced by that theme. The second layout shares the map card and uses `ID_wide` in saved settings. Only the original board has two skins, `jungle` and `jungle_pixel`. Both use exactly the same rules. Selecting a board replaces the geometry and both interpolation snapshots before any bot can start.
 
 Use `--map ID` and optionally `--wide` in the game or in `bomber-frames opening` or `basic`. The F5 reload keeps the board selection. A replay chooses the recorded board and layout automatically. A replay of the original board may be rendered with either skin. The floor cache includes size, so changing layouts in place also replaces the border. `Frame::field` uses the size in the snapshot for the minimum field of view. The light map covers the entire 17×9 board with its border.
 

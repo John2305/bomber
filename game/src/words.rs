@@ -288,8 +288,8 @@ fn word(s: &Session) -> Option<(String, Style, f32, f32)> {
             let age = (n * BEAT - left) as f32;
             (n <= 3.).then(|| (format!("{n}"), Style::Bright, 60., age))
         }
-        Phase::Play if s.staged && s.now() < 0.7 * rate => {
-            Some((t["go"].clone(), Style::Bright, 42., (s.now() / rate) as f32))
+        Phase::Play if s.staged && s.now() < 0.48 * rate => {
+            Some((t["go"].clone(), Style::Bright, 35., (s.now() / rate) as f32))
         }
         Phase::Break | Phase::Over if !s.playback || s.world.result.is_some() => {
             let (text, style) = match s.winner {
@@ -422,22 +422,22 @@ pub fn draw(
     shown.clock += time.delta_secs().min(0.1);
     let (up, scale, angle) = if stage {
         let clock = shown.clock;
-        let t = clock - 0.15;
-        let fall = (1. - t / 0.35).clamp(0., 1.);
-        let swing = ((t - 0.35).max(0.) * 15.).sin() * (-(t - 0.35).max(0.) * 5.).exp();
+        let fall = (1. - clock / 0.26).clamp(0., 1.);
+        let t = (clock - 0.26).max(0.);
+        let swing = (t * 15.).sin() * (-t * 5.).exp();
         let breath = 0.012 * (clock * 1.3).sin();
         let center = if style == Style::Title { 1.48 } else { 1.89 };
-        let up = center + fall * fall * 3.5 + 0.07 * swing + breath;
-        (up, 1. + 0.03 * swing, 0.015 * swing)
+        let up = center - fall * fall * 0.38 + 0.07 * swing + breath;
+        (up, 1. - 0.19 * fall * fall + 0.03 * swing, 0.015 * swing)
     } else {
         let number = s.phase == Phase::Ready;
         let land = (age / 0.16).min(1.);
         let ring = ((age - 0.16).max(0.) * 24.).sin() * (-(age - 0.16).max(0.) * 9.).exp();
         let mut grow = 1. + 0.36 * (1. - land) * (1. - land) + 0.09 * ring;
-        let end = if number { BEAT as f32 } else { 0.7 };
+        let end = if number { BEAT as f32 } else { 0.48 };
         let up = if matches!(s.phase, Phase::Ready | Phase::Play) {
             grow *= ((end - age) / 0.1).clamp(0.001, 1.);
-            0.4
+            if number { 0.4 } else { 2.25 + 0.36 * age }
         } else {
             grow *= 1. + 0.015 * (age * 2.6).sin();
             1.7

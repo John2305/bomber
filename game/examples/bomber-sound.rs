@@ -3,14 +3,20 @@
 mod bathhouse;
 #[path = "../../tools/sound/cue_hall.rs"]
 mod cue_hall;
+#[path = "../../tools/sound/dockyard.rs"]
+mod dockyard;
 #[path = "../../tools/sound/effects.rs"]
 mod effects;
+#[path = "../../tools/sound/kite_hill.rs"]
+mod kite_hill;
 #[path = "../../tools/sound/letterpress.rs"]
 mod letterpress;
 #[path = "../../tools/sound/music.rs"]
 mod music;
 #[path = "../../tools/sound/post_office.rs"]
 mod post_office;
+#[path = "../../tools/sound/rooftops.rs"]
+mod rooftops;
 #[path = "../../tools/sound/shadow_theatre.rs"]
 mod shadow_theatre;
 #[path = "../../tools/sound/synth.rs"]
@@ -157,7 +163,10 @@ fn main() {
             effects::render(dir);
             music::render(dir);
             post_office::render(dir);
+            rooftops::render(dir);
             cue_hall::render(dir);
+            dockyard::render(dir);
+            kite_hill::render(dir);
             bathhouse::render(dir);
             letterpress::render(dir);
             shadow_theatre::render(dir);

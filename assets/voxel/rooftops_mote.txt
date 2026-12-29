@@ -1,0 +1,8 @@
+model rooftops_mote
+part main
+joint 0 0 0
+pivot 1 1 1
+size 2 2 2
+layer 0-1
+tt
+tt

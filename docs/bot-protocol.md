@@ -39,7 +39,7 @@ The host sends a state before tick zero and normally every four ticks. The game 
 | Field | Meaning |
 | --- | --- |
 | type, tick, time_left, you | `state`, current tick, remaining ticks or null, seat index |
-| grid | One string per row, one character per column. Floor `.`, pillar `#`, box `+`, guaranteed box `E`, burning box `x`, thorns `^` |
+| grid | One string per row, one character per column. Floor `.`, pillar `#`, box `+`, guaranteed box `E`, burning box `x`, thorns `^`, water `~` |
 | features | Optional map state, an empty object when the selected additional board has no moving parts |
 | burning | Objects with x, y and left in ticks |
 | items | Objects with x, y and kind (`bomb`, `fire` or `speed`) |
@@ -92,6 +92,12 @@ On `letterpress`, `rules.map.features.letterpress` supplies two `rows` and two `
 On `shadow_theatre`, each entry in `rules.map.features.screens` describes a hinge. For `{"pillar":[1,1],"at":[2,0],"dir":"left"}` the initial gap is between (2,0) and (1,0). The other position is `down`, between (2,0) and (2,1). Both normals point from `at` toward the pillar. Each state's `features.screens` gives the matching poses in the same order, e.g. `{"dir":"left","left":17}`. Zero ticks left means idle. Hits reset the timer to `rules.flame` before the tick's cooldown. At expiry, change axes and take the sign toward the pillar on the new axis.
 
 A `screen` feature event identifies the incoming ray by `x,y` (last burning cell), `dir`, `id`, `seat` and `quick`. `ticks` includes the current tick. The `pivot` feature event reports `at` in `x,y` and the new normal in `dir`. Both use `land` for the pillar coordinates.
+
+On `dockyard`, `~` in both `rules.map.layout` and `grid` means permanent water. Exclude it from walking, slide predictions, fire and landing cells. Only a `#` pillar permits a throw. Boat positions are decorative. There is no new event or changing feature state.
+
+On `kite_hill`, `rules.map.features.lines` uses the same `at`, `dir`, `len` geometry as a curtain. Test from either side after choosing a rolling exit, including the very first kick. A catch produces a `stop` followed on the same tick by a `feature` event with `feature="snag"`, the final cell, charge `id`, owner `seat`, `quick` and `dir` pointing across the cord. A refused kick starts no motion and produces neither event. No dynamic feature state is required.
+
+On `rooftops`, read `rules.width`, `rules.height` and `rules.map.layout` at the start of each round. The same ID covers 11 by 9 and 17 by 9. Rows consisting entirely of `_` start clear. Use the live grid and charge motion for subsequent predictions. Rain reflections require no extra event or feature state.
 
 ## Timing and results
 

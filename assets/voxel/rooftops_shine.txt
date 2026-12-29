@@ -1,0 +1,10 @@
+model rooftops_shine
+part main
+joint 0 0 0
+pivot 6 0 1
+size 13 1 4
+layer 0
+TTTTTTTTTT.II
+TTTTTTTTTT.II
+.............
+........tttt.

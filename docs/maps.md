@@ -13,6 +13,7 @@ The theme name precedes one or two `[[boards]]` tables. The first is the default
 | `_` | Always open |
 | `.` | Candidate for a random box |
 | `#` | Pillar |
+| `~` | Water, a permanent wall inside the field |
 | `+` | Always an ordinary box |
 | `G` | A guaranteed starting box drawn from the half's capacity quota |
 | `E` | Extra guaranteed box at the center, which can also be left open with `_` |
@@ -52,6 +53,26 @@ On [shadow_theatre](../config/maps/shadow_theatre.toml), set a quick charge in t
 Each `boards.features.screens` entry gives the adjacent `pillar`, diagonally opposite floor `at` and initial `dir` pointing from `at` across the panel. Reserve the three floor cells at that corner and provide a half-turn counterpart. No two stops may share an edge.
 
 Rebuild the scenery with `sculpt shadow_theatre`. To remove this board, move the two `shadow_theatre.toml` files described below. Its exclusive models start with `shadow_theatre_` or `break_shadow_theatre_` and its music tracks are `shadow_theatre_battle` and `shadow_theatre_tense`.
+
+## Low tide
+
+Two cuts of water divide the [dockyard](../config/maps/dockyard.toml) into three crossings. Both banks connect all three bridges from the start. Use the open planks on rows 0 and 10 for a long kick, and step into the side pockets at columns 4 and 8 to get off its line. On the central bridge, lean against one of the four staggered mooring posts to throw across a short lane. The crates break and the gold buoys guarantee pickups. The moored tugs stay in the water.
+
+Rebuild the scenery with `sculpt dockyard`. To remove this board, move the two `dockyard.toml` files described below. Its exclusive models start with `dockyard_` or `break_dockyard_` and its music tracks are `dockyard_battle` and `dockyard_tense`.
+
+## Kite hill
+
+Two white cords stretch across the [paper hill](../config/maps/kite_hill.toml) between columns 3 and 4 and between columns 8 and 9. Paper swallows mark both ends. Send a short fuse down either open lane near the start. It stops exactly where it can break a box beyond the cord. The first clearing also opens a capacity pickup inland. Later you can throw over a post beside a line to attack from both sides. Gold spools always reveal an upgrade.
+
+Rebuild the scenery with `sculpt kite_hill`. To remove this board, move the two `kite_hill.toml` files described below. Its exclusive models start with `kite_hill_` or `break_kite_hill_` and its music tracks are `kite_hill_battle` and `kite_hill_tense`.
+
+## After the rain
+
+[Rooftops](../config/maps/rooftops.toml) offers a courtyard (11 by 9) and a long street (17 by 9, `--wide`). On either layout, walk two cells from your start toward the other side along the outer column. Rows 2 and 6 are clear all the way across. Kick from the near end or stand in the middle row at column 1 or the second column from the right and throw over a chimney onto either lane. The jars break. Golden lanterns always contain an upgrade. The two nearest starting lanterns in the courtyard guarantee extra capacity.
+
+There are 44 and 68 breakable cells respectively, four ninths of the field. The pickup counts per half scale from the original board to 8 and 12. The open rows catch the last drops of rain. A charge placed there stays still until kicked. Watch for a wake as it rolls and a ripple where it stops.
+
+Rebuild the scenery with `sculpt rooftops`. To remove this board, move the two `rooftops.toml` files described below. Its exclusive models start with `rooftops_` or `break_rooftops_` and its music tracks are `rooftops_battle` and `rooftops_tense`.
 
 ## Removing an optional board
 

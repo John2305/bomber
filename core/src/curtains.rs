@@ -42,7 +42,7 @@ impl Edge {
             for n in 0..edge.len {
                 let a = edge.near(n);
                 for [x, y] in [a, edge.dir.offset(a, 1)] {
-                    if x >= w || y >= h || cells[(y * w + x) as usize] == b'#' {
+                    if x >= w || y >= h || Tile::fixed(cells[(y * w + x) as usize]).is_some() {
                         return Err("An edge needs two playable sides".into());
                     }
                 }

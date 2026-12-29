@@ -43,17 +43,42 @@ impl Session {
     pub fn chosen_map(&self) -> &str {
         if self.random_map { "random" } else { &self.map }
     }
+    // The registry keeps both layout IDs for saved games and replays.
+    // The gallery shows just one card per map.
+    pub fn map_cards(&self) -> impl DoubleEndedIterator<Item = &str> {
+        self.maps
+            .iter()
+            .map(String::as_str)
+            .filter(|id| !split(id).1)
+    }
+    pub(crate) fn sizes(&self, index: usize) -> Option<(&str, Option<&str>)> {
+        let id = self.map_cards().nth(index)?;
+        let wide = self
+            .maps
+            .iter()
+            .map(String::as_str)
+            .find(|name| split(name) == (id, true));
+        Some((id, wide))
+    }
     pub fn map_index(&self) -> usize {
         if self.random_map {
-            self.maps.len()
+            self.map_cards().count()
         } else {
-            self.maps.iter().position(|m| *m == self.map).unwrap_or(0)
+            self.map_cards()
+                .position(|m| m == split(&self.map).0)
+                .unwrap_or(0)
         }
     }
     pub fn choose_index(&mut self, index: usize) -> Result<(), String> {
-        if let Some(name) = self.maps.get(index).cloned() {
-            self.select_map(&name, false)
-        } else if index == self.maps.len() && !self.maps.is_empty() {
+        if let Some((name, wide)) = self.sizes(index) {
+            let id = if self.page() == Some(Page::Maps) && self.preview_wide {
+                wide.unwrap_or(name)
+            } else {
+                name
+            }
+            .to_owned();
+            self.select_map(&id, false)
+        } else if index == self.map_cards().count() && !self.maps.is_empty() {
             self.random_map = true;
             self.error = None;
             Ok(())
@@ -66,10 +91,19 @@ impl Session {
         let mut x = self.seed.wrapping_add(0x9e3779b97f4a7c15);
         x = (x ^ (x >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
         x = (x ^ (x >> 27)).wrapping_mul(0x94d049bb133111eb);
-        let start = ((x ^ (x >> 31)) as usize) % self.maps.len().max(1);
-        for n in 0..self.maps.len() {
-            let i = (start + n) % self.maps.len();
-            let name = self.maps[i].clone();
+        // Draw the card first so two sizes don't double its chances.
+        let count = self.map_cards().count();
+        let bits = x ^ (x >> 31);
+        let start = (bits as usize) % count.max(1);
+        for n in 0..count {
+            let i = (start + n) % count;
+            let (id, wide) = self.sizes(i).unwrap();
+            let name = if bits >> 63 == 1 {
+                wide.unwrap_or(id)
+            } else {
+                id
+            }
+            .to_owned();
             if self.set_board(&name, false).is_ok() {
                 self.random_map = true;
                 return Ok(());
@@ -183,6 +217,92 @@ mod checks {
         s.point(Row::Map);
         s.page_key(ArrowRight);
         assert_eq!(s.chosen_map(), "jungle");
+    }
+
+    #[test]
+    fn browsing_a_second_size_keeps_the_map_and_random_card_in_order() {
+        use KeyCode::*;
+        let mut s = Session::with(Rules::default(), Labels::new(), vec![], 19);
+        s.maps = ["jungle", "rooftops", "rooftops_wide", "shadow_theatre"]
+            .map(String::from)
+            .to_vec();
+        s.open(Page::Setup);
+        s.point(Row::Map);
+        s.page_key(Enter);
+        assert_eq!(s.rows(Page::Maps).len(), 4);
+        s.page_key(ArrowRight);
+        s.page_key(ArrowDown);
+        assert_eq!(s.sizes(1), Some(("rooftops", Some("rooftops_wide"))));
+        assert_eq!(s.pages.last(), Some(&(Page::Maps, 1)));
+        assert!(s.preview_wide);
+        s.page_key(ArrowRight);
+        assert_eq!(s.sizes(2), Some(("shadow_theatre", None)));
+        s.page_key(ArrowRight);
+        assert_eq!(s.sizes(3), None);
+        s.page_key(Escape);
+        assert_eq!(s.chosen_map(), "jungle");
+        s.page_key(Enter);
+        assert!(!s.preview_wide);
+        assert_eq!(s.pages.last(), Some(&(Page::Maps, 0)));
+    }
+
+    #[test]
+    #[ignore = "needs installed config/maps and assets"]
+    fn installed_sizes_share_one_card_and_only_confirm_changes_the_match() {
+        use KeyCode::*;
+        let mut s = Session::with(Rules::default(), Labels::new(), vec![], 19);
+        s.maps = installed(&s.world.rules);
+        let index = s.map_cards().position(|id| id == "rooftops").unwrap();
+        assert_eq!(s.sizes(index), Some(("rooftops", Some("rooftops_wide"))));
+        assert!(!s.map_cards().any(|id| id.ends_with("_wide")));
+        assert_eq!(s.rows(Page::Maps).len(), s.map_cards().count() + 1);
+        s.select_map("rooftops", false).unwrap();
+        s.remember();
+        s.open(Page::Setup);
+        s.point(Row::Map);
+        s.page_key(Enter);
+        assert_eq!(s.pages.last(), Some(&(Page::Maps, index)));
+        s.page_key(ArrowDown);
+        assert!(s.preview_wide);
+        assert_eq!(s.snapshot().size, [11, 9]);
+        s.page_key(Escape);
+        assert_eq!(s.settings.last.board, "rooftops");
+        assert_eq!(s.chosen_map(), "rooftops");
+        s.page_key(Enter);
+        assert!(!s.preview_wide);
+        s.page_key(KeyW);
+        s.page_key(ArrowRight);
+        s.page_key(ArrowLeft);
+        s.page_key(Enter);
+        assert_eq!(s.row(), Some(Row::Begin));
+        assert_eq!(s.map_index(), index);
+        assert_eq!(s.chosen_map(), "rooftops_wide");
+        assert_eq!(s.settings.last.board, "rooftops_wide");
+        assert_eq!(s.theme_id(), "rooftops");
+        assert_eq!(s.snapshot().size, [17, 9]);
+        let mut reopened = Session::with(Rules::default(), Labels::new(), vec![], 20);
+        reopened.maps = s.maps.clone();
+        reopened.settings = s.settings.clone();
+        reopened.restore();
+        assert_eq!(reopened.snapshot().size, [17, 9]);
+        reopened.open(Page::Setup);
+        reopened.point(Row::Map);
+        reopened.page_key(Enter);
+        assert!(reopened.preview_wide);
+        reopened.page_key(ArrowUp);
+        reopened.page_key(Enter);
+        assert_eq!(reopened.snapshot().size, [11, 9]);
+        assert_eq!(reopened.settings.last.board, "rooftops");
+        assert_eq!(reopened.map_index(), index);
+        let mut drawn = std::collections::BTreeSet::new();
+        for seed in 0..256 {
+            reopened.seed = seed;
+            reopened.draw_map().unwrap();
+            assert_eq!(reopened.chosen_map(), "random");
+            drawn.insert(reopened.map.clone());
+        }
+        assert!(drawn.contains("rooftops"));
+        assert!(drawn.contains("rooftops_wide"));
     }
 
     #[test]

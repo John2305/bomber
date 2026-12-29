@@ -130,9 +130,11 @@ impl World {
         self.clear(p) && !self.players.iter().any(|v| v.alive && self.at(v.pos) == p)
     }
     fn kickable(&self, p: Point, d: Dir) -> bool {
+        let exit = self.features.exit(p, d);
         self.bomb_at(p)
             .is_some_and(|j| self.bombs[j].motion == Motion::Rest)
-            && self.vacant(self.features.exit(p, d).offset(p, 1))
+            && !self.features.line(p, exit)
+            && self.vacant(exit.offset(p, 1))
     }
     fn intent(&self, p: &Player, d: Dir) -> Intent {
         if d == Dir::Stay {
@@ -353,7 +355,10 @@ impl World {
                     } else {
                         d
                     };
+                    let snag =
+                        !b.settling && before <= self.rules.slide && self.features.line(at, exit);
                     let back = b.settling
+                        || snag
                         || before <= self.rules.slide && !self.vacant(exit.offset(at, 1));
                     let dest = if back {
                         self.settle(b.pos)
@@ -363,7 +368,7 @@ impl World {
                     } else {
                         d.offset(b.pos, self.rules.slide)
                     };
-                    slides.push((j, at, dest, back, exit));
+                    slides.push((j, at, dest, back, exit, snag));
                 }
                 Motion::Air {
                     dir, land, left, ..
@@ -374,10 +379,10 @@ impl World {
                 }
             }
         }
-        for &(j, at, dest, back, exit) in &slides {
+        for &(j, at, dest, back, exit, snag) in &slides {
             let collision = slides
                 .iter()
-                .any(|&(k, _, q, _, _)| k != j && cell(q, u) == cell(dest, u));
+                .any(|&(k, _, q, ..)| k != j && cell(q, u) == cell(dest, u));
             let back = back || collision;
             let pos = if collision {
                 self.settle(self.bombs[j].pos)
@@ -408,6 +413,9 @@ impl World {
                 let (id, owner, quick) = (b.id, b.owner, b.quick);
                 let e = self.emit(EventKind::Stop, pos);
                 (e.seat, e.id, e.quick, e.dir) = (Some(owner), Some(id), Some(quick), Some(d));
+                if snag {
+                    self.snag(at, exit, id, owner, quick);
+                }
             }
         }
         for b in &mut self.bombs {

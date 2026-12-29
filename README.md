@@ -21,11 +21,13 @@ What makes it its own game:
 - **Computer players are separate programs.** They get what a person sees on the screen and answer with key presses,
   over a small text protocol. Write one in any language.
 
-There are seven maps so far, three more are on the way, each with a trick of its own. In the night post office two bombs
+There are ten maps, each with a trick of its own. In the night post office two bombs
 thrown over the same counter carry the second one a whole row further. In the billiard hall a kicked bomb follows the
 curved rails around the corner. In the porcelain baths a curtain of water stops the fire, while people and bombs go
 through. In the shadow theatre small screens stop the fire as well, and every time they do, they swing round and guard
-the other way. The letterpress is a dungeon set in metal type: I is a pillar, X a box, O a bomb and a red ! means run.
+the other way. The letterpress is a dungeon set in metal type: I is a pillar, X a box, O a bomb and a red ! means run. At
+the low tide docks nobody and nothing gets across the water. On kite hill thin cords stop a rolling bomb, and you throw over
+them. The rainy rooftops come as a small court and as a long street.
 BOMBER is a working title.
 
 | | |
@@ -42,10 +44,14 @@ BOMBER is a working title.
 | Crescent Billiards: a bomb takes the bend | Porcelain Baths: the water stops the fire |
 | ![Letterpress](docs/images/letterpress.jpg) | ![Shadow Theatre](docs/images/shadow_theatre.jpg) |
 | Letterpress: a dungeon in metal type | Shadow Theatre: screens that stop the fire and turn |
+| ![Low Tide Docks](docs/images/dockyard.jpg) | ![Kite Hill](docs/images/kite_hill.jpg) |
+| Low Tide Docks: two ponds and a narrow way between | Kite Hill: the cords stop a bomb that rolls |
+| ![Rainy Rooftops, the street](docs/images/rooftops_wide.jpg) | ![Rainy Rooftops, the court](docs/images/rooftops.jpg) |
+| Rainy Rooftops: the long street | And the small court |
 
 ## Running it (Windows)
 
-Download `BOMBER-v0.6.0-windows.zip` from the [Releases page](../../releases), unzip it and double-click
+Download `BOMBER-v0.7.0-windows.zip` from the [Releases page](../../releases), unzip it and double-click
 `bomber-game.exe`. On the title press Enter twice to start a match against the computer. To play with a friend, change
 the right player from Basic bot to Keyboard in the match setup. The game speaks English, Chinese and Japanese and starts in
 the language of your Windows.

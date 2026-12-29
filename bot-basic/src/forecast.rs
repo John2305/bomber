@@ -84,7 +84,7 @@ impl<'a> Forecast<'a> {
                     let p = d.offset(c.at, n);
                     let Some(k) = self.id(p) else { break };
                     let solid = self.open[k] > c.time;
-                    if solid && matches!(tile(s, p), b'#' | b'^') {
+                    if solid && matches!(tile(s, p), b'#' | b'^' | b'~') {
                         break;
                     }
                     cells.push(p);
@@ -166,7 +166,7 @@ pub fn reach(s: &State, r: &Rules, at: Point, power: i32) -> Vec<Point> {
             let from = d.offset(at, n - 1);
             if r.map.features.curtain(from, d)
                 || screens.iter().any(|screen| screen.crosses(from, d))
-                || matches!(tile(s, p), b'#' | b'^')
+                || matches!(tile(s, p), b'#' | b'^' | b'~')
             {
                 break;
             }
@@ -199,7 +199,8 @@ pub fn slide(s: &State, r: &Rules, b: &BombView, d: Dir, start: u32) -> (Point, 
         let time = start + (way / r.slide) as u32 + 1;
         let charge = |o: &BombView| o.land.is_none() && [o.x, o.y] == q;
         let player = |v: &PlayerView| v.alive && cell([v.px, v.py], r.unit) == q;
-        if tile(s, q) != b'.'
+        if r.map.features.line(p, d)
+            || tile(s, q) != b'.'
             || s.bombs.iter().any(charge)
             || s.players.iter().any(player)
             || time > b.fuse
@@ -220,6 +221,65 @@ pub fn slide(s: &State, r: &Rules, b: &BombView, d: Dir, start: u32) -> (Point, 
 mod tests {
     use super::*;
     use bomber_core::{Groove, World};
+    #[test]
+    fn a_string_is_a_stop_for_rolling_only() {
+        let mut r = Rules::default();
+        r.map.features.lines.push(bomber_core::Edge {
+            at: [3, 0],
+            dir: Dir::Right,
+            len: 11,
+        });
+        let w = World::new(r.clone(), 12, 0);
+        let mut s = State::read(&w, 0, vec![], vec![]);
+        s.grid = vec![".".repeat(13); 11];
+        let [px, py] = center([1, 2], r.unit);
+        let b = BombView {
+            id: 1,
+            x: 1,
+            y: 2,
+            px,
+            py,
+            owner: 0,
+            fire: 3,
+            fuse: 100,
+            quick: false,
+            state: "rest".into(),
+            dir: None,
+            land: None,
+        };
+        assert_eq!(slide(&s, &r, &b, Dir::Right, 0), ([3, 2], 100));
+        let b = BombView {
+            x: 3,
+            px: px + 2 * r.unit,
+            ..b
+        };
+        assert_eq!(slide(&s, &r, &b, Dir::Right, 0), ([3, 2], 100));
+        assert!(reach(&s, &r, [3, 2], 3).contains(&[6, 2]));
+    }
+
+    #[test]
+    fn water_never_opens_or_transmits_fire() {
+        let r = Rules::default();
+        let w = World::new(r.clone(), 10, 0);
+        let mut s = State::read(&w, 0, vec![], vec![]);
+        s.grid = vec![".".repeat(13); 11];
+        s.grid[2].replace_range(3..4, "~");
+        let f = Forecast::new(
+            &s,
+            &r,
+            &[Charge {
+                at: [2, 2],
+                time: 40,
+                power: 6,
+                quick: false,
+            }],
+            0,
+        );
+        assert!(!f.ever_open(f.id([3, 2]).unwrap()));
+        assert!(f.safe([4, 2], 30, 70) && !f.lit([3, 2], 40));
+        assert!(!reach(&s, &r, [2, 2], 4).contains(&[3, 2]));
+    }
+
     #[test]
     fn the_shutter_protects_the_last_tick_and_remembers_earlier_impacts() {
         let mut r = Rules::default();

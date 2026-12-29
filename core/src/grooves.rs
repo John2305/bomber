@@ -53,7 +53,7 @@ impl Features {
                     }
                     seen.push((p, d));
                     p = d.offset(p, 1);
-                    if matches!(tile(p), None | Some(b'#')) {
+                    if tile(p).is_none_or(|c| Tile::fixed(c).is_some()) {
                         break;
                     }
                     d = self.exit(p, d);

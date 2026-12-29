@@ -54,6 +54,12 @@ One press requests one charge in the current cell, before movement. A failed req
 
 **Hinged panels.** Each screen blocks a single gap in both directions. Players, kicks and throws pass through. A blocked ray, even from a quick charge, starts the preview. The screen stays in place through the last hot tick of every ray that reached it. Simultaneous or overlapping contacts produce just one quarter turn when that interval ends. The first tick after the turn uses the new gap.
 
+**Water.** A water cell behaves like the outside wall. It stops walking, kicks and flames at the last dry cell. A player cannot lean against it to throw. If a throw over a post would land in the water, the usual failed throw rule applies. A later bounce must also have a dry landing. Thorns, hidden loot and falling eggs skip water. Passing a boat has no effect.
+
+**Kite lines.** A rolling charge stops at the center of the cell before the cord, in either direction. A charge resting there cannot be kicked across that edge. It can still be kicked along the line or away from it. Walking, blasts and airborne travel including bounces ignore the cord. A catch neither lights a fuse nor changes its duration.
+
+**Wet roofs.** Both sizes of `rooftops` have two clear lanes. A chimney is a normal pillar. Puddles and spray are visual effects. Movement speed, blast range, fuse length and throwing distance stay the same on wet and dry cells. The ordinary default board remains the 13 by 11 jungle.
+
 ## Fire and round resolution
 
 All charges due together trace full crosses against the same map. Walls, pillars and thorns exclude their cells. Boxes, exposed upgrades and grounded charges include their cell and stop the ray. An exposed upgrade burns. An ignited charge has at most three ticks left. Fire lasts 18 ticks including ignition. A burning box stays solid and reveals its contents after the last overlapping fire expires. Any ordinary fire kills at the center cell, including the owner's. Quick fire can start a lethal chain.

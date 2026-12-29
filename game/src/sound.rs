@@ -31,6 +31,8 @@ pub struct Score {
     wicks: HashMap<u64, Wick>,
     drops: Vec<bomber_core::Point>,
     air_clock: Option<f32>,
+    last_swell: Option<u32>,
+    last_blast: Option<f32>,
     feet: Vec<(u32, bool)>,
     urgent: bool,
     note: u32,
@@ -58,6 +60,9 @@ impl Score {
         let baths = theme.id == "bathhouse";
         let printing = theme.id == "letterpress";
         let stage = theme.id == "shadow_theatre";
+        let pier = theme.id == "dockyard";
+        let kites = theme.id == "kite_hill";
+        let roof = theme.id == "rooftops";
         let r = &s.world.rules;
         let left = r.limit().saturating_sub(s.world.tick);
         let last = r.minutes != 0 && left <= r.tick_rate * 30;
@@ -77,7 +82,11 @@ impl Score {
             } else {
                 1. - tight * 0.15
             },
-            tense: if in_menu { 0. } else { tight },
+            tense: if matches!(v.phase, Phase::Play | Phase::Ready) {
+                tight
+            } else {
+                0.
+            },
             music,
             effects,
             pause: s.paused,
@@ -105,8 +114,8 @@ impl Score {
         };
         for c in cues {
             match c {
-                Cue::Move => play("menu", middle, 0.74, 0.04),
-                Cue::Change => play("change", middle, 0.78, 0.04),
+                Cue::Move => play("menu", middle, 0.55, 0.04),
+                Cue::Change => play("change", middle, 0.6, 0.04),
                 Cue::Confirm => play("confirm", middle, 0.83, 0.),
                 Cue::Back => play("back", middle, 0.81, 0.),
                 Cue::Reserved => {
@@ -143,7 +152,8 @@ impl Score {
         let mut jets = [false; 2];
         let mut screens = [[false; 2]; 2];
         let mut impressed = false;
-        for e in events {
+        let mut events = events.into_iter().peekable();
+        while let Some(e) = events.next() {
             let at = v.cells(e.px, e.py);
             use EventKind::*;
             match e.kind {
@@ -153,6 +163,14 @@ impl Score {
                     }
                 }
                 // Unrecognized mechanisms stay quiet.
+                Feature if e.feature.as_deref() == Some("snag") => {
+                    let name = if e.quick == Some(true) {
+                        "twang_light"
+                    } else {
+                        "twang"
+                    };
+                    play(name, at, 0.98, 0.045);
+                }
                 Feature if e.feature.as_deref() == Some("bend") => {
                     let (name, gain) = if e.quick == Some(true) {
                         ("rail_light", 0.92)
@@ -203,6 +221,7 @@ impl Score {
                 EggFry => play("egg_fry", at, 0.67, 0.025),
                 Place if printing => play("typeset", at, 0.82, 0.077),
                 Place => play("place", at, 0.94, 0.085),
+                Kick if roof => play("slate_kick", at, 1.18, 0.055),
                 Kick => play("kick", at, 1.23, 0.055),
                 Throw => play("throw", at, 1., 0.065),
                 Bounce => {
@@ -213,6 +232,28 @@ impl Score {
                     }
                 }
                 Land => play("land", at, 0.78, 0.065),
+                // The line catch includes the stop. Do not double that transient.
+                Stop if e.id.is_some()
+                    && events.peek().is_some_and(|next| {
+                        next.kind == Feature
+                            && next.id == e.id
+                            && next.feature.as_deref() == Some("snag")
+                    }) =>
+                {
+                    ()
+                }
+                // Match the visible ripple, including on the long layout.
+                Stop if roof
+                    && e.dir.is_some_and(|d| d.axis() == 0)
+                    && r.map.open_rows().any(|row| row == e.y) =>
+                {
+                    let cue = if e.quick == Some(true) {
+                        "ridge_light"
+                    } else {
+                        "ridge_stop"
+                    };
+                    play(cue, at, 0.88, 0.053)
+                }
                 Stop => play("stop", at, 0.74, 0.08),
                 Dud => play("dud", at, 0.95, 0.065),
                 Explode => {
@@ -235,7 +276,26 @@ impl Score {
                     } else {
                         let variant = [0, 2, 1, 3][(self.blast % 4) as usize];
                         self.blast = self.blast.wrapping_add(1);
-                        let power = if post { 0.67 } else { 0.79 };
+                        // A chain of thrown charges often lands a few ticks apart.
+                        // Keep the first attack and leave room for cord and water cues.
+                        let clustered = (kites || roof)
+                            && self
+                                .last_blast
+                                .replace(v.clock)
+                                .is_some_and(|then| (0.0..0.16).contains(&(v.clock - then)));
+                        let power = if clustered && roof {
+                            0.45
+                        } else if clustered {
+                            0.53
+                        } else if post {
+                            0.67
+                        } else if roof {
+                            0.70
+                        } else if pier {
+                            0.71
+                        } else {
+                            0.79
+                        };
                         play(&format!("blast_{layer}_{variant}"), at, power * gain, 0.065);
                     }
                 }
@@ -254,6 +314,24 @@ impl Score {
                             "type_gilt"
                         } else {
                             "type_loose"
+                        }
+                    } else if roof {
+                        if e.egg == Some(true) {
+                            "gold_lamp"
+                        } else {
+                            "wet_jar"
+                        }
+                    } else if kites {
+                        if e.egg == Some(true) {
+                            "spool"
+                        } else {
+                            "paper_fold"
+                        }
+                    } else if pier {
+                        if e.egg == Some(true) {
+                            "buoy_bell"
+                        } else {
+                            "fish_crate"
                         }
                     } else if stage {
                         if e.egg == Some(true) {
@@ -284,7 +362,11 @@ impl Score {
                             _ => "log",
                         }
                     };
-                    let level = if baths {
+                    let level = if (pier || kites || roof) && e.egg == Some(true) {
+                        0.84
+                    } else if roof {
+                        0.53
+                    } else if baths || pier || kites {
                         0.72
                     } else if post {
                         0.35
@@ -356,6 +438,28 @@ impl Score {
                 }
             }
         }
+        // Wait briefly for the previous blast to clear. If the whole
+        // interval is noisy, leave it quiet until the next wash.
+        if (pier || roof) && !last {
+            let played = (v.clock - s.lead as f32).max(0.);
+            let spacing = if roof { 3.61 } else { 4.27 };
+            let interval = (played / spacing) as u32;
+            if self.last_swell != Some(interval)
+                && (0.35..3.07).contains(&(played % spacing))
+                && v.bombs.len() <= 2
+                && v.flames.is_empty()
+                && v.bombs.iter().all(|b| b.left > 0.45)
+            {
+                let (name, side, level) = match (roof, interval % 2) {
+                    (true, 0) => ("gutter_0", 0.76, 0.29),
+                    (true, _) => ("gutter_1", -0.72, 0.29),
+                    (false, 0) => ("lapping_0", -0.58, 0.36),
+                    (false, _) => ("lapping_1", 0.55, 0.36),
+                };
+                play(name, middle + Vec2::X * middle.x * side, level, 0.045);
+                self.last_swell = Some(interval);
+            }
+        }
         let soften = 1. / (v.bombs.len().max(1) as f32).sqrt();
         for b in &v.bombs {
             let wick = self.wicks.entry(b.id).or_default();
@@ -385,7 +489,13 @@ impl Score {
             let striking = matches!(a.deed, Some((bomber_core::Deed::Kick, age)) if age < 0.14);
             if step > *last && !striking {
                 let p = (a.at.floor().x + a.at.floor().y) as i32;
-                let mat = if stage {
+                let mat = if roof {
+                    "slate"
+                } else if kites {
+                    "turf"
+                } else if pier {
+                    "plank"
+                } else if stage {
                     "stage"
                 } else if printing {
                     "proof"

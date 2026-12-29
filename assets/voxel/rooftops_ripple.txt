@@ -1,0 +1,26 @@
+model rooftops_ripple
+part main
+joint 0 0 0
+pivot 10 1 10
+size 20 2 20
+layer 0-1
+......TTTTTTTT......
+.....TTTTTTTTTT.....
+....TTT......TTT....
+...TTT........TTT...
+...TT..........TTT..
+................TTT.
+TT...............TTT
+TT................TT
+TT................TT
+TT................TT
+TT................TT
+TT................II
+TT................II
+TTT..............III
+.TTT............III.
+..TTI..........III..
+...III........III...
+....III......III....
+.....IIIIII..II.....
+......IIIII.........

@@ -32,8 +32,8 @@ impl World {
         for (i, tile) in tiles.iter_mut().enumerate() {
             let (x, y) = (i as i32 % w, i as i32 / w);
             let glyph = r.map.layout[y as usize].as_bytes()[x as usize];
-            if glyph == b'#' {
-                *tile = Tile::Pillar;
+            if let Some(fixed) = Tile::fixed(glyph) {
+                *tile = fixed;
                 continue;
             }
             if i >= n / 2
@@ -141,7 +141,7 @@ impl World {
                     due = due.max(r.limit().saturating_sub(sec * r.tick_rate));
                 }
                 for p in half {
-                    if tiles[(p[1] * w + p[0]) as usize] == Tile::Pillar {
+                    if matches!(tiles[(p[1] * w + p[0]) as usize], Tile::Pillar | Tile::Wall) {
                         continue;
                     }
                     growth.push((due, p));

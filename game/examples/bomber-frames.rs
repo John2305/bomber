@@ -140,7 +140,7 @@ fn scene(name: &str, option: &str, seed: u64) -> (Session, Script, f64) {
             let mut s = menu(&[Enter, ArrowUp, Enter]);
             let mut script = vec![];
             let mut time = 0.85;
-            for _ in 0..s.maps.len() {
+            for _ in 0..s.map_cards().count() {
                 script.push((time, ArrowRight, time + 0.06));
                 time += 1.17;
             }

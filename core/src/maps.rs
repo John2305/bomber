@@ -15,6 +15,8 @@ pub struct Features {
     pub letterpress: Option<Letterpress>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub screens: Vec<Screen>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lines: Vec<Edge>,
 }
 
 #[derive(Clone, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -26,6 +28,7 @@ impl Features {
     pub fn occupies(&self, [x, y]: Point) -> bool {
         self.grooves.iter().any(|g| g.at == [x, y])
             || self.curtains.iter().any(|e| e.touches([x, y]))
+            || self.lines.iter().any(|e| e.touches([x, y]))
             || self.screens.iter().any(|s| s.touches([x, y]))
             || self
                 .letterpress
@@ -113,6 +116,7 @@ impl Map {
         let cells: Vec<_> = self.layout.iter().flat_map(|s| s.bytes()).collect();
         self.features.validate_grooves(w, h, &cells)?;
         Edge::validate_all(&self.features.curtains, w, h, &cells)?;
+        self.features.validate_lines(w, h, &cells)?;
         self.features.validate_screens(w, h, &cells)?;
         if let Some(tracks) = self.features.letterpress {
             tracks.validate(w, h, &cells)?;
@@ -130,7 +134,7 @@ impl Map {
         }
         let mid = cells.len() / 2;
         if !cells.iter().eq(cells.iter().rev())
-            || !cells.iter().all(|c| b"_.#+EG".contains(c))
+            || !cells.iter().all(|c| b"_.#+EG~".contains(c))
             || !b"E_".contains(&cells[mid])
             || cells
                 .iter()
@@ -140,6 +144,7 @@ impl Map {
         {
             return Err("Check the symbols, symmetry, center and starts".into());
         }
+        water::check_shores(w, h, &cells)?;
         let [l, t, right, b] = r.egg_zone;
         let mut forced = 0;
         let mut candidates = 0;

@@ -10,6 +10,7 @@ use std::io::{self, BufRead, Write};
 
 mod forecast;
 mod grooves;
+mod kites;
 mod route;
 mod sorting;
 use forecast::{Charge, Forecast, reach, slide, tile};
@@ -110,6 +111,11 @@ impl Pilot<'_> {
 
     fn choose(&self) -> Choice {
         let (s, r) = (self.s, self.r);
+        if !r.map.features.lines.is_empty()
+            && let Some(order) = self.kite_opening()
+        {
+            return order;
+        }
         if !r.map.features.grooves.is_empty()
             && let Some(order) = self.bank_opening()
         {

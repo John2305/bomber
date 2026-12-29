@@ -98,7 +98,7 @@ impl Session {
                 .flat_map(|i| [Control(i), Role(i)])
                 .chain([Wins, Minutes, Fuse, Shrink, Eggs, Map, Begin, Back])
                 .collect(),
-            Page::Maps => vec![Map; self.maps.len() + 1],
+            Page::Maps => vec![Map; self.map_cards().count() + 1],
             Page::Options => vec![
                 Volume, Music, Effects, Fullscreen, Shake, Quality, Language, Bindings, Back,
             ],
@@ -158,6 +158,14 @@ impl Session {
             return;
         };
         let n = self.rows(page).len();
+        if page == Page::Maps
+            && matches!(key, ArrowUp | KeyW | ArrowDown | KeyS)
+            && matches!(self.sizes(at), Some((_, Some(_))))
+        {
+            self.preview_wide = !self.preview_wide;
+            self.cues.push(Cue::Change);
+            return;
+        }
         let mut step = |to: usize| {
             self.pages.last_mut().unwrap().1 = to;
             self.cues.push(Cue::Move);
@@ -197,6 +205,7 @@ impl Session {
                 self.pages.pop();
                 self.point(Row::Begin);
             } else {
+                self.preview_wide = self.chosen_map().ends_with("_wide");
                 self.pages.push((Page::Maps, self.map_index()));
             }
             self.cues.push(Cue::Confirm);
@@ -269,7 +278,7 @@ impl Session {
                 r.eggs = !r.eggs;
             }
             Row::Map => {
-                let n = (self.maps.len() + 1) as isize;
+                let n = (self.map_cards().count() + 1) as isize;
                 let next = (self.map_index() as isize + delta).rem_euclid(n) as usize;
                 if let Err(e) = self.choose_index(next) {
                     bomber_protocol::report(&e);

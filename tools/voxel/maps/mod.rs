@@ -4,8 +4,11 @@ use std::{collections::BTreeMap, fmt::Write, fs, path::Path};
 
 mod bathhouse;
 mod cue_hall;
+mod dockyard;
+mod kite_hill;
 mod letterpress;
 mod post_office;
+mod rooftops;
 mod shadow_theatre;
 
 pub fn build(id: &str) {
@@ -15,6 +18,9 @@ pub fn build(id: &str) {
     );
     match id {
         "post_office" => post_office::build(),
+        "rooftops" => rooftops::build(),
+        "kite_hill" => kite_hill::build(),
+        "dockyard" => dockyard::build(),
         "shadow_theatre" => shadow_theatre::build(),
         "letterpress" => letterpress::build(),
         "bathhouse" => bathhouse::build(),

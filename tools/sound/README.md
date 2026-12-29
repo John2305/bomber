@@ -43,9 +43,18 @@ ends the descent, depending on the event reported by the simulation. Each instru
 decay wraps into the next cycle, including the room reflections. The urgent
 part shares the battle sample index, even when its gain is zero.
 
+Low Tide Docks sets a concertina against plucked strings in a swinging 108 BPM rhythm. A second set of drums answers the first on the short beats. The waves, plank steps and buoy bell belong to the effects bus.
+
+Kite Hill sets a zither and a bamboo pipe over a 3+3+2 bass pattern at 112 BPM. Drum strokes fill the gaps in the urgent layer. The bent low string of a line catch, damp turf, folded paper and the spinning spool use the effects channel.
+
+Rainy Rooftops uses a bronze handpan and low clarinet over brushes at 120 BPM. Both sizes share the same 32 bars. The second layer adds a faster drum pattern in the final half minute. Wet slate steps, jar fragments and the two notes of a gold lantern use the effects channel. Gutter drips wait for a lull. A kick starts with the toe scraping a wet tile. A sideways roll that stops in an open row splashes, with a lighter sound for a quick charge. The first blast keeps its weight and the next blasts within 160 ms recede.
+
 `game/src/sound.rs` chooses sounds from the same events and snapshot as the
 renderer. It remembers the power and chain flag of a disappearing bomb,
 uses the board's own model selection for the material of a box, and reads
 travel and fuse pulses from the characters and bombs. The stereo bus in
 `game/src/sound/mix.rs` applies level and speed variation, crossfades,
 equal-power panning, music ducking, a voice limit and a soft peak ceiling.
+Successive menu steps soften while a recent tap is still sounding. Confirm
+and back keep their original levels. The extra rhythm layer fades out as
+soon as the round ends.

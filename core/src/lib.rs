@@ -9,15 +9,18 @@ mod eggs;
 pub use eggs::{EggTiming, FallingEgg};
 mod grooves;
 pub use grooves::Groove;
+mod kites;
 mod letterpress;
 pub use letterpress::Letterpress;
 mod maps;
 pub use maps::{FeatureState, Features, Map};
 mod motion;
+mod rooftops;
 mod screens;
 pub use screens::{Screen, ScreenPose};
 #[cfg(test)]
 mod tests;
+mod water;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Rules {

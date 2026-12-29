@@ -127,12 +127,22 @@ impl Mixer {
     }
     pub fn push(&mut self, bed: Bed, hits: impl IntoIterator<Item = Hit>) {
         self.bed = bed;
-        for hit in hits {
+        for mut hit in hits {
             let clip = self.bank.clip(&hit.name);
             if clip.is_empty() {
                 continue;
             }
             let menu = matches!(hit.name.as_str(), "menu" | "change" | "confirm" | "back");
+            // Rapid adjustment can overlap the previous tap. Leave the
+            // confirmation and back cues at their normal levels.
+            if matches!(hit.name.as_str(), "menu" | "change")
+                && self
+                    .voices
+                    .iter()
+                    .any(|v| v.menu && v.index < RATE as f32 * 0.21)
+            {
+                hit.gain *= 0.63;
+            }
             let x = hit.pan.clamp(-1., 1.);
             let gains = [(1. - x) * 0.5, (1. + x) * 0.5].map(|v| v.sqrt() * hit.gain);
             if self.voices.len() >= 48 {
@@ -254,6 +264,33 @@ mod tests {
         assert_eq!(m.weights, [0.82, 0., 0.]);
         assert!(m.music[1].len() >= RATE * 120);
         assert_eq!(m.music[1].len(), m.music[2].len());
+    }
+    #[test]
+    fn rapid_adjustments_are_quieter_until_the_row_is_confirmed() {
+        let bank = Bank::load(&crate::voxel::assets().join("sound")).unwrap();
+        let mut m = Mixer::new(bank, ["jungle_menu", "jungle_battle", "jungle_tense"]);
+        let feed = |m: &mut Mixer, name: &str| {
+            m.push(
+                Bed::default(),
+                [Hit {
+                    name: name.into(),
+                    pan: 0.,
+                    gain: 1.,
+                    rate: 1.,
+                }],
+            );
+            m.voices.last().unwrap().level
+        };
+        assert_eq!(feed(&mut m, "menu"), 1.);
+        for _ in 0..RATE / 8 {
+            m.next_frame();
+        }
+        assert!(feed(&mut m, "change") < 0.7);
+        assert_eq!(feed(&mut m, "confirm"), 1.);
+        for _ in 0..RATE {
+            m.next_frame();
+        }
+        assert_eq!(feed(&mut m, "change"), 1.);
     }
     #[test]
     fn chain_and_separation() {

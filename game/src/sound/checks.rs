@@ -111,6 +111,236 @@ fn only_bends_strike_the_rails_and_the_gold_ball_sounds_different() {
     );
 }
 #[test]
+fn the_drum_layer_yields_to_the_end_of_a_round() {
+    let (mut s, t, mut score) = board();
+    let mut v = s.snapshot();
+    s.score[0] = s.world.rules.wins - 1;
+    assert!(score.frame(&s, &v, &t, [], []).0.tense > 0.);
+    for phase in [Phase::Break, Phase::Over] {
+        v.phase = phase;
+        assert_eq!(score.frame(&s, &v, &t, [], []).0.tense, 0.);
+    }
+}
+
+#[test]
+fn roofs_use_tile_clay_and_gutter_recordings() {
+    let (s, _, mut score) = board();
+    let theme = Theme::load("rooftops").unwrap();
+    let mut v = s.snapshot();
+    let mut e = s.world.events[0].clone();
+    e.kind = EventKind::Break;
+    let jar = score.frame(&s, &v, &theme, [&e], []).1;
+    assert_eq!(jar[0].name, "wet_jar");
+    e.kind = EventKind::Kick;
+    let kick = score.frame(&s, &v, &theme, [&e], []).1;
+    assert_eq!(kick[0].name, "slate_kick");
+    assert!(kick[0].gain > 2. * jar[0].gain);
+    e.kind = EventKind::Break;
+    e.egg = Some(true);
+    assert_eq!(score.frame(&s, &v, &theme, [&e], []).1[0].name, "gold_lamp");
+    v.actors[0].travel = 1.;
+    assert!(
+        score.frame(&s, &v, &theme, [], []).1[0]
+            .name
+            .starts_with("slate_")
+    );
+    for (at, name, pan) in [(0.4, "gutter_0", 1.), (4.1, "gutter_1", -1.)] {
+        v.clock = at;
+        let hits = score.frame(&s, &v, &theme, [], []).1;
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].name, name);
+        assert!(hits[0].pan * pan > 0.5);
+        assert!(score.frame(&s, &v, &theme, [], []).1.is_empty());
+    }
+}
+
+#[test]
+#[ignore = "needs installed config/maps and assets"]
+fn installed_roofs_only_splash_on_horizontal_stops_in_the_two_open_lanes() {
+    use bomber_core::Dir;
+    let (mut s, _, mut score) = board();
+    let theme = Theme::load("rooftops").unwrap();
+    for wide in [false, true] {
+        s.phase = Phase::Menu;
+        s.select_map("rooftops", wide).unwrap();
+        s.phase = Phase::Play;
+        let v = s.snapshot();
+        let mut e = s.world.events[0].clone();
+        for y in 0..9 {
+            for dir in [Dir::Left, Dir::Right, Dir::Up, Dir::Down] {
+                for quick in [true, false] {
+                    e.dir = Some(dir);
+                    e.y = y;
+                    e.quick = Some(quick);
+                    e.kind = EventKind::Stop;
+                    let hits = score.frame(&s, &v, &theme, [&e], []).1;
+                    assert_eq!(hits.len(), 1);
+                    let expected = if matches!(y, 2 | 6) && matches!(dir, Dir::Left | Dir::Right) {
+                        if quick { "ridge_light" } else { "ridge_stop" }
+                    } else {
+                        "stop"
+                    };
+                    assert_eq!(hits[0].name, expected);
+                }
+            }
+        }
+        e.kind = EventKind::Place;
+        e.y = 2;
+        assert_eq!(score.frame(&s, &v, &theme, [&e], []).1[0].name, "place");
+    }
+}
+
+#[test]
+fn rapid_rooftop_blasts_leave_room_for_splashes() {
+    let (s, _, mut score) = board();
+    let theme = Theme::load("rooftops").unwrap();
+    let mut v = s.snapshot();
+    let mut e = s.world.events[0].clone();
+    e.kind = EventKind::Explode;
+    e.quick = Some(false);
+    let mut blast = |t: f32| {
+        v.clock = t;
+        score.frame(&s, &v, &theme, [&e], []).1[0].gain
+    };
+    let first = blast(0.);
+    assert!(blast(0.067) < first * 0.70);
+    assert!(blast(0.134) < first * 0.70);
+    assert_eq!(blast(0.34), first);
+}
+
+#[test]
+fn cord_speaks_once_in_place_of_its_stop() {
+    let (s, _, mut score) = board();
+    let theme = Theme::load("kite_hill").unwrap();
+    let v = s.snapshot();
+    let mut stop = s.world.events[0].clone();
+    stop.kind = EventKind::Stop;
+    stop.id = Some(7);
+    stop.px = s.world.middle([3, 0])[0];
+    let mut caught = stop.clone();
+    caught.kind = EventKind::Feature;
+    caught.feature = Some("snag".into());
+    let hits = score.frame(&s, &v, &theme, [&stop, &caught], []).1;
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].name, "twang");
+    assert!(hits[0].pan < -0.3);
+    assert_eq!(score.frame(&s, &v, &theme, [&stop], []).1[0].name, "stop");
+    caught.id = Some(8);
+    caught.px = s.world.middle([9, 10])[0];
+    caught.quick = Some(true);
+    let pair = score.frame(&s, &v, &theme, [&stop, &caught], []).1;
+    assert_eq!(pair.len(), 2);
+    assert_eq!(pair[0].name, "stop");
+    assert_eq!(pair[1].name, "twang_light");
+    assert!(pair[1].pan > 0.3);
+    assert!(score.frame(&s, &v, &theme, [], []).1.is_empty());
+}
+
+#[test]
+fn nearby_chain_hits_yield_to_the_cord_then_recover() {
+    let (s, _, mut score) = board();
+    let theme = Theme::load("kite_hill").unwrap();
+    let mut v = s.snapshot();
+    let mut e = s.world.events[0].clone();
+    e.kind = EventKind::Explode;
+    e.quick = Some(false);
+    let mut blast = |t: f32| {
+        v.clock = t;
+        score.frame(&s, &v, &theme, [&e], []).1[0].gain
+    };
+    let first = blast(0.);
+    assert!(blast(4. / 60.) < first * 0.75);
+    assert!(blast(6. / 60.) < first * 0.75);
+    assert_eq!(blast(0.31), first);
+}
+
+#[test]
+fn grass_paper_and_gold_spools_sound_different() {
+    let (s, _, mut score) = board();
+    let theme = Theme::load("kite_hill").unwrap();
+    let mut v = s.snapshot();
+    let mut e = s.world.events[0].clone();
+    e.kind = EventKind::Break;
+    assert_eq!(
+        score.frame(&s, &v, &theme, [&e], []).1[0].name,
+        "paper_fold"
+    );
+    e.egg = Some(true);
+    assert_eq!(score.frame(&s, &v, &theme, [&e], []).1[0].name, "spool");
+    v.actors[0].travel = 1.;
+    assert!(
+        score.frame(&s, &v, &theme, [], []).1[0]
+            .name
+            .starts_with("turf_")
+    );
+}
+
+#[test]
+fn dockyard_footfalls_crates_and_backwash_have_their_own_sources() {
+    let (s, _, mut score) = board();
+    let theme = Theme::load("dockyard").unwrap();
+    let mut v = s.snapshot();
+    let mut e = s.world.events[0].clone();
+    e.kind = EventKind::Break;
+    assert_eq!(
+        score.frame(&s, &v, &theme, [&e], []).1[0].name,
+        "fish_crate"
+    );
+    e.egg = Some(true);
+    assert_eq!(score.frame(&s, &v, &theme, [&e], []).1[0].name, "buoy_bell");
+    v.actors[0].travel = 1.;
+    assert!(
+        score.frame(&s, &v, &theme, [], []).1[0]
+            .name
+            .starts_with("plank_")
+    );
+    for (time, name, side) in [(0.35, "lapping_0", -1.), (4.62, "lapping_1", 1.)] {
+        v.clock = s.lead as f32 + time - 0.02;
+        assert!(score.frame(&s, &v, &theme, [], []).1.is_empty());
+        v.clock = s.lead as f32 + time + 0.01;
+        let hits = score.frame(&s, &v, &theme, [], []).1;
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].name, name);
+        assert!(hits[0].pan * side > 0.3);
+        assert!(score.frame(&s, &v, &theme, [], []).1.is_empty());
+    }
+}
+
+#[test]
+fn waves_wait_for_a_lull_and_stop_for_the_last_thirty_seconds() {
+    let (mut s, _, mut score) = board();
+    let theme = Theme::load("dockyard").unwrap();
+    let mut v = s.snapshot();
+    s.world.rules.minutes = 1;
+    let halfway = s.world.rules.tick_rate * 30;
+    v.clock = s.lead as f32 + 0.51;
+    v.flames.push(crate::view::FlameView {
+        bomb: 1,
+        owner: 0,
+        quick: false,
+        at: [3, 1],
+        dir: bomber_core::Dir::Right,
+        reach: 1,
+        tip: true,
+        age: 0.02,
+        left: 0.27,
+    });
+    assert!(score.frame(&s, &v, &theme, [], []).1.is_empty());
+    v.flames.clear();
+    v.clock += 0.3;
+    assert_eq!(score.frame(&s, &v, &theme, [], []).1[0].name, "lapping_0");
+    v.clock += 0.6;
+    assert!(score.frame(&s, &v, &theme, [], []).1.is_empty());
+    s.world.tick = halfway;
+    let hits = score.frame(&s, &v, &theme, [], []).1;
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].name, "thirty");
+    s.world.tick += s.world.rules.tick_rate;
+    v.clock = s.lead as f32 + 31.;
+    assert!(score.frame(&s, &v, &theme, [], []).1.is_empty());
+}
+
+#[test]
 fn paper_catches_fire_and_waits_for_the_hinge_signal() {
     let (s, _, mut score) = board();
     let theme = Theme::load("shadow_theatre").unwrap();

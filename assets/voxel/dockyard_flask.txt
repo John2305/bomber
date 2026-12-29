@@ -1,0 +1,126 @@
+model dockyard_flask
+part main
+joint 0 0 0
+pivot 5 0 5
+size 10 20 10
+layer 0
+..........
+..hhhhhh..
+.hhhhhhhh.
+.hhhhhhhh.
+.hhhhhhhh.
+.hhhhhhhh.
+.hhhhhhhh.
+.hhhhhhhh.
+..hhhhhh..
+..........
+layer 1
+..hhhhhh..
+.hhhhhhhh.
+hhhhhhhhhh
+hhhhhhhhhh
+hhhhhhhhhh
+hhhhhhhhhh
+hhhhhhhhhh
+hhhhhhhhhh
+.hhhhhhhh.
+..hhhhhh..
+layer 2
+.hhhhhhhh.
+hhhhhhhhhh
+hhhhhhhhhh
+hhhhhhhhhh
+hhhhhhhhhh
+hhhhhhhhhh
+hhhhhhhhhh
+hhhhhhhhhh
+hhhhhhhhhh
+.hhhhhhhh.
+layer 3
+.hhhhhhhh.
+hvvvvvvvvh
+hvvvvvvvvh
+hvvvvvvvvh
+hvvvvvvvvh
+hvvvvvvvvh
+hvvvvvvvvh
+hvvvvvvvvh
+hvvvvvvvvh
+.hhhhhhhh.
+layer 4-6
+.vvvvvvvv.
+vvvvvvvvvv
+vvvvvvvvvv
+vvvvvvvvvv
+vvvvvvvvvv
+vvvvvvvvvv
+vvvvvvvvvv
+vvvvvvvvvv
+vvvvvvvvvv
+.vvvvvvvv.
+layer 7
+.hhhhhhhh.
+hvvvvvvvvh
+hvvvvvvvvh
+hvvvvvvvvh
+hvvvvvvvvh
+hvvvvvvvvh
+hvvvvvvvvh
+hvvvvvvvvh
+hvvvvvvvvh
+.hhhhhhhh.
+layer 8-9
+.hhhhhhhh.
+hhhhhhhhhh
+hhhhhhhhhh
+hhhhhhhhhh
+hhhhhhhhhh
+hhhhhhhhhh
+hhhhhhhhhh
+hhhhhhhhhh
+hhhhhhhhhh
+.hhhhhhhh.
+layer 10
+..hhhhhh..
+.hhhhhhhh.
+hhhhhhhhhh
+hhhhhhhhhh
+hhhhhhhhhh
+hhhhhhhhhh
+hhhhhhhhhh
+hhhhhhhhhh
+.hhhhhhhh.
+..hhhhhh..
+layer 11
+..........
+..hhhhhh..
+.hhhhhhhh.
+.hhhIIhhh.
+.hhIIIIhh.
+.hhIIIIhh.
+.hhhIIhhh.
+.hhhhhhhh.
+..hhhhhh..
+..........
+layer 12-16
+..........
+..........
+..........
+....II....
+...IIII...
+...IIII...
+....II....
+..........
+..........
+..........
+layer 17-19
+..........
+..........
+...zzzz...
+..zzzzzz..
+..zzzzzz..
+..zzzzzz..
+..zzzzzz..
+...zzzz...
+..........
+..........

@@ -99,6 +99,8 @@ pub struct Session {
     /// Chosen board (including a possible layout suffix), and installed choices.
     pub map: String,
     pub maps: Vec<String>,
+    /// Tentative size in the carousel. Only confirmation changes the arena.
+    pub(crate) preview_wide: bool,
     /// Draw once per match, never change the board between rounds.
     pub random_map: bool,
     /// Set when the program should end.
@@ -235,6 +237,7 @@ impl Session {
             settings: Settings::default(),
             map: boards::choice(&r),
             maps: vec!["jungle".into()],
+            preview_wide: false,
             random_map: false,
             quit: false,
             debug: false,
