@@ -1,7 +1,261 @@
-//! Sound cues. Silent for now, but every event already passes through here.
-use crate::view::Happening;
-use bevy::prelude::*;
+//! Score the same immutable frame the renderer uses. No timers on the audio thread.
+#[cfg(test)]
+mod checks;
+pub mod mix;
 
-pub fn play(mut happenings: MessageReader<Happening>) {
-    for Happening { .. } in happenings.read() {}
+use crate::{
+    arena, bombs,
+    session::{Cue, Phase, Session},
+    theme::Theme,
+    view::{Happening, Snapshot},
+};
+use bevy::prelude::*;
+use bomber_core::{Event, EventKind, Kind, Stance, Tile};
+use mix::{Bed, Hit};
+use std::collections::HashMap;
+
+pub fn tracks(theme: &Theme) -> [&str; 3] {
+    let m = &theme.music;
+    [&m.menu, &m.battle, &m.tense]
 }
+
+#[derive(Default)]
+struct Wick {
+    fire: i32,
+    triggered: bool,
+    beat: u32,
+}
+#[derive(Default)]
+pub struct Score {
+    board: Option<u64>,
+    wicks: HashMap<u64, Wick>,
+    feet: Vec<(u32, bool)>,
+    urgent: bool,
+    note: u32,
+    blast: u32,
+}
+
+pub fn point(s: &Session) -> bool {
+    let target = s.world.rules.wins;
+    target > 1 && s.score.iter().any(|v| *v + 1 == target)
+}
+
+impl Score {
+    pub fn frame<'a>(
+        &mut self,
+        s: &Session,
+        v: &Snapshot,
+        theme: &Theme,
+        events: impl IntoIterator<Item = &'a Event>,
+        cues: impl IntoIterator<Item = Cue>,
+    ) -> (Bed, Vec<Hit>) {
+        let [music, effects] = s.settings.gains();
+        let in_menu = v.phase == Phase::Menu;
+        let r = &s.world.rules;
+        let left = r.limit().saturating_sub(s.world.tick);
+        let last = r.minutes != 0 && left <= r.tick_rate * 30;
+        let tight = if last {
+            1.
+        } else if point(s) {
+            0.46
+        } else {
+            0.
+        };
+        let bed = Bed {
+            menu: if in_menu { 1. } else { 0. },
+            battle: if in_menu {
+                0.
+            } else if matches!(s.phase, Phase::Break | Phase::Over) {
+                0.25
+            } else {
+                1. - tight * 0.15
+            },
+            tense: if in_menu { 0. } else { tight },
+            music,
+            effects,
+            pause: s.paused,
+        };
+        if self.board != Some(v.round) {
+            *self = Self {
+                board: Some(v.round),
+                note: v.round as u32,
+                ..Default::default()
+            };
+        }
+        let mut hits = Vec::new();
+        let middle = Vec2::new(v.size[0] as f32 * 0.5, v.size[1] as f32 * 0.5);
+        let mut play = |name: &str, at: Vec2, gain: f32, jitter: f32| {
+            self.note = self.note.wrapping_mul(1664525).wrapping_add(1013904223);
+            let noise = ((self.note >> 8) as f32 / 8388608.) - 1.;
+            let pan = ((at.x - middle.x) / middle.x.max(1.)).clamp(-1., 1.);
+            let depth = ((at.y - middle.y) / middle.y.max(1.)).clamp(-1., 1.);
+            hits.push(Hit {
+                name: name.to_owned(),
+                pan,
+                gain: gain * (1. + 0.28 * depth),
+                rate: 1. + noise * jitter,
+            });
+        };
+        for c in cues {
+            match c {
+                Cue::Move => play("menu", middle, 0.74, 0.04),
+                Cue::Change => play("change", middle, 0.78, 0.04),
+                Cue::Confirm => play("confirm", middle, 0.83, 0.),
+                Cue::Back => play("back", middle, 0.81, 0.),
+                Cue::Count(0) => play("start", middle, 0.97, 0.),
+                Cue::Count(n) => {
+                    if n == 3 && point(s) {
+                        play("point", middle, 0.74, 0.)
+                    }
+                    play(&format!("count_{n}"), middle, 0.8, 0.);
+                }
+            }
+        }
+        if in_menu || s.paused {
+            return (bed, hits);
+        }
+        if last && !self.urgent && s.phase == Phase::Play {
+            self.urgent = true;
+            play("thirty", middle, 0.94, 0.);
+        }
+        let mut breaking = 0f32;
+        let mut bursts = 0f32;
+        for e in events {
+            let at = v.cells(e.px, e.py);
+            use EventKind::*;
+            match e.kind {
+                Start => {
+                    if !s.staged {
+                        play("start", middle, 0.95, 0.)
+                    }
+                }
+                Place => play("place", at, 0.94, 0.085),
+                Kick => play("kick", at, 1., 0.084),
+                Throw => play("throw", at, 1., 0.065),
+                Bounce => play("bounce", at, 0.84, 0.14),
+                Land => play("land", at, 0.78, 0.065),
+                Stop => play("stop", at, 0.74, 0.08),
+                Dud => play("dud", at, 0.95, 0.065),
+                Explode => {
+                    let wick = e.id.and_then(|id| self.wicks.get(&id));
+                    let power = wick.map(|w| w.fire).unwrap_or_else(|| {
+                        e.arms.unwrap_or_default().into_iter().max().unwrap_or(2)
+                    });
+                    let layer = match power {
+                        ..=2 => 0,
+                        3..=4 => 1,
+                        _ => 2,
+                    };
+                    let gain = 1. / (1. + bursts * 0.44).sqrt();
+                    bursts += 1.;
+                    if wick.is_some_and(|w| w.triggered) {
+                        play("chain", at, 0.86 * gain, 0.085);
+                    }
+                    if e.quick == Some(true) {
+                        play("pollen", at, 0.68 * gain, 0.16);
+                    } else {
+                        let variant = [0, 2, 1, 3][(self.blast % 4) as usize];
+                        self.blast = self.blast.wrapping_add(1);
+                        play(&format!("blast_{layer}_{variant}"), at, 0.79 * gain, 0.065);
+                    }
+                }
+                Break => {
+                    let name = if e.egg == Some(true) {
+                        "egg"
+                    } else {
+                        let prop = arena::dress(theme, v.round, [e.x, e.y], Tile::Box).0;
+                        match prop.split('_').next() {
+                            Some("tree") => "tree",
+                            Some("pot") => "pot",
+                            _ => "log",
+                        }
+                    };
+                    play(name, at, 0.54 / (1. + breaking * 0.68).sqrt(), 0.11);
+                    breaking += 1.;
+                }
+                Reveal => play("reveal", at, 0.65, 0.025),
+                Pickup => play(
+                    match e.item {
+                        Some(Kind::Bomb) => "capacity",
+                        Some(Kind::Fire) => "fire",
+                        _ => "speed",
+                    },
+                    at,
+                    1.03,
+                    0.016,
+                ),
+                Burn => play("burn", at, 0.72, 0.12),
+                Death => play("death", at, 1.16, 0.045),
+                Warning => play("warning", at, 0.53, 0.055),
+                Thorn => play("thorn", at, 0.59, 0.1),
+                End => play(
+                    if e.seat.is_some() { "win" } else { "draw" },
+                    // The winner owns the left or right score panel regardless of spawn.
+                    Vec2::new(
+                        middle.x
+                            * match e.seat {
+                                Some(0) => 0.56,
+                                Some(1) => 1.44,
+                                _ => 1.,
+                            },
+                        middle.y,
+                    ),
+                    1.09,
+                    0.,
+                ),
+            }
+        }
+        self.wicks
+            .retain(|id, _| v.bombs.iter().any(|b| b.id == *id));
+        if s.phase != Phase::Play {
+            return (bed, hits);
+        }
+        let soften = 1. / (v.bombs.len().max(1) as f32).sqrt();
+        for b in &v.bombs {
+            let wick = self.wicks.entry(b.id).or_default();
+            let (stage, beats) = bombs::stage(b);
+            let beat = ((beats + 9.) / 26.) as u32;
+            if !b.triggered && beat > wick.beat {
+                play(
+                    &format!("fuse_{stage}"),
+                    b.at,
+                    (0.28 + stage as f32 * 0.155) * soften,
+                    0.15,
+                );
+            }
+            *wick = Wick {
+                fire: b.fire,
+                triggered: b.triggered,
+                beat,
+            };
+        }
+        self.feet.resize(v.actors.len(), (0, false));
+        for a in &v.actors {
+            let Some((last, lean)) = self.feet.get_mut(a.seat) else {
+                continue;
+            };
+            let step = (a.travel * 1.17 + 0.65) as u32;
+            if step > *last {
+                let p = (a.at.floor().x + a.at.floor().y) as i32;
+                let mat = if p % 2 == 0 { "grass" } else { "soil" };
+                play(
+                    &format!("{mat}_{}", (step + a.seat as u32) % 3),
+                    a.at,
+                    0.175,
+                    0.13,
+                );
+            }
+            *last = step;
+            let push = a.stance == Stance::Push;
+            if !*lean && push {
+                play("push", a.at, 0.54, 0.085)
+            }
+            *lean = push;
+        }
+        (bed, hits)
+    }
+}
+
+mod stream;
+pub(crate) use stream::register;
+pub use stream::{Print, play};

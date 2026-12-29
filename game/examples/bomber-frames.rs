@@ -14,9 +14,9 @@ use bevy::{
     input::{ButtonState, keyboard::KeyboardInput},
     prelude::*,
     render::{
-        RenderPlugin,
+        Render, RenderApp, RenderPlugin, RenderSystems,
         render_resource::{PollType, TextureFormat, TextureUsages},
-        renderer::{RenderAdapterInfo, RenderDevice},
+        renderer::{RenderAdapterInfo, RenderDevice, RenderQueue},
         settings::{Backends, WgpuSettings},
         view::screenshot::{Screenshot, ScreenshotCaptured},
     },
@@ -25,6 +25,13 @@ use bevy::{
     winit::WinitPlugin,
 };
 use bomber_core::Rules;
+use bomber_game::sound::Print;
+#[path = "fixture/duel.rs"]
+mod duel;
+#[path = "fixture/raw.rs"]
+mod raw;
+#[path = "fixture/stress.rs"]
+mod stress;
 use bomber_game::{DisplayPlugin, Target, menu::Page, menu::Row, session::Session};
 use std::{path::PathBuf, time::Duration};
 
@@ -49,6 +56,14 @@ struct Film {
     ordered: u32,
     saved: u32,
     clock: f64,
+    start: std::time::Instant,
+    previous: Option<std::time::Instant>,
+    bench: usize,
+    wave: Option<PathBuf>,
+    times: Vec<f64>,
+    raw: Option<raw::Raw>,
+    finish: bool,
+    result: u32,
 }
 
 fn rules(change: impl FnOnce(&mut Rules)) -> Rules {
@@ -70,7 +85,7 @@ fn board(r: Rules, seed: u64) -> Session {
 /// Seconds until the round starts, a little more than the countdown.
 const GO: f64 = 2.6;
 
-fn scene(name: &str, option: &str) -> (Session, Script, f64) {
+fn scene(name: &str, option: &str, seed: u64) -> (Session, Script, f64) {
     use KeyCode::*;
     let menu = |keys: &[KeyCode]| {
         let mut s = Session::new(None);
@@ -91,6 +106,8 @@ fn scene(name: &str, option: &str) -> (Session, Script, f64) {
         "count" => (board(rules(|_| ()), 5), vec![], 1.1),
         "opening" => (board(rules(|_| ()), 5), vec![], GO + 0.2),
         "replay" => (Session::new(Some(option.as_ref())), vec![], GO),
+        "stress" => (stress::session(), vec![], 0.),
+        "basic" | "duel" => duel::round(name == "duel", seed),
         // All four directions around a pillar, both characters.
         "walk" => {
             let lap = |t: f64, k: [KeyCode; 4]| {
@@ -231,12 +248,28 @@ fn press(
         });
     }
 }
+/// Limit the headless render queue to the desktop's one in-flight frame.
+/// Retire the preceding frame after this one has been submitted, so that its
+/// GPU work overlaps CPU preparation without hiding a growing submission lag.
+fn pace(device: Res<RenderDevice>, queue: Res<RenderQueue>, mut last: Local<Option<PollType>>) {
+    let fence = PollType::Wait {
+        submission_index: Some(queue.submit([])),
+        timeout: None,
+    };
+    if let Some(previous) = last.replace(fence) {
+        device.poll(previous).expect("Complete the previous frame");
+    }
+}
+
 fn capture(
     mut commands: Commands,
     target: Res<Target>,
+    s: Res<Session>,
+    mut events: MessageReader<bomber_game::view::Happening>,
     mut film: ResMut<Film>,
     adapter: Res<RenderAdapterInfo>,
     device: Res<RenderDevice>,
+    mut print: Option<ResMut<Print>>,
     mut exit: MessageWriter<AppExit>,
 ) {
     if film.shown == 0 {
@@ -244,9 +277,77 @@ fn capture(
         assert_eq!(kind != "Cpu", on_card(), "Drawing on {}", adapter.name);
     }
     film.shown += 1;
+    if film.shown == 1 {
+        println!(
+            "{:?} first update in {:.3}s",
+            adapter.backend,
+            film.start.elapsed().as_secs_f32()
+        );
+    }
+    if film.shown == WARM {
+        println!(
+            "{} / six initial frames in {:.3}s",
+            adapter.name,
+            film.start.elapsed().as_secs_f32()
+        );
+    }
     let running = film.shown > WARM && film.clock >= film.from;
     if running {
         film.passed += 1;
+        if film.finish && s.page() == Some(Page::Result) {
+            film.result += 1;
+            if film.result as f64 >= film.rate * 0.9 && film.ordered < film.frames {
+                film.frames = film.ordered + 1;
+            }
+        }
+    }
+    if film.raw.is_some() && running {
+        for e in events.read() {
+            println!(
+                "{:.3} {:?} {:?} {:?}",
+                film.passed as f64 / film.rate,
+                e.event.kind,
+                e.event.seat,
+                e.event.id
+            );
+        }
+    }
+    if let Some(print) = print.as_deref_mut()
+        && film.shown > WARM
+    {
+        let record = film.bench == 0 && running && film.ordered < film.frames;
+        print.advance(1. / film.rate, record);
+    }
+    if film.bench > 0 {
+        if running && film.passed > 48 {
+            let now = std::time::Instant::now();
+            if let Some(old) = film.previous.replace(now) {
+                film.times
+                    .push(now.duration_since(old).as_secs_f64() * 1000.);
+            }
+            if film.times.len() >= film.bench {
+                let n = film.times.len();
+                let mut worst = film.times.iter().enumerate().collect::<Vec<_>>();
+                worst.sort_unstable_by(|a, b| b.1.total_cmp(a.1));
+                println!(
+                    "Slowest intervals (index, milliseconds): {:.2?}",
+                    &worst[..n.min(6)]
+                );
+                film.times.sort_unstable_by(f64::total_cmp);
+                println!(
+                    "{} {} frames mean {:.3} p99 {:.3} ms",
+                    film.name,
+                    n,
+                    film.times.iter().sum::<f64>() / n as f64,
+                    film.times[(n * 99).div_ceil(100) - 1]
+                );
+                device
+                    .poll(PollType::wait_indefinitely())
+                    .expect("Drain final frame");
+                exit.write(AppExit::Success);
+            }
+        }
+        return;
     }
     if running && (film.passed - 1) % film.every == 0 && film.ordered < film.frames {
         let index = film.ordered;
@@ -255,12 +356,16 @@ fn capture(
             .spawn(Screenshot::image(target.0.clone().unwrap()))
             .observe(move |e: On<ScreenshotCaptured>, mut film: ResMut<Film>| {
                 let image = e.image.clone().try_into_dynamic().unwrap().into_rgb8();
-                let name = if film.frames == 1 {
-                    format!("{}.png", film.name)
+                if let Some(raw) = film.raw.as_mut() {
+                    raw.picture(index, image.into_raw())
                 } else {
-                    format!("{}-{index:04}.png", film.name)
-                };
-                image.save(film.folder.join(name)).unwrap();
+                    let name = if film.frames == 1 {
+                        format!("{}.png", film.name)
+                    } else {
+                        format!("{}-{index:04}.png", film.name)
+                    };
+                    image.save(film.folder.join(name)).unwrap();
+                }
                 film.saved += 1;
             });
     }
@@ -270,6 +375,20 @@ fn capture(
             .expect("Software readback");
     }
     if film.saved == film.frames {
+        let n = film.saved;
+        if let Some(raw) = film.raw.as_mut() {
+            raw.finish(n);
+            println!(
+                "{n} pictures, phase {:?}, page {:?}, tick {}, tally {:?}",
+                s.phase,
+                s.page(),
+                s.world.tick,
+                s.tally
+            );
+        }
+        if let (Some(voice), Some(path)) = (print.as_ref(), &film.wave) {
+            voice.write(path);
+        }
         exit.write(AppExit::Success);
     }
     assert!(film.shown < 40_000, "Capture timed out");
@@ -281,17 +400,50 @@ fn on_card() -> bool {
 }
 
 fn main() {
+    let start = std::time::Instant::now();
     assert!(std::env::var_os("WGPU_ADAPTER_NAME").is_none());
     let args: Vec<String> = std::env::args().skip(1).collect();
     let option = |name: &str| args.windows(2).find(|a| a[0] == name).map(|a| a[1].clone());
     let name = args.first().expect("Name a scene").clone();
-    let (session, script, from) = scene(&name, &option("--file").unwrap_or_default());
+    let (mut session, script, from) = scene(
+        &name,
+        &option("--file").unwrap_or_default(),
+        option("--seed")
+            .map(|n| n.parse().expect("seed"))
+            .unwrap_or(120),
+    );
     let number = |name: &str| option(name).map(|v| v.parse::<f64>().expect("A number"));
+    if let Some(map) = option("--map") {
+        session.map = map;
+    }
+    if let Some(q) = option("--quality") {
+        use bomber_game::settings::Quality;
+        session.settings.quality = match q.as_str() {
+            "low" => Quality::Low,
+            "medium" => Quality::Medium,
+            "high" => Quality::High,
+            _ => panic!("Unknown quality"),
+        };
+    }
     let size = option("--size").unwrap_or("1280x720".into());
     let (w, h) = size.split_once('x').expect("Size as 1280x720");
     let folder = PathBuf::from(option("--out").unwrap_or("dist/frames".into()));
     std::fs::create_dir_all(&folder).unwrap();
+    let id = option("--name").unwrap_or_else(|| name.clone());
+    let raw = args
+        .iter()
+        .any(|a| a == "--raw")
+        .then(|| raw::Raw::open(&folder.join(format!("{id}.rgb"))));
+    let finish = args.iter().any(|a| a == "--through-result");
+    assert!(
+        (!finish && raw.is_none() && option("--wave").is_none())
+            || number("--every").unwrap_or(1.) == 1.,
+        "Films require consecutive frames"
+    );
     let film = Film {
+        finish,
+        result: 0,
+        raw,
         script: script
             .into_iter()
             .flat_map(|(a, k, b)| [(a, k, true), (b, k, false)])
@@ -301,15 +453,25 @@ fn main() {
         rate: number("--rate").unwrap_or(30.),
         every: number("--every").unwrap_or(1.).max(1.) as u32,
         folder,
-        name: option("--name").unwrap_or(name),
+        name: id,
+        wave: option("--wave").map(PathBuf::from),
         shown: 0,
         passed: 0,
         ordered: 0,
         saved: 0,
         clock: 0.,
+        start,
+        previous: None,
+        times: vec![],
+        bench: number("--bench").unwrap_or_default() as usize,
     };
     let settings = WgpuSettings {
-        backends: Some(Backends::DX12),
+        // Match the desktop renderer on a card. Software uses WARP.
+        backends: if on_card() && !args.iter().any(|a| a == "--dx12") {
+            WgpuSettings::default().backends
+        } else {
+            Some(Backends::DX12)
+        },
         force_fallback_adapter: !on_card(),
         ..default()
     };
@@ -338,12 +500,26 @@ fn main() {
     );
     image.texture_descriptor.usage |= TextureUsages::COPY_SRC;
     let handle = app.world_mut().resource_mut::<Assets<Image>>().add(image);
+    if name == "stress" {
+        app.insert_resource(stress::Repeat::new(&session.world));
+    }
+    if film.bench > 0 {
+        app.sub_app_mut(RenderApp)
+            .add_systems(Render, pace.after(RenderSystems::Render));
+    }
+    let audio = film.wave.is_some() || film.bench > 0;
     app.insert_resource(Target(Some(handle)))
         .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::ZERO))
         .insert_resource(session)
         .insert_resource(film)
         .add_plugins(DisplayPlugin)
-        .add_systems(PreUpdate, press)
-        .add_systems(Last, capture)
-        .run();
+        .add_systems(Startup, |film: Res<Film>| {
+            println!("startup in {:.3}s", film.start.elapsed().as_secs_f32())
+        })
+        .add_systems(PreUpdate, (stress::repeat, press).chain())
+        .add_systems(Last, capture);
+    if audio {
+        Print::attach(&mut app);
+    }
+    app.run();
 }

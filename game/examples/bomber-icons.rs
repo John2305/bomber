@@ -47,7 +47,52 @@ struct Work {
     shown: Vec<Entity>,
 }
 
+fn gallery() -> bool {
+    std::env::args().any(|s| s == "--gallery")
+}
+
+fn contact_sheet(props: &mut Props, lens: &mut Lens) {
+    let mut names: Vec<_> = props.kit.library.models.keys().cloned().collect();
+    names.sort();
+    let width = (names.len() as f32).sqrt().ceil();
+    let pitch = 46f32.to_radians();
+    lens.stage = Some(Frame {
+        pitch: pitch.to_degrees(),
+        target: Vec3::ZERO,
+        height: width,
+        width,
+    });
+    for (i, name) in names.iter().enumerate() {
+        let m = props.kit.library.model(name);
+        let mut low = Vec3::MAX;
+        let mut high = Vec3::MIN;
+        for (k, p) in m.parts.iter().enumerate() {
+            let base = m.rest(k) - p.pivot;
+            low = low.min(base);
+            high = high.max(base + IVec3::from(p.size).as_vec3());
+        }
+        let size = high - low;
+        let scale = 0.88 / size.x.max(size.y * pitch.cos() + size.z * pitch.sin());
+        let x = i as f32 % width + 0.5 - width * 0.5;
+        let z = (i as f32 / width).floor() + 0.5 - width * 0.5;
+        let at = Vec3::new(x, 0., z / pitch.sin()) - (low + high) * 0.5 * scale;
+        let place = Transform::from_translation(at)
+            .with_scale(Vec3::splat(scale * bomber_game::voxel::TILE));
+        if name.starts_with("ground_") || name.starts_with("wild_") {
+            props.thing(name, 0, Look::FLOOR, place);
+        } else {
+            props.rig(name, Look::LIVE, place);
+        }
+    }
+}
+
 fn pose(mut props: Props, moves: Res<Moves>, mut work: ResMut<Work>, mut lens: ResMut<Lens>) {
+    if gallery() {
+        if work.frame == 1 {
+            contact_sheet(&mut props, &mut lens);
+        }
+        return;
+    }
     let Some(&(name, at, height, pitch)) = SHOTS.get(work.index) else {
         return;
     };
@@ -122,7 +167,11 @@ fn capture(
     assert_eq!(kind != "Cpu", on_card(), "Drawing on {}", adapter.name);
     work.frame += 1;
     if work.frame == 6 && work.index < SHOTS.len() {
-        let name = SHOTS[work.index].0;
+        let name = if gallery() {
+            "gallery"
+        } else {
+            SHOTS[work.index].0
+        };
         commands
             .spawn(Screenshot::image(target.0.clone().unwrap()))
             .observe(move |e: On<ScreenshotCaptured>, mut work: ResMut<Work>| {
@@ -148,7 +197,7 @@ fn capture(
     device
         .poll(PollType::wait_indefinitely())
         .expect("Software readback");
-    if work.saved == SHOTS.len() {
+    if work.saved == if gallery() { 1 } else { SHOTS.len() } {
         exit.write(AppExit::Success);
     }
 }
@@ -181,7 +230,8 @@ fn main() {
             }),
     )
     .add_plugins(ScheduleRunnerPlugin::run_loop(Duration::ZERO));
-    let mut image = Image::new_target_texture(192, 192, TextureFormat::Bgra8UnormSrgb, None);
+    let size = if gallery() { 3840 } else { 192 };
+    let mut image = Image::new_target_texture(size, size, TextureFormat::Bgra8UnormSrgb, None);
     image.texture_descriptor.usage |= TextureUsages::COPY_SRC;
     let handle = app.world_mut().resource_mut::<Assets<Image>>().add(image);
     let mut session = Session::new(None);

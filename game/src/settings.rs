@@ -16,7 +16,7 @@ impl Quality {
     pub const ALL: [Self; 3] = [Self::Low, Self::Medium, Self::High];
     /// Width of the shadow map.
     pub fn shadow(self) -> usize {
-        [1024, 2048, 4096][self as usize]
+        [1024, 2048, 3072][self as usize]
     }
     /// Share of the loose cubes that are drawn.
     pub fn density(self) -> f32 {

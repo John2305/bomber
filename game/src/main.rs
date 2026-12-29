@@ -4,7 +4,8 @@ use bevy::{
     window::{MonitorSelection, PresentMode, PrimaryWindow, WindowMode},
 };
 use bomber_game::{DisplayPlugin, session::Session};
-use std::path::PathBuf;
+use std::{num::NonZeroU32, path::PathBuf};
+mod meter;
 
 fn mode(fullscreen: bool) -> WindowMode {
     if fullscreen {
@@ -37,6 +38,7 @@ fn main() {
         .find(|a| a[0] == "--replay")
         .map(|v| PathBuf::from(&v[1]));
     let state = Session::new(file.as_deref());
+    let timing = args.iter().any(|a| a == "--frame-times");
     App::new()
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
@@ -44,12 +46,14 @@ fn main() {
                 resolution: (1280, 720).into(),
                 mode: mode(state.settings.fullscreen),
                 present_mode: PresentMode::AutoVsync,
+                desired_maximum_frame_latency: NonZeroU32::new(1),
                 ..default()
             }),
             ..default()
         }))
         .insert_resource(state)
         .add_plugins(DisplayPlugin)
-        .add_systems(Last, window)
+        .insert_resource(meter::Meter::new(timing))
+        .add_systems(Last, (window, meter::record))
         .run();
 }

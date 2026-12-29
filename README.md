@@ -2,9 +2,9 @@
 
 # BOMBER
 
-A bomb duel for two on one PC, played on a small jungle board. Everything in it, from the pillars to the two
-fighters, is built from little cubes. Play against a friend at the same keyboard, against a computer player, or lean
-back and let two computer players fight.
+A bomb duel for two on one PC, played on a small jungle board: two fighters built from little cubes in a round and
+solid world. Play against a friend at the same keyboard, against a computer player, or lean back and let two computer
+players fight.
 
 ![A round in the jungle](docs/images/play.jpg)
 
@@ -19,8 +19,8 @@ What makes it its own game:
 - **Computer players are separate programs.** They get what a person sees on the screen and answer with key presses,
   over a small text protocol. Write one in any language.
 
-This is the first version. It has one map and no sound yet, and its menus are in Chinese. More maps in different styles,
-sound and more languages are being made. BOMBER is a working title.
+The menus are in Chinese so far. More maps, each with a trick of its own, and menus in English and Japanese are being
+made. BOMBER is a working title.
 
 | | |
 |---|---|
@@ -28,10 +28,12 @@ sound and more languages are being made. BOMBER is a working title.
 | The title | Bombs set each other off, one after another |
 | ![A bomb in the air](docs/images/throw.jpg) | ![Result](docs/images/result.jpg) |
 | Thrown over a pillar, with the landing place marked | The end of a match |
+| ![The jungle made of cubes](docs/images/pixel.jpg) | ![Choosing a match](docs/images/setup.jpg) |
+| The second map, the same jungle made of cubes | Setting up a match |
 
 ## Running it (Windows)
 
-Download `BOMBER-v0.1.0-windows.zip` from the [Releases page](../../releases), unzip it and double-click
+Download `BOMBER-v0.2.0-windows.zip` from the [Releases page](../../releases), unzip it and double-click
 `bomber-game.exe`. On the title press Enter twice to start a match against the computer. The right side of the page of
 settings (右边) is the second player: with the arrow keys it can be changed from 基础电脑 (basic computer player) to 键盘
 (keyboard).
@@ -84,11 +86,13 @@ counts eight ticks later, a little more than a tenth of a second. The [protocol]
   it.
 - The picture is made with [Bevy](https://bevyengine.org/) 0.20.1. It reads the state of the rules and never changes it,
   see [how](docs/display.md).
-- The [models and movements](assets/voxel/README.md) are text files. Change a letter, and a cube changes its color.
+- The [models and movements](assets/voxel/README.md) are text files. Change a letter, and a cube changes its color. The
+  round jungle and the one made of cubes come from the same text, only the surface is built differently.
+- Every sound and the music are [made by a program](tools/sound/README.md) in this repository, without recordings.
 - A map is one [file](assets/themes/jungle.toml) that says which models, light and colors to use.
 
 `core/` rules, `protocol/` connection to computer players, `runner/` matches without a picture, `bot-basic/` the example
-player, `game/` the game itself, `assets/` models and maps, `tools/` small programs for making models.
+player, `game/` the game itself, `assets/` models, maps and sounds, `tools/` small programs for making models and sounds.
 
 Tests: `cargo test --release --locked`
 
@@ -100,4 +104,5 @@ what changes.
 ## License
 
 [MIT](LICENSE). The libraries in the Windows program and their licenses are listed in
-[LICENSES/libraries.txt](LICENSES/libraries.txt).
+[LICENSES/libraries.txt](LICENSES/libraries.txt). The font is Noto Sans SC under the
+[SIL Open Font License](assets/font/OFL.txt).

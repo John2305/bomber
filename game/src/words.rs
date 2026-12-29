@@ -1,14 +1,20 @@
-//! Words built from cubes: the name of the game, the countdown and results.
-//! Any text of the language file can be cut from the font, so nothing here
-//! has to be drawn again when a word changes.
+//! Screen-space lettering for the title, countdown and winners.
 use crate::{
-    scene::{Frame, Kit, Props, View},
+    menu::Page,
+    scene::{Frame, View},
     session::{BEAT, LEAD, Phase, Session},
+    stage,
     view::Snapshot,
-    voxel::{self, Cut, Faces, Model, Part, TILE},
+    voxel::{self, TILE},
 };
-use bevy::{prelude::*, text::FontWeight};
-use std::{path::PathBuf, sync::Arc};
+use bevy::{
+    asset::RenderAssetUsages,
+    image::ImageSampler,
+    prelude::*,
+    render::render_resource::{Extent3d, TextureDimension, TextureFormat},
+    text::FontWeight,
+};
+use std::{collections::HashMap, path::PathBuf, sync::Arc};
 use swash::{
     FontRef,
     scale::{Render, ScaleContext, Source},
@@ -27,15 +33,7 @@ impl Letters {
     /// A font shipped with the game goes first, then bold ones of the system.
     pub fn load(fonts: &mut Assets<Font>) -> Self {
         let system = PathBuf::from(std::env::var_os("WINDIR").unwrap_or_default()).join("Fonts");
-        let own = std::fs::read_dir(voxel::assets().join("font"))
-            .into_iter()
-            .flatten()
-            .flatten()
-            .map(|f| f.path())
-            .filter(|p| {
-                p.extension()
-                    .is_some_and(|e| e == "ttf" || e == "otf" || e == "ttc")
-            });
+        let own = voxel::assets().join("font").join("NotoSansSC.ttf");
         let names = [
             "NotoSansSC-VF.ttf",
             "msyhbd.ttc",
@@ -43,7 +41,7 @@ impl Letters {
             "simhei.ttf",
             "simsun.ttc",
         ];
-        let data = own
+        let data = std::iter::once(own)
             .chain(names.map(|n| system.join(n)))
             .find_map(|p| {
                 std::fs::read(p)
@@ -62,12 +60,11 @@ impl Letters {
             weight: FontWeight::BOLD,
         }
     }
-    /// Which cells of a grid the text covers, top row first.
-    fn cut(&self, text: &str, size: f32, weight: f32) -> (usize, usize, Vec<bool>) {
-        let rows = (size * 1.15) as usize;
-        let Some(font) = FontRef::from_index(&self.data, 0) else {
-            return (1, 1, vec![true]);
-        };
+    /// Render the actual ink extents, retaining coverage at fractional edges.
+    /// In particular, the punctuation in a localized heading need not have
+    /// symmetric side bearings.
+    fn mask(&self, text: &str, size: f32, weight: f32) -> Option<Mask> {
+        let font = FontRef::from_index(&self.data, 0)?;
         let map = font.charmap();
         let metrics = font.glyph_metrics(&[]).scale(size);
         let mut context = ScaleContext::new();
@@ -76,140 +73,174 @@ impl Letters {
             .size(size)
             .variations(&[("wght", weight)])
             .build();
-        let glyphs: Vec<_> = text.chars().map(|c| map.map(c)).collect();
-        let width: f32 = glyphs.iter().map(|&g| metrics.advance_width(g)).sum();
-        let columns = width.ceil() as usize + 2;
-        let mut cells = vec![false; rows * columns];
-        let mut pen = 1.;
-        for g in glyphs {
-            let image = Render::new(&[Source::Outline])
+        let mut pen = 0.0_f32;
+        let mut glyphs = vec![];
+        let (mut min, mut max) = (IVec2::splat(i32::MAX), IVec2::splat(i32::MIN));
+        for c in text.chars() {
+            let g = map.map(c);
+            if let Some(image) = Render::new(&[Source::Outline])
                 .format(Format::Alpha)
-                .render(&mut scaler, g);
-            if let Some(image) = image {
+                .render(&mut scaler, g)
+            {
                 let p = image.placement;
-                for y in 0..p.height as i32 {
-                    for x in 0..p.width as i32 {
-                        let v = image.data[(x + y * p.width as i32) as usize];
-                        let cx = pen as i32 + p.left + x;
-                        let cy = (size * 0.94) as i32 - p.top + y;
-                        let inside =
-                            (0..columns as i32).contains(&cx) && (0..rows as i32).contains(&cy);
-                        if v > 118 && inside {
-                            cells[cx as usize + cy as usize * columns] = true;
-                        }
-                    }
+                let at = IVec2::new(pen.round() as i32 + p.left, -p.top);
+                min = min.min(at);
+                max = max.max(at + IVec2::new(p.width as i32, p.height as i32));
+                glyphs.push((at, image));
+            }
+            pen += metrics.advance_width(g) + size * 0.035;
+        }
+        if glyphs.is_empty() {
+            return None;
+        }
+        let pad = (size * 0.09).ceil() as i32 + 2;
+        let depth = (size * 0.058).round() as i32;
+        let w = (max.x - min.x + 2 * pad) as usize;
+        let h = (max.y - min.y + 2 * pad + depth) as usize;
+        let mut alpha = vec![0_u8; w * h];
+        for (at, image) in glyphs {
+            let start = at - min + IVec2::splat(pad);
+            let stride = image.placement.width as usize;
+            for y in 0..image.placement.height as usize {
+                let i = (start.y as usize + y) * w + start.x as usize;
+                for x in 0..stride {
+                    alpha[i + x] = alpha[i + x].max(image.data[y * stride + x]);
                 }
             }
-            pen += metrics.advance_width(g);
         }
-        (columns, rows, cells)
+        Some(Mask {
+            w,
+            h,
+            pad: pad as usize,
+            depth: depth as usize,
+            alpha,
+        })
+    }
+}
+
+struct Mask {
+    w: usize,
+    h: usize,
+    pad: usize,
+    depth: usize,
+    alpha: Vec<u8>,
+}
+
+impl Mask {
+    /// A signed distance in texels, negative inside the stroke. Fractional
+    /// coverage seeds each contour. Two linear sweeps reach the whole rim
+    /// regardless of its thickness at the current screen resolution.
+    fn distance(&self) -> Vec<f32> {
+        let w = self.w;
+        let a = &self.alpha;
+        let mut d: Vec<f32> = a
+            .iter()
+            .map(|&v| match v {
+                0 | 255 => 1e4,
+                _ => (v as f32 / 255. - 0.5).abs(),
+            })
+            .collect();
+        for y in 1..self.h - 1 {
+            for i in y * w + 1..(y + 1) * w - 1 {
+                // A vertical or horizontal edge can land exactly between pixels.
+                if [a[i - 1], a[i + 1], a[i - w], a[i + w]].contains(&(255 - a[i])) {
+                    d[i] = d[i].min(0.5);
+                }
+            }
+        }
+        for _ in 0..2 {
+            for i in w + 1..d.len() - 1 {
+                let straight = d[i - 1].min(d[i - w]) + 1.;
+                let diagonal = d[i - w - 1].min(d[i - w + 1]) + std::f32::consts::SQRT_2;
+                d[i] = d[i].min(straight.min(diagonal));
+            }
+            d.reverse();
+        }
+        for (v, &cover) in d.iter_mut().zip(a) {
+            if cover > 127 {
+                *v = -*v;
+            }
+        }
+        d
+    }
+
+    fn paint(&self, em: f32, style: Style) -> Image {
+        // The same upper-left key light across the warm and cool finishes.
+        let (top, middle, bottom, rim, side) = match style {
+            Style::Title => (0xfffbd5, 0xffd04a, 0xf98225, 0x302022, 0x974526),
+            Style::Bright => (0xffffff, 0xffefac, 0xffb83b, 0x312021, 0xb55521),
+            Style::Role(0) => (0xfff1b6, 0xffad50, 0xf85d2c, 0x331d24, 0xa1341e),
+            Style::Role(_) => (0xf6ffff, 0x8eeeff, 0x569afa, 0x132134, 0x2d5089),
+        };
+        let rgb = |v: u32| Vec3::new((v >> 16) as f32, (v >> 8 & 255) as f32, (v & 255) as f32);
+        let [top, middle, bottom, rim, side] = [top, middle, bottom, rim, side].map(rgb);
+        let (w, h) = (self.w, self.h);
+        let distance = self.distance();
+        let radius = em * 0.036;
+        let bevel = em * 0.013;
+        let shadow = (em * 0.018).round() as usize;
+        let height = (h - 2 * self.pad - self.depth) as f32;
+        let mut pixels = vec![0; w * h * 4];
+        let unit = |x: f32| x.clamp(0., 1.);
+        for y in 1..h - 1 {
+            let t = (y as f32 - self.pad as f32) / height;
+            let face = top
+                .lerp(middle, unit(t * 2.))
+                .lerp(bottom, unit(t * 2. - 1.));
+            let wall = side.lerp(rim, unit(t) * 0.6);
+            for x in 1..w - 1 {
+                let i = x + y * w;
+                let d = distance[i];
+                let base = y.saturating_sub(self.depth) * w + x;
+                let back = distance[base];
+                let half = y.saturating_sub(self.depth / 2) * w + x;
+                let body = d.min(back).min(distance[half]);
+                let edge = body - radius;
+                let offset = y.saturating_sub(self.depth + shadow) * w + x;
+                let shade = distance[offset] - radius;
+                if edge > 1. && shade > 2. * bevel {
+                    continue;
+                }
+                let light =
+                    (distance[i - 1] - distance[i + 1] + distance[i - w] - distance[i + w]) * 0.35;
+                let glint = unit(1. + d / bevel) * light;
+                let enamel = face
+                    .lerp(Vec3::splat(255.), unit(glint) * 0.86)
+                    .lerp(side, unit(-glint) * 0.72);
+                let wall_mix = unit(d - radius + bevel) * unit(-edge - 0.65 * bevel);
+                let border = rim.lerp(wall, wall_mix);
+                let coverage = self.alpha[i] as f32 / 255.;
+                let color = border.lerp(enamel, coverage);
+                let alpha = unit(0.5 - edge).max(0.42 * unit(1. - shade / (2. * bevel)));
+                pixels[4 * i..4 * i + 4].copy_from_slice(&[
+                    color.x as u8,
+                    color.y as u8,
+                    color.z as u8,
+                    (alpha * 255.) as u8,
+                ]);
+            }
+        }
+        let mut image = Image::new(
+            Extent3d {
+                width: w as u32,
+                height: h as u32,
+                depth_or_array_layers: 1,
+            },
+            TextureDimension::D2,
+            pixels,
+            TextureFormat::Rgba8UnormSrgb,
+            RenderAssetUsages::RENDER_WORLD,
+        );
+        image.sampler = ImageSampler::linear();
+        image
     }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub enum Style {
-    /// Overgrown and burning from below, for the name of the game.
+enum Style {
     Title,
     Bright,
-    /// In the colors of a role.
     Role(usize),
-}
-/// Cut a text into cubes with a dark back plate, its middle in the origin.
-pub fn build(letters: &Letters, text: &str, size: f32, style: Style) -> Model {
-    let weight = if style == Style::Title { 900. } else { 800. };
-    let (columns, rows, cells) = letters.cut(text, size, weight);
-    const RIM: i32 = 2;
-    let (w, h) = (columns as i32 + 2 * RIM, rows as i32 + 2 * RIM);
-    let depth = if style == Style::Title { 9 } else { 6 };
-    let on = |x: i32, y: i32| {
-        let (x, y) = (x - RIM, y - RIM);
-        x >= 0
-            && y >= 0
-            && x < columns as i32
-            && y < rows as i32
-            && cells[(x + y * columns as i32) as usize]
-    };
-    // Light, middle, low and edge color of the front.
-    let ramp: [u8; 4] = match style {
-        Style::Title => *b"wdca",
-        Style::Bright => *b"wwdc",
-        Style::Role(0) => *b"dcba",
-        Style::Role(_) => *b"SSIJ",
-    };
-    let mut grid = vec![0u8; (w * h * depth) as usize];
-    let mut set = |x: i32, y: i32, z: i32, c: u8| {
-        if x >= 0 && y >= 0 && z >= 0 && x < w && y < h && z < depth {
-            // Rows count from the top, the grid from the bottom.
-            grid[(x + w * (z + depth * (h - 1 - y))) as usize] = c;
-        }
-    };
-    let dice = |x: i32, y: i32| {
-        let v = (x.wrapping_mul(374_761_393) ^ y.wrapping_mul(668_265_263)) as u32;
-        (v ^ v >> 13).wrapping_mul(1_274_126_177) >> 24
-    };
-    for y in 0..h {
-        for x in 0..w {
-            let near = (-RIM..=RIM)
-                .flat_map(|j| (-RIM..=RIM).map(move |i| (i, j)))
-                .any(|(i, j)| i * i + j * j <= RIM * RIM + 1 && on(x + i, y + j));
-            if near {
-                for z in 0..depth - 3 {
-                    let c = if dice(x / 3, y) < 90 { b'E' } else { b'D' };
-                    set(x, y, z, if style == Style::Title { c } else { b'k' });
-                }
-            }
-            if on(x, y) {
-                let t = (y - RIM) as f32 / rows as f32 + (dice(x, y) as f32 / 255. - 0.5) * 0.08;
-                let i = match style {
-                    Style::Title => [0.34, 0.55, 0.76],
-                    _ => [0.3, 0.62, 0.86],
-                }
-                .iter()
-                .filter(|v| t > **v)
-                .count();
-                // The rim of a stroke is one step darker below and right.
-                let edge = !on(x, y + 1) || !on(x + 1, y);
-                let c = ramp[(i + usize::from(edge)).min(3)];
-                for z in depth - 3..depth {
-                    set(x, y, z, if z == depth - 1 { c } else { ramp[3] });
-                }
-            }
-        }
-    }
-    if style == Style::Title {
-        // Moss sits on the upper edges and hangs down here and there.
-        for y in 1..h {
-            for x in 0..w {
-                if on(x, y) && !on(x, y - 1) && dice(x / 4, y / 5) < 128 {
-                    let long = 1 + (dice(x, 7) % 4) as i32;
-                    for j in -1..long {
-                        let c = [b'B', b'C', b'B', b'A'][(dice(x, j) % 4) as usize];
-                        for z in depth - 4..depth {
-                            if j < 0 || on(x, y + j) {
-                                set(x, y + j, z, c);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-    Model {
-        name: text.into(),
-        parts: vec![Part {
-            name: "main".into(),
-            parent: None,
-            joint: Vec3::ZERO,
-            pivot: Vec3::new(w as f32 / 2., h as f32 / 2., depth as f32 / 2.),
-            size: [w, h, depth],
-            cells: grid,
-            hidden: false,
-        }],
-    }
-}
-pub fn mesh(kit: &Kit, model: &Model, faces: Faces) -> Mesh {
-    let cut = Cut { faces, ..Cut::ALL };
-    voxel::meshes(model, &kit.library.palette, cut).remove(0)
 }
 
 /// What stands above the field right now, and for how long.
@@ -243,66 +274,157 @@ fn word(s: &Session) -> Option<(String, Style, f32, f32)> {
     }
 }
 type Word = (String, Style, u32);
+
+#[derive(Default)]
+pub struct Headings {
+    cache: HashMap<Word, (Handle<Image>, Vec2)>,
+    displayed: Option<(Word, Entity)>,
+    clock: f32,
+}
+
+#[allow(clippy::too_many_arguments)]
 pub fn draw(
     s: Res<Session>,
     snapshot: Res<Snapshot>,
     letters: Res<Letters>,
     view: Res<View>,
     camera: Query<&Camera>,
-    mut props: Props,
-    mut shown: Local<Option<(Word, Entity, f32)>>,
+    time: Res<Time<Real>>,
+    mut commands: Commands,
+    mut images: ResMut<Assets<Image>>,
+    mut shown: Local<Headings>,
 ) {
-    let next = if s.paused || !s.pages.is_empty() {
-        None
-    } else {
-        word(&s)
+    let page = s.page();
+    let next = match page {
+        Some(Page::Title) => Some((s.language["title"].clone(), Style::Title, 44., 0.)),
+        Some(Page::Result) => {
+            let (text, style) = match s.winner {
+                Some(i) => {
+                    let role = s.roles[i];
+                    let text = format!("{}{}", s.characters[role], s.language["victory"]);
+                    (text, Style::Role(role))
+                }
+                None => (s.language["draw"].clone(), Style::Bright),
+            };
+            Some((text, style, 27., 0.))
+        }
+        None if !s.paused => word(&s),
+        _ => None,
     };
-    let key = next
-        .as_ref()
-        .map(|(text, style, size, _)| (text.clone(), *style, *size as u32));
-    if shown.as_ref().map(|v| &v.0) != key.as_ref() {
-        if let Some((_, e, _)) = shown.take() {
-            props.despawn(e)
+    let Some((text, style, dots, age)) = next else {
+        if let Some((_, e)) = shown.displayed.take() {
+            commands.entity(e).despawn();
         }
-        if let Some(key) = key {
-            let model = build(&letters, &key.0, key.2 as f32, key.1);
-            let mesh = mesh(&props.kit, &model, Faces::Front);
-            let e = props.shape(mesh, Transform::from_scale(Vec3::splat(1e-3)), false);
-            let wide = model.parts[0].size[0] as f32 / TILE;
-            *shown = Some((key, e, wide));
-        }
-    }
-    let (Some((_, e, wide)), Some((_, _, _, age))) = (&*shown, next) else {
         return;
     };
-    let size = camera
+    let Some(size) = camera
         .get(view.camera)
         .ok()
-        .and_then(|c| c.logical_target_size())
-        .unwrap_or(Vec2::new(16., 9.));
-    let frame = Frame::field(snapshot.size, size.x / size.y);
-    let place = frame.place();
-    let number = s.phase == Phase::Ready;
-    // Drops in from the viewer, stops with a bounce, and leaves on time.
-    let land = (age / 0.16).min(1.);
-    let ring = ((age - 0.16).max(0.) * 24.).sin() * (-(age - 0.16).max(0.) * 9.).exp();
-    let mut grow = 1. + 1.4 * (1. - land) * (1. - land) + 0.12 * ring;
-    let end = if number { BEAT as f32 } else { 0.7 };
-    if matches!(s.phase, Phase::Ready | Phase::Play) {
-        grow *= ((end - age) / 0.1).clamp(0.001, 1.);
+        .and_then(Camera::physical_target_size)
+        .filter(|size| size.x > 0 && size.y > 0)
+    else {
+        return;
+    };
+    let aspect = size.x as f32 / size.y as f32;
+    let stage = page.is_some();
+    let frame = if stage {
+        stage::FRAME
     } else {
-        grow *= 1. + 0.015 * (age * 2.6).sin();
+        Frame::field(snapshot.size, aspect)
+    };
+    let unit = 100. / frame.height.max(frame.width / aspect);
+    let height = dots / TILE * unit * if stage { 1. } else { 1.25 };
+    // Render at the screen's pixel density, with headroom for the bounce.
+    // A long custom title shrinks to fit before it is rasterized.
+    let limit = frame.width * unit * if stage { 0.84 } else { 0.62 };
+    let width: f32 = text
+        .chars()
+        .map(|c| if c.is_ascii() { 0.73 } else { 1.04 })
+        .sum();
+    let pixels = height.min(limit / width.max(1.)) * size.y as f32 / 100.;
+    let em = (pixels * if stage { 1. } else { 1.5 })
+        .ceil()
+        .clamp(16., 1024.) as u32;
+    let key = (text, style, em);
+    if !shown.cache.contains_key(&key) {
+        let weight = if style == Style::Title { 900. } else { 820. };
+        let Some(mask) = letters.mask(&key.0, em as f32, weight) else {
+            if let Some((_, e)) = shown.displayed.take() {
+                commands.entity(e).despawn();
+            }
+            return;
+        };
+        let size = Vec2::new(mask.w as f32, mask.h as f32) / em as f32;
+        let image = images.add(mask.paint(em as f32, style));
+        // Bound memory if the window is repeatedly resized.
+        if shown.cache.len() >= 12 {
+            shown.cache.clear();
+        }
+        shown.cache.insert(key.clone(), (image, size));
     }
-    let fit = (frame.width * 0.62 / wide).min(1.25);
-    let up = place.up()
-        * if number || s.phase == Phase::Play {
+    let (image, measured) = shown.cache[&key].clone();
+    let extent = measured * height.min(limit / measured.x);
+    let entity = match &shown.displayed {
+        Some((current, e)) if *current == key => *e,
+        _ => {
+            if let Some((_, e)) = shown.displayed.take() {
+                commands.entity(e).despawn();
+            }
+            let e = commands
+                .spawn((
+                    ImageNode::new(image),
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: percent(50),
+                        top: percent(50),
+                        width: vh(extent.x),
+                        height: vh(extent.y),
+                        ..default()
+                    },
+                    UiTargetCamera(view.camera),
+                    GlobalZIndex(1),
+                ))
+                .id();
+            shown.displayed = Some((key, e));
+            shown.clock = 0.;
+            e
+        }
+    };
+    shown.clock += time.delta_secs().min(0.1);
+    let (up, scale, angle) = if stage {
+        let clock = shown.clock;
+        let t = clock - 0.15;
+        let fall = (1. - t / 0.35).clamp(0., 1.);
+        let swing = ((t - 0.35).max(0.) * 15.).sin() * (-(t - 0.35).max(0.) * 5.).exp();
+        let breath = 0.012 * (clock * 1.3).sin();
+        let center = if style == Style::Title { 1.48 } else { 1.89 };
+        let up = center + fall * fall * 3.5 + 0.07 * swing + breath;
+        (up, 1. + 0.03 * swing, 0.015 * swing)
+    } else {
+        let number = s.phase == Phase::Ready;
+        let land = (age / 0.16).min(1.);
+        let ring = ((age - 0.16).max(0.) * 24.).sin() * (-(age - 0.16).max(0.) * 9.).exp();
+        let mut grow = 1. + 1.4 * (1. - land) * (1. - land) + 0.12 * ring;
+        let end = if number { BEAT as f32 } else { 0.7 };
+        let up = if matches!(s.phase, Phase::Ready | Phase::Play) {
+            grow *= ((end - age) / 0.1).clamp(0.001, 1.);
             0.4
         } else {
+            grow *= 1. + 0.015 * (age * 2.6).sin();
             1.7
         };
-    let mut at = Transform::from_translation(frame.target + place.back() * 7. + up);
-    at.rotation = place.rotation * Quat::from_rotation_z(0.05 * ring);
-    // Long words must not start wider than the screen.
-    at.scale = Vec3::splat((fit * grow).min(frame.width * 0.94 / wide));
-    props.put(*e, at);
+        (
+            up,
+            grow.min(frame.width * unit * 0.94 / extent.x),
+            0.05 * ring,
+        )
+    };
+    let mut pose = UiTransform {
+        scale: Vec2::splat(scale),
+        rotation: Rot2::radians(angle),
+        ..default()
+    };
+    pose.translation.x = vh(-extent.x * 0.5);
+    pose.translation.y = vh(-extent.y * 0.5 - up * unit);
+    commands.entity(entity).insert(pose);
 }

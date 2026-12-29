@@ -330,7 +330,7 @@ key 24
   hole   pos 0 0 0     rot 22 0 -20   scale 1
   ring   rot 0 360 0
 
-# Hardly a movement: chin up, one hand on the hip, the black hole held high and turning.
+# Toss the little orbit, leap to meet it, catch it and take a bow.
 clip win
 length 120
 loop
@@ -350,27 +350,72 @@ key 0
   tail_l rot 22 0 14
   tail_r rot 22 0 -14
   cape   rot 26 0 16
-  hole   pos 2 21 1    rot 16 0 -10   scale 1.5
+  hole   pos 2 21 1    rot 16 0 -10   scale 1.25
   ring   rot 0 0 0
-key 30
-  body   pos 0 0.8 0
+key 8
+  body   pos 0 -2 0    rot 10 24 -7
+  head   rot -4 -16 -6
+  arm_l  rot -28 0 64   pos 2 0 2
+  arm_r  rot 12 0 -64
+  skirt  scale 1.08 0.85 1.08
+  hole   pos 5 10 4   rot 18 0 -36   scale 1.1
+key 16 out
+  body   pos 0 1 0     rot -11 -9 8
+  head   rot -24 12 8
+  arm_l  rot -16 0 161   pos 2 3 3
+  arm_r  rot -12 0 -118
+  hair   rot 24 0 -6
+  cape   rot 48 0 23
+  hole   pos 5 26 1    rot 34 0 -14  scale 1.38
+key 23 out
+  root   pos 0 7 0
+  leg_l  rot 32 0 14   pos 0 2 0
+  leg_r  rot -18 0 -14   pos 0 1 1
+  tail_l rot 38 0 22
+  tail_r rot 38 0 -22
+  skirt  scale 1 1.04 1
+  hole   pos 0 30 0   rot 42 0 12   scale 1.45
+key 32 in
+  root   pos 0 0 0
+  body   pos 0 -1.5 0   rot 7 6 -7
+  head   rot -23 -10 2
+  arm_l  rot -16 0 130   pos 3 2 3
+  arm_r  rot 0 0 -76
+  leg_l  rot -10 0 6   pos 0 0 0
+  leg_r  rot 6 0 -4    pos 0 0 0
+  cape   rot 12 0 8
+  hair   rot 5 0 4
+  skirt  scale 1.08 0.89 1.08
+  hole   pos 3 20 1   rot 20 0 10   scale 1.3
+key 38
+  arm_l  rot -18 0 94   pos 3 2 4
+  hole   pos 8 12 3   rot 12 0 -28   scale 1.1
+key 50
+  body   pos 0 0.8 0     rot -6 14 0
+  head   rot -12 -8 4
+  arm_l  rot -14 0 126   pos 3 3 3
+  arm_r  rot 30 0 -46
+  skirt  scale 1.02
   hair   rot 18 0 2
-  tail_l rot 32 0 20
   cape   rot 36 0 22
-  hole   pos 2 23 1    scale 1.8
-key 60
-  body   pos 0 0 0     rot -6 14 0
-  head   rot -18 -8 4
-  hair   rot 11 0 4
-  tail_l rot 24 0 14
-  tail_r rot 32 0 -20
-  hole   pos 2 21 1    scale 1.5
-key 90
-  body   pos 0 0.8 0
-  hair   rot 18 0 0
-  tail_r rot 24 0 -14
-  cape   rot 24 0 14
-  hole   pos 2 23 1    scale 1.8
+  hole   pos 2 23 1    rot 16 0 -10 scale 1.35
+key 72
+  head   rot -18 -14 -6
+  arm_r  rot -8 0 -116
+  hole   pos 4 22 1    scale 1.3
+key 89
+  body   pos 0 -0.8 0  rot 12 5 4
+  head   rot 4 -8 -4
+  arm_l  rot -18 0 96    pos 3 2 4
+  arm_r  rot -60 28 -12
+  hair   rot 8 0 -6
+  tail_r rot 26 0 -18
+  cape   rot 31 0 10
+  hole   pos 7 13 4     rot 12 0 -24    scale 1.16
+key 108
+  head   rot -16 -8 2
+  arm_r  rot 30 0 -46
+  hole   pos 2 21 1    rot 16 0 -10   scale 1.25
 key 120 linear
   ring   rot 0 1080 0
 key 0 step

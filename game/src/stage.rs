@@ -9,12 +9,11 @@ use crate::{
     shade::Glow,
     theme::Theme,
     view::Snapshot,
-    voxel::{Faces, TILE},
-    words::{self, Letters, Style},
+    voxel::TILE,
 };
 use bevy::prelude::*;
 
-const FRAME: Frame = Frame {
+pub(crate) const FRAME: Frame = Frame {
     pitch: 22.,
     target: Vec3::new(0., 1.75, -3.4),
     height: 5.8,
@@ -33,7 +32,6 @@ pub struct Scenery {
     moving: Vec<(Rig, String, Vec3)>,
     /// Role, body and movement of the two at the front.
     cast: Vec<(usize, Rig, Mime, f32)>,
-    sign: Option<(Entity, Vec3)>,
     /// Height of the pedestal.
     rise: f32,
     clock: f32,
@@ -45,7 +43,6 @@ pub fn draw(
     s: Res<Session>,
     view: Res<Snapshot>,
     time: Res<Time<Real>>,
-    letters: Res<Letters>,
     moves: Res<Moves>,
     theme: Res<Theme>,
     mut props: Props,
@@ -72,14 +69,11 @@ pub fn draw(
         for (_, rig, ..) in now.cast.drain(..) {
             props.despawn(rig.root)
         }
-        if let Some((e, _)) = now.sign.take() {
-            props.despawn(e)
-        }
         now.set = wanted;
         now.clock = 0.;
         now.cheer = 0.;
         if let Some(set) = set {
-            furnish(now, set, &s, &theme, &letters, &mut props)
+            furnish(now, set, &theme, &mut props)
         }
     }
     let Some(set) = set else {
@@ -109,19 +103,6 @@ pub fn draw(
     };
     for p in list.iter().filter(|p| p.clip.is_empty()) {
         glow.solid(Vec2::new(p.x, p.z), 0.6)
-    }
-    if let Some((e, at)) = now.sign {
-        // Drops into the picture and settles.
-        let t = clock - 0.15;
-        let fall = (1. - t / 0.35).clamp(0., 1.);
-        let swing = ((t - 0.35).max(0.) * 15.).sin() * (-(t - 0.35).max(0.) * 5.).exp();
-        let breath = 0.012 * (clock * 1.3).sin();
-        let place =
-            Transform::from_translation(at + Vec3::Y * (fall * fall * 3.5 + 0.07 * swing + breath))
-                .with_rotation(Quat::from_rotation_x(-0.2 + 0.05 * swing));
-        props.put(e, place);
-        // Other pages have their own heading in its place.
-        props.show(e, set != Set::Menu || s.page() == Some(Page::Title));
     }
     // Who stands where, as chosen on the page.
     let wanted: Vec<(usize, Vec3, f32)> = match set {
@@ -201,14 +182,7 @@ pub fn draw(
         }
     }
 }
-fn furnish(
-    now: &mut Scenery,
-    set: Set,
-    s: &Session,
-    theme: &Theme,
-    letters: &Letters,
-    props: &mut Props,
-) {
+fn furnish(now: &mut Scenery, set: Set, theme: &Theme, props: &mut Props) {
     let list = match set {
         Set::Menu => &theme.stage.menu,
         Set::Podium(_) => &theme.stage.podium,
@@ -229,27 +203,4 @@ fn furnish(
             }
         }
     }
-    let (text, size, style, at) = match set {
-        Set::Menu => (
-            s.language["title"].clone(),
-            44.,
-            Style::Title,
-            Vec3::new(0., 2.98, -4.3),
-        ),
-        Set::Podium(winner) => {
-            let (text, style) = match winner {
-                Some(i) => {
-                    let who = &s.characters[s.roles[i]];
-                    let text = format!("{who}{}", s.language["victory"]);
-                    (text, Style::Role(s.roles[i]))
-                }
-                None => (s.language["draw"].clone(), Style::Bright),
-            };
-            (text, 27., style, Vec3::new(0., 3.55, -4.))
-        }
-    };
-    let model = words::build(letters, &text, size, style);
-    let mesh = words::mesh(&props.kit, &model, Faces::Upright);
-    let e = props.shape(mesh, Transform::from_xyz(0., 50., 0.), true);
-    now.sign = Some((e, at));
 }

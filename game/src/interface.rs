@@ -103,7 +103,7 @@ impl Draw<'_, '_> {
         let (image, size) = self.skin.sign(&mut self.images, kind);
         self.picture(s, image, x, y, size.x * scale, size.y * scale);
     }
-    /// A number in big dots. x is its left, middle or right.
+    /// Numbers share the label face. Keep y at the top of the nine-dot slot.
     #[allow(clippy::too_many_arguments)]
     fn number(
         &mut self,
@@ -115,18 +115,20 @@ impl Draw<'_, '_> {
         ink: Ink,
         side: Side,
     ) -> Entity {
-        let (image, size) = self.skin.digits(&mut self.images, v, ink);
-        let size = size * scale;
-        let x = match side {
-            Side::Left => x,
-            Side::Middle => x - size.x / 2.,
-            Side::Right => x - size.x,
-        };
-        self.picture(s, image, x, y, size.x, size.y)
+        self.text(s, v, x, y + 4.5 * scale, 9.5 * scale, ink, side)
     }
     /// One line of text around the height y. x is its left, middle or right.
     #[allow(clippy::too_many_arguments)]
-    fn text(&mut self, s: Sheet, v: &str, x: f32, y: f32, size: f32, ink: Ink, side: Side) {
+    fn text(
+        &mut self,
+        s: Sheet,
+        v: &str,
+        x: f32,
+        y: f32,
+        size: f32,
+        ink: Ink,
+        side: Side,
+    ) -> Entity {
         const ROOM: f32 = 400.;
         let (left, justify) = match side {
             Side::Left => (x, JustifyContent::FlexStart),
@@ -157,6 +159,7 @@ impl Draw<'_, '_> {
         }
         let e = e.id();
         self.commands.entity(line).add_child(e);
+        e
     }
     /// One choice of a page, `w` wide around x. The value stands on the right.
     #[allow(clippy::too_many_arguments)]
@@ -318,7 +321,7 @@ pub fn draw(
     let r = &s.world.rules;
     let secs = r.limit().saturating_sub(s.world.tick).div_ceil(r.tick_rate);
     let clock = if r.minutes == 0 {
-        "~".to_owned()
+        "∞".to_owned()
     } else {
         format!("{}:{:02}", secs / 60, secs % 60)
     };
@@ -659,7 +662,7 @@ fn draw_page(draw: &mut Draw, sheet: Sheet, s: &Session, page: Page) {
             chosen == Some(row),
         );
     };
-    let hint = if page == Page::Title {
+    let hint = if matches!(page, Page::Title | Page::Pause | Page::Result) {
         "hinttitle"
     } else {
         "hint"
@@ -823,6 +826,8 @@ fn annotate(
             let e = (
                 Text::new(format!("{x},{y}\n{delay}")),
                 TextFont {
+                    font: draw.letters.font.clone().into(),
+                    weight: draw.letters.weight,
                     font_size: FontSize::Vh(1.4),
                     ..default()
                 },

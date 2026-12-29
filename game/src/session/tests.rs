@@ -53,6 +53,32 @@ fn last(s: &Session) -> &[Action] {
 }
 
 #[test]
+fn first_frame_acknowledges_and_next_tick_commits_the_press() {
+    for hz in [60., 90., 120., 144., 240.] {
+        let mut s = open(80);
+        let before = s.snapshot().actors[0].at;
+        tap(&mut s, KeyD);
+        tap(&mut s, Space);
+        s.advance(1. / hz);
+        let view = s.snapshot();
+        if s.world.tick == 0 {
+            assert_eq!(view.actors[0].intent, (Dir::Right, true));
+            assert_eq!(view.actors[0].at, before);
+            assert!(view.bombs.is_empty());
+        } else {
+            assert_eq!(view.actors[0].pose, Pose::Place);
+            assert_eq!(view.bombs.len(), 1);
+        }
+        while s.world.tick < 1 {
+            s.advance(1. / hz)
+        }
+        assert_eq!(s.record.actions[0][0].dir, Dir::Right);
+        assert!(s.record.actions[0][0].bomb);
+        assert_eq!(s.snapshot().actors[0].intent, (Dir::Stay, false));
+    }
+}
+
+#[test]
 fn every_press_reaches_the_very_next_tick() {
     let keys = [
         (KeyW, 0, Dir::Up),
@@ -278,6 +304,82 @@ fn events_arrive_once_at_any_frame_rate() {
         assert_eq!(log, direct);
     }
 }
+#[test]
+fn danger_matches_active_cells_between_ticks() {
+    for quick in [false, true] {
+        for hz in [60., 144.] {
+            let mut s = open(80);
+            s.world.players[0].quick_left = u32::from(quick);
+            tap(&mut s, Space);
+            let mut active = 0;
+            let mut blast = None;
+            for _ in 0..(hz * 3.) as usize {
+                s.advance(1. / hz);
+                let view = s.snapshot();
+                let visual: Vec<_> = view
+                    .flames
+                    .iter()
+                    .map(|f| (f.at, f.quick, f.dir, f.tip))
+                    .collect();
+                let real: Vec<_> = s
+                    .world
+                    .flames
+                    .iter()
+                    .map(|f| (f.at, f.quick, f.dir, f.tip))
+                    .collect();
+                if s.world.events.iter().any(|e| e.kind == EventKind::Explode) && blast.is_none() {
+                    assert_eq!(real.len(), 5);
+                    blast = Some((s.world.tick, real.clone()));
+                }
+                if let Some((start, arms)) = &blast
+                    && s.world.tick - *start < s.world.rules.flame
+                {
+                    assert_eq!(&visual, arms, "frame {} at {hz}", s.world.tick);
+                    assert!(visual.iter().all(|(_, q, _, _)| *q == quick));
+                    active += 1;
+                } else {
+                    assert!(visual.is_empty(), "lingering fire at tick {}", s.world.tick);
+                }
+            }
+            let wanted = hz * s.world.rules.flame as f64 / s.world.rules.tick_rate as f64;
+            assert!((active as f64 - wanted).abs() < 1.);
+            println!("quick {quick}, {hz} Hz: {active} active frames");
+            assert!(s.snapshot().flames.is_empty());
+            assert_eq!(s.world.players[0].alive, quick);
+        }
+    }
+}
+
+#[test]
+fn dying_on_the_last_step_still_shows_what_hit_you() {
+    let mut s = open(80);
+    s.world.players[0].quick_left = 0;
+    tap(&mut s, Space);
+    for _ in 0..190 {
+        s.advance(TICK);
+        if s.world.flames.iter().any(|f| f.left == 1) {
+            break;
+        }
+    }
+    let f = s
+        .world
+        .flames
+        .iter()
+        .find(|f| f.left == 1 && f.dir == Dir::Right && f.tip)
+        .unwrap();
+    let p = f.at;
+    let mut at = s.world.middle(p);
+    at[0] += s.world.rules.unit / 2 + 20;
+    s.world.players[1].pos = at;
+    assert!(s.world.players[1].alive);
+    down(&mut s, ArrowLeft);
+    s.advance(TICK);
+    assert!(!s.world.players[1].alive && s.world.flames.is_empty());
+    assert!(s.snapshot().flames.iter().any(|f| f.at == p && !f.quick));
+    s.advance(TICK);
+    assert!(s.snapshot().flames.is_empty());
+}
+
 #[test]
 fn views_move_smoothly_between_ticks() {
     let mut s = open(80);

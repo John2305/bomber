@@ -86,12 +86,32 @@ pub struct Stage {
     pub menu: Vec<Prop>,
     pub podium: Vec<Prop>,
 }
+/// Surface treatment, independent of the rules and animation rig.
+#[derive(Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[serde(rename_all = "lowercase")]
+pub enum Style {
+    #[default]
+    Smooth,
+    Pixel,
+}
+impl Style {
+    pub fn for_model(self, name: &str) -> Self {
+        if crate::actors::CAST.contains(&name) {
+            Self::Pixel
+        } else {
+            self
+        }
+    }
+}
+
 #[derive(Resource, Deserialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Theme {
     /// Name of its file.
     #[serde(skip)]
     pub id: String,
+    #[serde(default)]
+    pub style: Style,
     pub ground: Ground,
     pub field: Field,
     pub edge: Edge,
@@ -193,12 +213,16 @@ pub fn follow(
     mut cubes: ResMut<Assets<Cubes>>,
     mut back: ResMut<ClearColor>,
     mut sun: Query<&mut Transform, With<DirectionalLight>>,
-    mut last: Local<Option<String>>,
+    mut last: Local<Option<(String, bool)>>,
 ) {
-    if last.as_ref() == Some(&s.map) {
+    let staged = s.phase == crate::session::Phase::Menu;
+    if last
+        .as_ref()
+        .is_some_and(|(id, menu)| id == &s.map && staged == *menu)
+    {
         return;
     }
-    let first = last.replace(s.map.clone()).is_none();
+    *last = Some((s.map.clone(), staged));
     if theme.id != s.map {
         match Theme::load(&s.map) {
             Ok(t) if t.missing(&kit).is_empty() => *theme = t,
@@ -208,10 +232,10 @@ pub fn follow(
             }
             Err(e) => return bomber_protocol::report(&e),
         }
-        kit.warm(&mut meshes, &theme);
-    } else if !first {
-        return;
     }
+    let style = if staged { Style::Smooth } else { theme.style };
+    kit.style = style;
+    kit.warm(&mut meshes, &theme);
     let light = &theme.light;
     if let Some(mut material) = cubes.get_mut(&glow.material) {
         material.weather.shine(light);
@@ -227,6 +251,39 @@ pub fn follow(
 mod tests {
     use super::*;
     use crate::voxel::Faces;
+
+    #[test]
+    fn styles_switch_without_changing_the_board() {
+        let smooth = Theme::load("jungle").unwrap();
+        let pixel = Theme::load("jungle_pixel").unwrap();
+        assert_eq!(smooth.style, Style::Smooth);
+        assert_eq!(pixel.style, Style::Pixel);
+        assert_eq!(smooth.models(), pixel.models());
+        for actor in crate::actors::CAST {
+            assert_eq!(smooth.style.for_model(actor), Style::Pixel);
+        }
+        let mut s = Session::with(
+            bomber_core::Rules::default(),
+            toml::from_str(include_str!("../../config/zh.toml")).unwrap(),
+            vec![],
+            4,
+        );
+        s.maps = list();
+        s.pages.push((crate::menu::Page::Setup, 0));
+        s.point(crate::menu::Row::Map);
+        for _ in 0..s.maps.len() {
+            if s.map == pixel.id {
+                break;
+            }
+            s.key(KeyCode::ArrowRight, true, false);
+            s.key(KeyCode::ArrowRight, false, false);
+        }
+        assert_eq!(s.map, pixel.id);
+        assert_ne!(s.language["map_jungle"], s.language["map_jungle_pixel"]);
+        s.point(crate::menu::Row::Begin);
+        s.key(KeyCode::Enter, true, false);
+        assert_ne!(s.phase, crate::session::Phase::Menu);
+    }
 
     #[test]
     fn every_map_is_complete() {

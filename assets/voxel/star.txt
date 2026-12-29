@@ -476,11 +476,11 @@ size 12 4 1
 layer 0
 ssss....ssss
 layer 1
-snsn....nsns
+nssn....nssn
 layer 2
-ssns....snss
+snns....snns
 layer 3
-.ss.....sss.
+ssss....ssss
 
 part dizzy
 parent head
@@ -1739,18 +1739,38 @@ layer 4
 part ring
 parent hole
 joint 0 0 0
-pivot 4.5 0.5 4.5
-size 9 1 9
+pivot 5.5 1.5 4.5
+size 11 3 9
 layer 0
-..XXXXY..
-.XXX.XXY.
-XX.....XY
-XX.....XY
-X.......Y
-XX.....XY
-YX.....YY
-.YYX.YYY.
-..YYYYY..
+...........
+...........
+...........
+...........
+...........
+...........
+..II.......
+..IKK......
+...........
+layer 1
+...JIKKK...
+..JK..KKK..
+.JK.....KK.
+.J.......K.
+.........KS
+.K.........
+.KK.....KJ.
+..KKK..KJ..
+...KKKIJ...
+layer 2
+...........
+......KKI..
+.......II..
+...........
+...........
+...........
+...........
+...........
+...........
 
 part leg_l
 joint 2.4 9 0

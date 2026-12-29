@@ -25,7 +25,7 @@ fn one(of: &[String], h: u32) -> &str {
     &of[h as usize % of.len()]
 }
 /// Name of the model a box is shown with, and its quarter turns.
-fn dress(theme: &Theme, round: u64, p: Point, tile: Tile) -> (&str, i32) {
+pub(crate) fn dress(theme: &Theme, round: u64, p: Point, tile: Tile) -> (&str, i32) {
     let h = pick(round, p, 1);
     if tile == Tile::Egg {
         return (one(&theme.field.eggs, h), 0);
@@ -56,15 +56,16 @@ pub fn build(
     mut props: Props,
     view: Res<Snapshot>,
     theme: Res<Theme>,
-    mut built: Local<(String, Vec<Entity>)>,
+    mut built: Local<(String, Vec<Entity>, crate::theme::Style)>,
 ) {
-    if built.0 == theme.id {
+    if built.0 == theme.id && built.2 == props.kit.style {
         return;
     }
     for e in std::mem::take(&mut built.1) {
         props.despawn(e)
     }
     built.0.clone_from(&theme.id);
+    built.2 = props.kit.style;
     let [w, h] = view.size;
     let mut at = |props: &mut Props, name: &str, turn: u32, look, p: Point, off: Vec3| {
         let place = Transform::from_translation(view.tile(p, 0.) + off);
@@ -197,6 +198,9 @@ pub fn draw(
         }
     });
     for &(_, p, tile) in &solid {
+        if theme.style == crate::theme::Style::Smooth {
+            glow.blob(view.tile(p, 0.).xz(), 0.43, 0.72);
+        }
         glow.solid(
             view.tile(p, 0.).xz(),
             if tile == Tile::Pillar { 0.62 } else { 0.8 },

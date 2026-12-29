@@ -1,4 +1,4 @@
-//! Boards, digits, key caps and small signs for the interface, painted from
+//! Boards, key caps and small signs for the interface, painted from
 //! square dots as large as the cubes on the field.
 use crate::voxel::assets;
 use bevy::{
@@ -253,84 +253,11 @@ fn sign(kind: Sign) -> Image {
     }
     p.image()
 }
-/// Digits five wide and seven high.
-fn digit(c: char) -> [&'static str; 7] {
-    match c {
-        '0' => [
-            ".###.", "#...#", "#...#", "#...#", "#...#", "#...#", ".###.",
-        ],
-        '1' => [
-            "..#..", ".##..", "..#..", "..#..", "..#..", "..#..", ".###.",
-        ],
-        '2' => [
-            ".###.", "#...#", "....#", "..##.", ".#...", "#....", "#####",
-        ],
-        '3' => [
-            "####.", "....#", "....#", ".###.", "....#", "....#", "####.",
-        ],
-        '4' => [
-            "...#.", "..##.", ".#.#.", "#..#.", "#####", "...#.", "...#.",
-        ],
-        '5' => [
-            "#####", "#....", "####.", "....#", "....#", "#...#", ".###.",
-        ],
-        '6' => [
-            ".###.", "#....", "#....", "####.", "#...#", "#...#", ".###.",
-        ],
-        '7' => [
-            "#####", "....#", "...#.", "..#..", "..#..", ".#...", ".#...",
-        ],
-        '8' => [
-            ".###.", "#...#", "#...#", ".###.", "#...#", "#...#", ".###.",
-        ],
-        '9' => [
-            ".###.", "#...#", "#...#", ".####", "....#", "....#", ".###.",
-        ],
-        ':' => [".", "#", "#", ".", "#", "#", "."],
-        '/' => ["...#", "...#", "..#.", "..#.", ".#..", "#...", "#..."],
-        '-' => ["....", "....", "....", "####", "....", "....", "...."],
-        'x' => [
-            ".....", ".....", "#...#", ".#.#.", "..#..", ".#.#.", "#...#",
-        ],
-        '.' => [".", ".", ".", ".", ".", ".", "#"],
-        '~' => [
-            "........", "........", ".##..##.", "#..##..#", "#..##..#", ".##..##.", "........",
-        ],
-        _ => [".."; 7],
-    }
-}
-fn digits(text: &str, ink: Ink) -> Image {
-    let glyphs: Vec<_> = text.chars().map(digit).collect();
-    let w: usize = glyphs.iter().map(|g| g[0].len() + 1).sum();
-    let mut p = Paint::new(w as i32 + 1, 9);
-    // First the dark edge, then the digit with a lit upper half.
-    for pass in 0..2 {
-        let mut pen = 1;
-        for g in &glyphs {
-            for (y, row) in g.iter().enumerate() {
-                for (x, _) in row.bytes().enumerate().filter(|c| c.1 == b'#') {
-                    let (x, y) = (pen + x as i32, 1 + y as i32);
-                    if pass == 0 {
-                        for (i, j) in [(-1, 0), (1, 0), (0, -1), (0, 1), (1, 1)] {
-                            p.dot(x + i, y + j, [22, 18, 18], 255);
-                        }
-                    } else {
-                        p.dot(x, y, shade(ink, if y < 4 { 1. } else { 0.86 }), 255);
-                    }
-                }
-            }
-            pen += g[0].len() as i32 + 1;
-        }
-    }
-    p.image()
-}
-
 /// Pictures of the interface, made once and kept.
 #[derive(Resource, Default)]
 pub struct Skin {
     boards: HashMap<(Board, i32, i32), Handle<Image>>,
     signs: HashMap<Sign, Handle<Image>>,
-    digits: HashMap<(String, Ink), Handle<Image>>,
     icons: HashMap<String, Handle<Image>>,
 }
 impl Skin {
@@ -352,19 +279,6 @@ impl Skin {
         };
         let make = || images.add(sign(kind));
         (self.signs.entry(kind).or_insert_with(make).clone(), size)
-    }
-    /// Picture of a number and its size in dots.
-    pub fn digits(
-        &mut self,
-        images: &mut Assets<Image>,
-        text: &str,
-        ink: Ink,
-    ) -> (Handle<Image>, Vec2) {
-        let w: usize = text.chars().map(|c| digit(c)[0].len() + 1).sum();
-        let make = || images.add(digits(text, ink));
-        let key = (text.to_owned(), ink);
-        let image = self.digits.entry(key).or_insert_with(make).clone();
-        (image, Vec2::new(w as f32 + 1., 9.))
     }
     /// A picture of a model from `assets/ui`.
     pub fn icon(&mut self, images: &mut Assets<Image>, name: &str) -> Handle<Image> {

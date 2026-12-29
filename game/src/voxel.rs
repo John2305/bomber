@@ -14,6 +14,9 @@ use std::{
     sync::Arc,
 };
 
+mod smooth;
+pub use smooth::smooth_meshes;
+
 /// Cubes along one tile, which is one unit of the world.
 pub const TILE: f32 = 24.;
 

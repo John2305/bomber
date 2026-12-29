@@ -19,15 +19,23 @@ Both are complete before any system of the `Present` set runs. New modules are r
 | scene | Camera, sun, quality, and `Props`, which spawns and moves models |
 | shade, cubes.wesl, finish.wesl | The one material of all cubes, the map of light on the field, the last pass over the picture |
 | arena, items, bombs, flames, actors | What is on the board |
-| effects | Loose cubes: dust, embers, smoke, splinters, leaves. `Cloud` takes requests from any module |
-| words | Text cut into cubes: title, countdown, results |
+| effects | Loose particles: dust, embers, smoke, splinters, leaves. `Cloud` takes requests from any module |
+| words | Antialiased lettering from the bundled font, with a bevel and depth for headings |
 | stage | The clearing behind the menu and the podium of the winner |
 | interface, skin | Labels and pages, and the boards, digits and signs they are painted with |
-| sound | Silent. Receives every Happening and every Cue |
+| sound | The [stereo mixer](../tools/sound/README.md) scores events, cues and travel. A single continuous source delivers live and recorded sound |
 
 Light of fires, glowing things and thorns does not use lights of the engine. A module calls `Glow::lamp` each frame, and `shade::paint` draws all lamps into a small texture that lies over the field. The same texture darkens the ground beside solid things and below things in the air. The cost does not depend on how many bombs go off.
 
 [`Cue`](../game/src/session.rs) is a message for things to hear that are not part of a round: moving in a menu, changing, confirming, going back and the numbers of the countdown.
+
+## Surface styles
+
+Set `style = "smooth"` (the default) or `style = "pixel"` before the first table in a theme. The title and podium always use smooth scenery. The cast always uses the block mesher. A change of style rebuilds the board and keeps meshes of both styles in separate cache entries. The same text models drive both paths, including broken pieces and particles.
+
+[voxel/smooth.rs](../game/src/voxel/smooth.rs) exposes `smooth_meshes(model, palette, cut)` with the same inputs, attributes, units and pivot order as `voxel::meshes`. It joins exposed corners, relaxes the surface, averages normals and computes occlusion. Use `Faces::Front` only for ground tiles on this path. The fourth components of Facing and Trait hold the inlay number and gloss. Both may be ignored with a simpler material. A new style needs a variant in `theme::Style` and a builder in `Kit::make`.
+
+Register optional map systems with `app.add_systems(Update, draw.in_set(MapFeatures))` in the display plugin. This set runs inside Present after the board and before particles and lighting. Use Props, Snapshot, Happening and Glow as elsewhere.
 
 ## Pictures without a window
 
@@ -41,7 +49,14 @@ target/release/examples/bomber-frames.exe replay --file replays/1-1-0-3-150-0.js
 target/release/examples/bomber-icons.exe
 ```
 
+The GPU fixture uses the desktop graphics backend by default. Add `--dx12` to force DirectX. Use `--map jungle_pixel` to inspect the block version. With `--bench 480`, the fixture measures consecutive updates without PNG readback after 48 settling frames. Use `--quality high`, `medium` or `low`. Run `bomber-icons dist/frames --gallery` for a contact sheet of all models.
+
 The scenes are listed in `scene` of [bomber-frames.rs](../game/examples/bomber-frames.rs).
+
+- `stress --size 3840x2160 --rate 60 --quality high --bench 480 --gpu` places ten charges in an intact seeded board, then runs the actual rules for each 48-tick cycle. Timing includes the mixer and all rendering passes. A GPU fence retires the preceding submission each frame. Results show elapsed milliseconds per frame and nearest-rank p99 without presentation or image readback.
+- `basic` and `duel` start two installed Basic bots, or a keyboard script against one Basic. `--seed 120 --through-result --rate 60 --frames 1800` stops 0.9 seconds into the result or at the frame cap. From a test installation, add `--name round --out films --raw --wave films/round.wav` to get consecutive RGB24 frames in `films/round.rgb`, a sample-locked stereo track, and event times on stdout. A 30-second 1280×720 stream needs 4.98 GB before encoding.
+- `stress --rate 60 --frames 90 --wave chain.wav` records a single chain with stereo audio from the game decoder. Each picture has 400 sample pairs at 24 kHz. No audio device opens during offscreen recording. Live output latency also depends on the operating system and sound hardware.
+- In a real window, press F4 or launch with `--frame-times`. `logs/frame-times.tsv` records focused frame intervals, including any wait for vertical sync, in groups of 300. Toggle off to finish a partial group.
 
 Positions are in cells, x to the right and y down, with (0.5, 0.5) in the middle of the first cell. `Snapshot::ground` and `Snapshot::tile` turn them into world positions, with the middle of the field at the origin and one unit per cell. Durations are in seconds of round time. They stand still during a pause and follow the playback speed. After a round is decided the board freezes, but `now` and all ages keep running, so that a winner can celebrate.
 
@@ -61,7 +76,7 @@ Positions are in cells, x to the right and y down, with (0.5, 0.5) in the middle
 | warnings | Cells about to grow thorns with the time until then |
 | debug | Whether annotations are switched on |
 
-**Actors** have seat, role, position, facing, walking speed and the distance covered on foot (`travel`, for matching steps to the ground). `pose` is the single most telling pose with its `age`: Stand, Walk, Push (against a pillar), Place, Kick, Throw, Win or Dead. Place, Kick and Throw take over for 10, 12 and 18 ticks. For blending, `stance` holds what the legs do below such an act, and `deed` the latest act with the time since.
+**Actors** have seat, role, position, facing, pending local input (`intent`), walking speed and the distance covered on foot (`travel`, for matching steps to the ground). `pose` is the single most telling pose with its `age`: Stand, Walk, Push (against a pillar), Place, Kick, Throw, Win or Dead. Place, Kick and Throw take over for 10, 12 and 18 ticks. For blending, `stance` holds what the legs do below such an act, and `deed` the latest act with the time since.
 
 **Bombs** have id, owner, `quick`, range, ground position, `left` (seconds until the blast, for a flying one at least until it lands), `total` and `triggered` (about to follow another blast). `flight` is one of:
 

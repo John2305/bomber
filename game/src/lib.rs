@@ -15,18 +15,24 @@ pub mod session;
 pub mod settings;
 pub mod shade;
 mod skin;
-mod sound;
+pub mod sound;
 mod stage;
 pub mod theme;
 pub mod view;
 pub mod voxel;
 mod words;
 
+/// Map-specific systems run after the board, before loose particles, UI
+/// and the final light pass. They share the same Snapshot and Happening.
+#[derive(SystemSet, Clone, Debug, PartialEq, Eq, Hash)]
+pub struct MapFeatures;
+
 /// Shows the session. Shared with the offscreen fixture, which feeds
 /// [`session::update`] with its own clock and keys.
 pub struct DisplayPlugin;
 impl Plugin for DisplayPlugin {
     fn build(&self, app: &mut App) {
+        sound::register(app);
         let first = app.world().resource::<session::Session>().snapshot();
         let kit = scene::Kit::load().unwrap_or_else(|e| {
             bomber_protocol::report(&format!("Models: {e}"));
@@ -56,6 +62,13 @@ impl Plugin for DisplayPlugin {
             .init_resource::<effects::Cloud>()
             .init_resource::<skin::Skin>()
             .configure_sets(Update, view::Present.after(view::capture))
+            .configure_sets(
+                Update,
+                MapFeatures
+                    .in_set(view::Present)
+                    .after(arena::draw)
+                    .before(effects::draw),
+            )
             .add_systems(Startup, scene::setup)
             .add_systems(
                 Update,
@@ -65,6 +78,7 @@ impl Plugin for DisplayPlugin {
                     shade::clear,
                     scene::quality,
                     theme::follow,
+                    sound::play,
                 )
                     .chain(),
             )
@@ -83,10 +97,9 @@ impl Plugin for DisplayPlugin {
                     interface::erase,
                     interface::draw,
                     interface::pop,
-                    sound::play,
                 )
                     .chain()
-                    .after(shade::clear)
+                    .after(theme::follow)
                     .in_set(view::Present),
             )
             .add_systems(

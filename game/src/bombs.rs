@@ -13,9 +13,16 @@ use bomber_core::EventKind;
 use std::{collections::HashMap, f32::consts::TAU};
 
 /// How high a throw goes, well above the pillars.
-const PEAK: f32 = 1.55;
-/// Cells for one turn of a rolling bomb.
-const ROUND: f32 = 2.05;
+const PEAK: f32 = 1.58;
+/// A rebound begins at its contact point. The first throw starts at the hands.
+fn altitude(progress: f32, rebound: bool) -> f32 {
+    let (launch, apex) = if rebound { (0., 1.09) } else { (1.24, PEAK) };
+    (1. - progress) * (launch + 4. * progress * apex)
+}
+fn rolling(spin: Quat, delta: Vec2, radius: f32) -> Quat {
+    let tangent = Vec3::new(delta.x, 0., delta.y);
+    (Quat::from_scaled_axis(Vec3::Y.cross(tangent) / radius) * spin).normalize()
+}
 
 pub struct Charge {
     rig: Rig,
@@ -32,16 +39,17 @@ impl Rooted for Charge {
 #[derive(Default)]
 pub struct Track {
     at: Vec2,
-    /// Whole turns rolled so far, and around which axis.
-    rolled: f32,
-    axis: Vec3,
+    spin: Quat,
+    clock: f32,
+    launch: Option<[i32; 2]>,
+    sliding: bool,
     /// Clock of the last touchdown or stop.
     bumped: f32,
     trail: f32,
 }
 
 /// First, second and last part of the fuse, and the beats of its swelling.
-fn stage(b: &BombView) -> (usize, f32) {
+pub(crate) fn stage(b: &BombView) -> (usize, f32) {
     let third = b.total * 20.;
     let gone = (b.total - b.left) * 60.;
     let beats =
@@ -65,8 +73,9 @@ pub fn draw(
     mut props: Props,
     mut glow: ResMut<Glow>,
     mut cloud: ResMut<Cloud>,
-    mut roster: Local<Roster<(u64, u64, &'static str), Charge>>,
+    mut roster: Local<Roster<(u64, u64, &'static str, bool), Charge>>,
     mut marks: Local<Roster<(u64, u64), Entity>>,
+    mut heights: Local<Roster<(u64, u64, u8), Entity>>,
     mut tracks: Local<HashMap<(u64, u64), Track>>,
 ) {
     let shown = if view.phase == Phase::Menu {
@@ -95,11 +104,22 @@ pub fn draw(
         } else {
             s
         };
-        (view.round, b.id, name(b.quick, s))
+        (
+            view.round,
+            b.id,
+            name(b.quick, s),
+            matches!(b.flight, Flight::Air { .. }),
+        )
     };
     let keys: Vec<_> = shown.iter().map(key).collect();
-    roster.sync(&mut props, &keys, |props, (.., name)| {
-        let rig = props.rig(name, Look::LIVE, Transform::default());
+    roster.sync(&mut props, &keys, |props, (.., name, airborne)| {
+        // A flying charge has one contact shadow under its path. A second
+        // directional shadow could suggest another landing cell.
+        let rig = props.rig(
+            name,
+            if airborne { Look::LIGHT } else { Look::LIVE },
+            Transform::default(),
+        );
         let spark = props.rig("spark", Look::LIGHT, Transform::default());
         props.commands.entity(rig.root).add_child(spark.root);
         let tip = (rig.model.rest(1) + rig.model.tip(1)) / TILE + Vec3::Y * 0.03;
@@ -113,15 +133,27 @@ pub fn draw(
     marks.sync(&mut props, &flying, |props, _| {
         props.thing("landing", 0, Look::LIGHT, Transform::default())
     });
+    let dots: Vec<_> = flying
+        .iter()
+        .flat_map(|&(r, id)| (0u8..3).map(move |i| (r, id, i)))
+        .collect();
+    heights.sync(&mut props, &dots, |props, _| {
+        props.thing("mote_cream", 0, Look::LIGHT, Transform::default())
+    });
     for b in shown {
         let track = tracks.entry((view.round, b.id)).or_insert_with(|| Track {
             at: b.at,
+            clock: view.clock,
+            spin: Quat::IDENTITY,
             // Counts as set down when it first shows up.
             bumped: view.clock,
             ..default()
         });
-        let moved = b.at.distance(track.at);
+        let step = b.at - track.at;
+        let moved = step.length();
+        let dt = (view.clock - track.clock).clamp(0., 0.25);
         track.at = b.at;
+        track.clock = view.clock;
         let (_, beats) = stage(b);
         let since = (view.clock - track.bumped) * 60.;
         let mut pose = if since < 12. && !matches!(b.flight, Flight::Air { .. }) {
@@ -138,23 +170,27 @@ pub fn draw(
             pose.shift(0, Vec3::X * shiver);
         }
         let mut lift = 0.;
+        let mut ground = view.ground(b.at, 0.);
         let roll;
-        let middle = Vec3::Y * 7.5 / TILE;
+        let charge = roster.get(key(b));
+        let radius = charge.rig.model.parts[0].size[1] as f32 / (2. * TILE);
+        let middle = Vec3::Y * radius;
         match b.flight {
             Flight::Rest => {
-                // Come to rest the right way up.
-                let rest = track.rolled.fract();
-                let back = if rest > 0.5 { rest - 1. } else { rest };
-                track.rolled = back * (1. - (since / 7.).clamp(0., 1.));
-                roll = Quat::from_axis_angle(track.axis.normalize_or(Vec3::X), track.rolled * TAU);
+                if track.sliding {
+                    track.spin = rolling(track.spin, step, radius);
+                }
+                track.sliding = false;
+                track.spin = track.spin.slerp(Quat::IDENTITY, 1. - (-25. * dt).exp());
+                roll = track.spin;
             }
             Flight::Slide { dir } => {
                 let way = heading(dir);
-                track.axis = Vec3::Y.cross(way);
-                track.rolled += moved / ROUND * 1.15;
-                roll = Quat::from_axis_angle(track.axis, track.rolled * TAU);
-                // A small hop with every turn keeps it from looking like a disc.
-                lift = 0.035 * (track.rolled * 2. * TAU).sin().abs();
+                track.sliding = true;
+                // A displacement of one radius turns the shell by one radian.
+                // Include the final reverse movement when a kick settles.
+                track.spin = rolling(track.spin, step, radius);
+                roll = track.spin;
                 track.trail += moved;
                 if track.trail > 0.16 {
                     track.trail = 0.;
@@ -165,17 +201,25 @@ pub fn draw(
                 dir,
                 to,
                 progress,
-                seconds,
+                from,
                 ..
             } => {
                 let way = heading(dir);
-                let peak = if seconds > 0.35 { PEAK } else { PEAK * 0.7 };
-                // It leaves the raised hands and comes down to the ground.
-                let start = (1. - progress) * (1. - progress);
-                lift = b.height(peak * 0.8) + 0.95 * start;
-                track.axis = Vec3::Y.cross(way);
-                track.rolled = progress;
-                roll = Quat::from_axis_angle(track.axis, progress * TAU);
+                let rebound = *track.launch.get_or_insert(from) != from;
+                lift = altitude(progress, rebound);
+                if !rebound {
+                    // The charge leaves the raised hand by the cheek. The offset
+                    // vanishes at contact, and the shadow follows the same path.
+                    let hand = if view.actors[b.owner].role % 2 == 0 {
+                        -0.64
+                    } else {
+                        0.64
+                    };
+                    ground += (Vec3::Y.cross(way) * hand + way * 0.12)
+                        * (1. - progress * (0.45 + 0.55 * progress));
+                }
+                track.spin = Quat::from_axis_angle(Vec3::Y.cross(way), progress * TAU);
+                roll = track.spin;
                 let grown = 1. + 0.12 * (progress * std::f32::consts::PI).sin();
                 pose.stretch(0, Vec3::splat(grown));
                 let e = *marks.get((view.round, b.id));
@@ -189,15 +233,21 @@ pub fn draw(
                         size * beat,
                     )),
                 );
-                glow.blob(
-                    view.ground(b.at, 0.).xz(),
-                    0.36 + 0.1 * lift,
-                    0.85 - 0.2 * lift,
-                );
+                // Three tiny specks between contact and charge give a height
+                // reference even on a throw straight towards the camera.
+                for i in 0..3u8 {
+                    let h = lift * (0.18 + 0.23 * i as f32);
+                    let size = (0.5 + 0.29 * i as f32) * ((lift - 0.45) * 1.3).clamp(0.001, 1.);
+                    let e = *heights.get((view.round, b.id, i));
+                    props.put(
+                        e,
+                        Transform::from_translation(ground.with_y(h)).with_scale(Vec3::splat(size)),
+                    );
+                }
+                glow.blob(ground.xz(), 0.36 + 0.1 * lift, 0.9 - 0.16 * lift);
             }
         }
-        let charge = roster.get(key(b));
-        let at = view.ground(b.at, lift);
+        let at = ground.with_y(lift);
         let mut place = Transform::from_translation(at + middle - roll * middle);
         place.rotation = roll;
         props.put(charge.rig.root, place);
@@ -209,13 +259,20 @@ pub fn draw(
         let mut tip = charge.tip;
         // It burns down.
         tip.y -= 0.1 * gone;
+        tip = pose.root().transform_point(tip);
         props.put(
             charge.spark.root,
             Transform::from_translation(tip).with_scale(Vec3::splat(size)),
         );
         if chance_of_grain(moved, gone) {
             let kind = if b.quick { "spore" } else { "ember" };
-            cloud.sparks(kind, at + Vec3::Y * (charge.tip.y + 0.05), 1, 0.7, 2.);
+            cloud.sparks(
+                kind,
+                place.transform_point(tip) + Vec3::Y * 0.05,
+                1,
+                0.7,
+                2.,
+            );
         }
         let beat = 0.6 + 0.4 * (beats / 30. * TAU).sin();
         let light = if b.quick {
@@ -223,9 +280,30 @@ pub fn draw(
         } else {
             Vec3::new(0.9, 0.36, 0.12) * (0.18 + 0.9 * gone * gone * beat)
         };
-        glow.lamp(view.ground(b.at, 0.).xz(), Vec2::splat(0.1), light, 1.3);
+        glow.lamp(ground.xz(), Vec2::splat(0.1), light, 1.3);
     }
 }
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn travel_turns_the_shell_and_backtracking_undoes_the_turn() {
+        for radius in [7.5 / TILE, 8. / TILE, 9. / TILE, 10. / TILE] {
+            let q = rolling(Quat::IDENTITY, Vec2::X * radius * TAU / 4., radius);
+            assert!((q * Vec3::Y - Vec3::X).length() < 1e-5);
+            let home = rolling(q, -Vec2::X * radius * TAU / 4., radius);
+            assert!(home.angle_between(Quat::IDENTITY) < 1e-4);
+        }
+    }
+    #[test]
+    fn only_the_first_arc_leaves_the_hands() {
+        assert!(altitude(0., false) > 1.);
+        assert_eq!(altitude(1., false), altitude(0., true));
+        assert_eq!(altitude(1., true), 0.);
+        assert!(altitude(0.5, false) > altitude(0.5, true));
+    }
+}
+
 fn chance_of_grain(_moved: f32, gone: f32) -> bool {
     crate::effects::chance() < 0.02 + 0.08 * gone * gone
 }

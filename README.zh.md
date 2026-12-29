@@ -2,7 +2,7 @@
 
 # BOMBER
 
-一台电脑上两个人对打的炸弹游戏，场地是一小块丛林。从石柱到两个小人，全是小方块堆出来的。可以两个人用同一个键盘打，
+一台电脑上两个人对打的炸弹游戏，场地是一小块丛林。两个小人是小方块堆的，别的都圆润立体。可以两个人用同一个键盘打，
 可以跟电脑打，也可以坐着看两个电脑打。
 
 ![丛林里的一局](docs/images/play.jpg)
@@ -14,7 +14,7 @@
 - **开局不磨蹭。** 每人头四颗是种子荚，一秒就开，只炸箱子，不伤人。
 - **电脑玩家是单独的程序。** 它看到的跟人在屏幕上看到的一样多，用一套很短的文字协议回答按什么键。用什么语言写都行。
 
-这是第一版：一张地图，还没有声音，菜单是中文。不同画风的地图、声音、更多语言正在做。BOMBER 是暂时的名字。
+菜单现在只有中文。更多地图（每张有自己的花样）、英文和日文菜单正在做。BOMBER 是暂时的名字。
 
 | | |
 |---|---|
@@ -22,10 +22,12 @@
 | 标题 | 一颗引爆一颗 |
 | ![扔到半空](docs/images/throw.jpg) | ![结果](docs/images/result.jpg) |
 | 扔过石柱，落点有标记 | 一场打完 |
+| ![方块丛林](docs/images/pixel.jpg) | ![对战设置](docs/images/setup.jpg) |
+| 第二张地图：同一片丛林，方块堆的 | 开打之前 |
 
 ## 怎么玩起来（Windows）
 
-到 [Releases](../../releases) 下载 `BOMBER-v0.1.0-windows.zip`，解压，双击 `bomber-game.exe`。标题画面按两下回车，就跟电脑开打。
+到 [Releases](../../releases) 下载 `BOMBER-v0.2.0-windows.zip`，解压，双击 `bomber-game.exe`。标题画面按两下回车，就跟电脑开打。
 想两个人打，在对战设置里把右边的「谁来玩」改成「键盘」。
 
 自己编译：装好 [Rust](https://rustup.rs/) 1.100.1（MSVC 工具链），在仓库文件夹里用 PowerShell 运行：
@@ -69,11 +71,13 @@ target/release/bomber-game.exe
 - 用 Rust 写。[规则](docs/rules.md)单独是一个库，只用整数，同样的按键永远得到同样的一局。所以回放只存种子和按键，
   每一局存完都会重跑一遍来核对。
 - 画面用 [Bevy](https://bevyengine.org/) 0.20.1。它只读规则的状态，不改，见[说明](docs/display.md)。
-- [模型和动作](assets/voxel/README.md)都是文字文件，改一个字母，就有一个方块换颜色。
+- [模型和动作](assets/voxel/README.md)都是文字文件，改一个字母，就有一个方块换颜色。圆润的丛林和方块的丛林用的是同一份文字，
+  只是表面的做法不同。
+- 所有的声音和音乐都是仓库里的[程序](tools/sound/README.md)算出来的，没有录音。
 - 一张地图是一个[文件](assets/themes/jungle.toml)，写着用哪些模型、什么光、什么颜色。
 
 `core/` 规则，`protocol/` 跟电脑玩家说话，`runner/` 不开画面的对战，`bot-basic/` 电脑玩家的例子，`game/` 游戏本体，
-`assets/` 模型和地图，`tools/` 做模型的小程序。
+`assets/` 模型、地图和声音，`tools/` 做模型和声音的小程序。
 
 测试：`cargo test --release --locked`
 
@@ -84,3 +88,4 @@ target/release/bomber-game.exe
 ## 许可
 
 [MIT](LICENSE)。Windows 程序里用到的库和它们的许可列在 [LICENSES/libraries.txt](LICENSES/libraries.txt)。
+字体是 Noto Sans SC，许可是 [SIL Open Font License](assets/font/OFL.txt)。

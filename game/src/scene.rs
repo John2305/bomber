@@ -5,7 +5,7 @@ use crate::{
     session::Session,
     settings::Quality,
     shade::{Cubes, Finish, Glow},
-    theme::Theme,
+    theme::{Style, Theme},
     view::Snapshot,
     voxel::{self, Cut, Faces, Library, Model},
 };
@@ -77,8 +77,8 @@ impl Look {
         shadow: true,
     };
 }
-type Key = (String, i32, Faces, bool, bool);
-fn key(name: &str, quarters: i32, cut: Cut) -> Key {
+type Key = (String, i32, Faces, bool, bool, Style);
+fn key(style: Style, name: &str, quarters: i32, cut: Cut) -> Key {
     let still = cut.faces != Faces::All;
     (
         name.into(),
@@ -86,6 +86,7 @@ fn key(name: &str, quarters: i32, cut: Cut) -> Key {
         cut.faces,
         cut.grounded,
         cut.sway > 0.,
+        style.for_model(name),
     )
 }
 
@@ -98,6 +99,7 @@ const COMMON: [&str; 17] = [
 #[derive(Resource)]
 pub struct Kit {
     pub library: Library,
+    pub style: Style,
     /// Movements of things. Their parts are called main and nut.
     clips: Clips,
     meshes: HashMap<Key, Arc<Vec<Handle<Mesh>>>>,
@@ -108,6 +110,7 @@ impl Kit {
         let root = voxel::assets();
         Ok(Self {
             library: Library::load(&root)?,
+            style: Style::default(),
             clips: Clips::load(&root, "props.txt", &["main", "nut"])?,
             meshes: HashMap::new(),
             cubes: default(),
@@ -118,10 +121,14 @@ impl Kit {
     }
     fn make(&self, name: &str, quarters: i32, cut: Cut) -> Vec<Mesh> {
         let model = self.library.model(name);
+        let build = match self.style.for_model(name) {
+            Style::Smooth => voxel::smooth_meshes,
+            Style::Pixel => voxel::meshes,
+        };
         if cut.faces == Faces::All {
-            voxel::meshes(model, &self.library.palette, cut)
+            build(model, &self.library.palette, cut)
         } else {
-            voxel::meshes(&model.turned(quarters), &self.library.palette, cut)
+            build(&model.turned(quarters), &self.library.palette, cut)
         }
     }
     /// Build everything a round on this map needs before it starts, on several
@@ -141,7 +148,14 @@ impl Kit {
         for (name, look, turns) in theme.models() {
             jobs.extend((0..turns).map(|t| (name.to_owned(), t, look.cut)));
         }
-        jobs.retain(|(n, t, cut)| !self.meshes.contains_key(&key(n, *t, *cut)));
+        let mut needed = std::collections::HashSet::new();
+        jobs.retain(|(n, t, cut)| {
+            let k = key(self.style, n, *t, *cut);
+            !self.meshes.contains_key(&k) && needed.insert(k)
+        });
+        if jobs.is_empty() {
+            return;
+        }
         let next = std::sync::atomic::AtomicUsize::new(0);
         let kit = &*self;
         let done: Vec<_> = std::thread::scope(|s| {
@@ -155,7 +169,7 @@ impl Kit {
                             let Some((name, t, cut)) = jobs.get(i) else {
                                 return out;
                             };
-                            out.push((key(name, *t, *cut), kit.make(name, *t, *cut)));
+                            out.push((key(kit.style, name, *t, *cut), kit.make(name, *t, *cut)));
                         }
                     })
                 })
@@ -177,7 +191,7 @@ impl Kit {
         cut: Cut,
         meshes: &mut Assets<Mesh>,
     ) -> Arc<Vec<Handle<Mesh>>> {
-        let key = key(name, quarters, cut);
+        let key = key(self.style, name, quarters, cut);
         if let Some(m) = self.meshes.get(&key) {
             return m.clone();
         }
@@ -430,6 +444,9 @@ pub fn setup(
     s: Res<Session>,
 ) {
     kit.cubes = glow.material.clone();
+    if s.phase != crate::session::Phase::Menu {
+        kit.style = theme.style;
+    }
     kit.warm(&mut meshes, &theme);
     let r = &s.world.rules;
     let frame = Frame::field([r.width, r.height], 16. / 9.);
@@ -482,7 +499,8 @@ pub fn quality(
     let mut cam = commands.entity(view.camera);
     cam.insert(match q {
         Quality::Low => (Msaa::Off, ShadowFilteringMethod::Hardware2x2),
-        _ => (Msaa::Sample4, ShadowFilteringMethod::Gaussian),
+        Quality::Medium => (Msaa::Off, ShadowFilteringMethod::Hardware2x2),
+        Quality::High => (Msaa::Sample4, ShadowFilteringMethod::Gaussian),
     });
     if q == Quality::Low {
         cam.remove::<Bloom>();

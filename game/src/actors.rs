@@ -101,10 +101,11 @@ impl Mime {
         if let Some((name, tick)) = over {
             pose.cover(&clips.get(name).sample(tick));
         }
+        let blend = if base.0 == "throw" { 2.6 } else { 5. };
         if let Some(old) = &self.old
-            && self.since < 5.
+            && self.since < blend
         {
-            let t = ((self.since + 1.) / 5.).min(1.);
+            let t = ((self.since + 1.) / blend).min(1.);
             pose = old.blend(&pose, t * t * (3. - 2. * t), model);
         }
         self.since += ticks;
@@ -122,10 +123,12 @@ impl Mime {
         }
         self.turn = self.from + way * u * u * (3. - 2. * u);
         self.follow += wrap(self.turn - self.follow) * (1. - 0.75f32.powf(ticks));
-        let drag = wrap(self.follow - self.turn).clamp(-28., 28.);
+        let limit = if base.0 == "push" { 6. } else { 19. };
+        let drag = wrap(self.follow - self.turn).clamp(-limit, limit);
         for (i, p) in model.parts.iter().enumerate() {
             if SOFT.contains(&p.name.as_str()) {
-                pose.turn(i + 1, Vec3::Y * drag)
+                let follow = if p.name == "bow" { 0.25 } else { 1. };
+                pose.turn(i + 1, Vec3::Y * drag * follow)
             }
         }
         pose
@@ -162,6 +165,8 @@ pub struct Body {
     jolt: Jolt,
     /// Seconds after death, for what follows it.
     fallen: bool,
+    anticipate: Vec3,
+    press: f32,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -246,6 +251,39 @@ pub fn draw(
         };
         let goal = if view.waiting.is_some() { 0. } else { goal };
         let mut pose = b.mime.play(&model, clips, base, over, goal, ticks);
+        // A small lean/squeeze responds on the input frame. It cannot move the
+        // feet across a wall or create a speculative bomb. Carry it into the
+        // confirmed walk or placement, even on a frame with a whole tick.
+        let (dir, charge) = a.intent;
+        let onset = a.stance_age < 1. / 60. && matches!(a.stance, Stance::Walk | Stance::Push);
+        let face = if dir != Dir::Stay {
+            dir
+        } else if onset {
+            a.facing
+        } else {
+            Dir::Stay
+        };
+        let ease = 0.52f32.powf(ticks);
+        if face != Dir::Stay {
+            b.anticipate = crate::view::heading(face)
+        } else {
+            b.anticipate *= ease;
+        }
+        if charge || a.deed.is_some_and(|(_, t)| t < 1. / 60.) {
+            b.press = 1.
+        } else {
+            b.press *= ease;
+        }
+        if b.anticipate.length_squared() > 0.0001 || b.press > 0.001 {
+            let force = Quat::from_rotation_y(-b.mime.turn.to_radians()) * b.anticipate;
+            if let Some(part) = model.parts.iter().position(|p| p.name == "body") {
+                pose.turn(
+                    part + 1,
+                    Vec3::new(force.z, 0., -force.x) * 4.5 + Vec3::X * (b.press * 4.),
+                );
+                pose.shift(part + 1, -Vec3::Y * b.press * 0.85);
+            }
+        }
         b.jolt.age += ticks;
         let t = b.jolt.age / 16.;
         if b.jolt.force > 0. && t < 1. && !matches!(a.stance, Stance::Dead | Stance::Win) {

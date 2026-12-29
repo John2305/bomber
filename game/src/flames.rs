@@ -43,7 +43,7 @@ pub fn draw(
     };
     // Where fires overlap, only the strongest is drawn: real fire before
     // pollen, the middle before an arm, the youngest first.
-    let rank = |f: &FlameView| (!f.quick, f.dir == Dir::Stay, -f.age);
+    let rank = |f: &FlameView| (!f.quick, f.dir == Dir::Stay, -f.age, f.bomb);
     let top: Vec<&FlameView> = shown
         .iter()
         .copied()

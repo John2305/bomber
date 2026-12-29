@@ -178,6 +178,13 @@ impl Session {
     }
     /// A menu without reading any file.
     pub fn with(r: Rules, language: Labels, bots: Vec<Bot>, seed: u64) -> Self {
+        let mut language = language;
+        let labels = crate::voxel::assets().join("i18n/zh.toml");
+        if let Ok(text) = std::fs::read_to_string(labels)
+            && let Ok(extra) = toml::from_str::<Labels>(&text)
+        {
+            language.extend(extra);
+        }
         let characters = language["characters"]
             .split('|')
             .map(str::to_owned)
@@ -374,6 +381,17 @@ impl Session {
         }
         self.events.extend_from_slice(&self.world.events);
     }
+    pub(crate) fn layouts(&self) -> [usize; 2] {
+        let mut human = self
+            .input
+            .iter()
+            .enumerate()
+            .filter_map(|(i, &bot)| (bot == 0).then_some(i));
+        match (human.next(), human.next()) {
+            (Some(seat), None) => [seat; 2],
+            _ => [0, 1],
+        }
+    }
     fn step(&mut self) {
         self.previous.clone_from(&self.world);
         if self.playback {
@@ -388,16 +406,9 @@ impl Session {
             }
             return;
         }
-        let host = self.host.as_mut().unwrap().get_mut().unwrap();
         // One keyboard player may use either layout.
-        let human: Vec<_> = (0..self.input.len())
-            .filter(|&i| self.input[i] == 0)
-            .collect();
-        let owner = if human.len() == 1 {
-            [human[0]; 2]
-        } else {
-            [0, 1]
-        };
+        let owner = self.layouts();
+        let host = self.host.as_mut().unwrap().get_mut().unwrap();
         let actions = self.keys.read(owner, self.input.len());
         self.record
             .actions

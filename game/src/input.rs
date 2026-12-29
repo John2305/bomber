@@ -51,6 +51,22 @@ impl Keyboard {
             }
         }
     }
+    /// Visual intent before the next simulation step. Reading it consumes nothing.
+    pub fn intent(&self, layouts: [usize; 2], seat: usize) -> (Dir, bool) {
+        let mut dir = Dir::Stay;
+        let mut bomb = false;
+        for (which, action) in self.fresh.iter().filter_map(|&key| meaning(key)) {
+            if layouts[which] != seat {
+                continue;
+            }
+            if action == Dir::Stay {
+                bomb = true
+            } else {
+                dir = action
+            }
+        }
+        (dir, bomb)
+    }
     /// Forget pending presses. Held keys stay held.
     pub fn flush(&mut self) {
         self.fresh.clear()

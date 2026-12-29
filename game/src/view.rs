@@ -56,6 +56,8 @@ pub struct ActorView {
     /// The stance below any act, for blending legs and arms.
     pub stance: Stance,
     pub stance_age: f32,
+    /// A key can arrive before a tick. Only pose the upper body until it runs.
+    pub intent: (Dir, bool),
     /// Latest act and the time since, however long ago.
     pub deed: Option<(Deed, f32)>,
     /// Cells covered on foot since the start of the round.
@@ -244,6 +246,7 @@ impl Session {
         let now = self.now();
         let since = |tick: u32| ((now - tick as f64).max(0.)) as f32 / rate;
         let cells = |p: Point| Vec2::new(p[0] as f32, p[1] as f32) / unit;
+        let layouts = self.layouts();
         let actors = w
             .players
             .iter()
@@ -265,7 +268,18 @@ impl Session {
                     Some((Deed::Throw, t)) => (Pose::Throw, t),
                     None => (stance, p.stance_since),
                 };
+                let intent = if self.phase == Phase::Play
+                    && !self.paused
+                    && !self.playback
+                    && p.alive
+                    && self.input[p.seat] == 0
+                {
+                    self.keys.intent(layouts, p.seat)
+                } else {
+                    (Dir::Stay, false)
+                };
                 ActorView {
+                    intent,
                     seat: p.seat,
                     role: self.roles[p.seat],
                     at: cells(q.pos).lerp(cells(p.pos), alpha),
@@ -286,11 +300,23 @@ impl Session {
             .map(|b| bomb(b, old.bombs.iter().find(|v| v.id == b.id), w, alpha))
             .collect();
         // Flames keep fading in the frozen board after the decision.
-        let fade = |left: u32| (left as f32 - alpha).max(0.) / rate;
+        let elapsed = alpha + self.after as f32;
+        // Casualties are decided *before* cooling. The last damaging step
+        // has already vanished from the new board, but still belongs to this
+        // interpolation interval. Thorns clear their cells before casualties.
+        let fade = |left: u32| (left as f32 + 1. - elapsed).max(0.) / rate;
+        let ending = old
+            .flames
+            .iter()
+            .filter(|f| f.left == 1 && old.tick + 1 == w.tick && w.tile(f.at) != Tile::Thorn)
+            .map(|f| (f, 0));
         let flames: Vec<_> = w
             .flames
             .iter()
-            .map(|f| FlameView {
+            .map(|f| (f, f.left))
+            .chain(ending)
+            .filter(|(_, left)| self.after == 0. || fade(*left) > 0.)
+            .map(|(f, left)| FlameView {
                 bomb: f.bomb,
                 owner: f.owner,
                 quick: f.quick,
@@ -298,13 +324,20 @@ impl Session {
                 dir: f.dir,
                 reach: f.reach,
                 tip: f.tip,
-                age: ((r.flame - 1).saturating_sub(f.left) as f32 + alpha) / rate,
-                left: fade(f.left),
+                age: ((r.flame - 1).saturating_sub(left) as f32 + elapsed) / rate,
+                left: fade(left),
             })
             .collect();
         let tiles: Vec<_> = (-1..=r.height)
             .flat_map(|y| (-1..=r.width).map(move |x| [x, y]))
-            .map(|p| (p, w.tile(p)))
+            .map(|p| {
+                let tile = w.tile(p);
+                if self.after > 0. && tile == Tile::Burning && !flames.iter().any(|f| f.at == p) {
+                    (p, Tile::Floor)
+                } else {
+                    (p, tile)
+                }
+            })
             .collect();
         let burning = tiles
             .iter()

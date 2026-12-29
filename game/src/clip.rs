@@ -325,6 +325,45 @@ mod tests {
         assert_eq!(props.get("blaze").length, 18.);
     }
 
+    #[test]
+    fn push_keeps_the_bow_clear_of_the_hair() {
+        let library = Library::load(&assets()).unwrap();
+        let m = library.model("tide");
+        let names = names(m);
+        let clips = Clips::load(&assets(), "tide.txt", &names).unwrap();
+        let index = |name| names.iter().position(|&n| n == name).unwrap();
+        let (bow, hair, head) = (index("bow"), index("hair"), index("head"));
+        let (a, b) = (&m.parts[bow], &m.parts[hair]);
+        let mut worst = [0; 3];
+        for tick in 0..72 {
+            for (i, yaw) in [-26., 0., 26.].into_iter().enumerate() {
+                let mut p = clips.get("push").sample(tick as f32 * 0.5);
+                p.turn(head + 1, Vec3::Y * yaw);
+                // Both hang from the torso. Express the bow's occupied voxel
+                // centres in the moving hair's local grid.
+                let part = |id| p.part(m, id).unwrap().compute_affine();
+                let relative = (part(head) * part(hair)).inverse() * part(bow);
+                let mut hits = 0;
+                for y in 0..a.size[1] {
+                    for z in 0..a.size[2] {
+                        for x in 0..a.size[0] {
+                            if a.cell([x, y, z]) == 0 {
+                                continue;
+                            }
+                            let local =
+                                (Vec3::new(x as f32, y as f32, z as f32) + 0.5 - a.pivot) / TILE;
+                            let grid = relative.transform_point3(local) * TILE + b.pivot;
+                            hits += usize::from(b.cell(grid.floor().as_ivec3().to_array()) != 0);
+                        }
+                    }
+                }
+                worst[i] = worst[i].max(hits);
+            }
+        }
+        println!("Max bow centres inside the hair during a push {worst:?}");
+        assert_eq!(worst, [0; 3]);
+    }
+
     /// While the body moves on by its stride, the standing foot stays put.
     #[test]
     fn feet_do_not_slide() {

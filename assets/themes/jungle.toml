@@ -4,6 +4,8 @@
 # A name that stands in a list twice is picked twice as often, "" is nothing.
 # The size of the models and which way they face: assets/voxel/README.md.
 
+style = "smooth"
+
 [ground]
 # Tiles where x + y is even, and the others.
 even = ["ground_grass_a", "ground_grass_b"]
