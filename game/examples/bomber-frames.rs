@@ -28,6 +28,8 @@ use bomber_core::Rules;
 use bomber_game::sound::Print;
 #[path = "fixture/duel.rs"]
 mod duel;
+#[path = "fixture/handling.rs"]
+mod handling;
 #[path = "fixture/raw.rs"]
 mod raw;
 #[path = "fixture/stress.rs"]
@@ -36,7 +38,7 @@ use bomber_game::{DisplayPlugin, Target, menu::Page, menu::Row, session::Session
 use std::{path::PathBuf, time::Duration};
 
 /// Pictures before the clock starts, while fonts and models arrive.
-const WARM: u32 = 6;
+const WARM: u32 = 18;
 
 /// Keys with the time they go down and come up.
 type Script = Vec<(f64, KeyCode, f64)>;
@@ -71,10 +73,24 @@ fn rules(change: impl FnOnce(&mut Rules)) -> Rules {
     change(&mut r);
     r
 }
+/// Apply the selected board before a driver sees its first round message.
+fn choose_board(s: &mut Session) {
+    let args: Vec<_> = std::env::args().collect();
+    if let Some(pair) = args.windows(2).find(|p| p[0] == "--map") {
+        match pair[1].as_str() {
+            // The original fixture can override box counts and pickups.
+            "jungle" | "jungle_pixel" => s.map.clone_from(&pair[1]),
+            id => s
+                .select_map(id, args.iter().any(|a| a == "--wide"))
+                .expect("Installed map"),
+        }
+    }
+}
 /// A match between two people, starting with the countdown.
 fn board(r: Rules, seed: u64) -> Session {
     let text = std::fs::read_to_string("config/zh.toml").expect("Run it from an installation");
     let mut s = Session::with(r, toml::from_str(&text).unwrap(), vec![], seed - 1);
+    choose_board(&mut s);
     s.staged = true;
     s.pages = vec![(Page::Title, 0), (Page::Setup, 0)];
     s.point(Row::Begin);
@@ -90,6 +106,7 @@ fn scene(name: &str, option: &str, seed: u64) -> (Session, Script, f64) {
     let menu = |keys: &[KeyCode]| {
         let mut s = Session::new(None);
         s.settings = default();
+        choose_board(&mut s);
         for &k in keys {
             s.key(k, true, false);
             s.key(k, false, false);
@@ -101,13 +118,64 @@ fn scene(name: &str, option: &str, seed: u64) -> (Session, Script, f64) {
     match name {
         "title" => (menu(&[]), vec![], 1.5),
         "setup" => (menu(&[Enter]), vec![], 1.5),
+        "maps" => {
+            let mut s = menu(&[Enter, ArrowUp, Enter]);
+            let mut script = vec![];
+            let mut time = 0.85;
+            for _ in 0..s.maps.len() {
+                script.push((time, ArrowRight, time + 0.06));
+                time += 1.17;
+            }
+            for key in [ArrowLeft, Enter] {
+                script.push((time, key, time + 0.06));
+                time += 0.72;
+            }
+            s.cues.clear();
+            (s, script, 0.)
+        }
         "options" => (menu(&[ArrowDown, Enter]), vec![], 1.5),
         "help" => (menu(&[ArrowDown, ArrowDown, Enter]), vec![], 1.5),
         "count" => (board(rules(|_| ()), 5), vec![], 1.1),
         "opening" => (board(rules(|_| ()), 5), vec![], GO + 0.2),
         "replay" => (Session::new(Some(option.as_ref())), vec![], GO),
         "stress" => (stress::session(), vec![], 0.),
+        "keys80" | "keys96" | "keys112" | "keys128" => {
+            let (r, script) = handling::route(name[4..].parse().unwrap(), GO);
+            (board(r, 5), script, GO - 0.2)
+        }
         "basic" | "duel" => duel::round(name == "duel", seed),
+        // First to five, with alternate winners and one simultaneous fall.
+        "series" | "skip" => {
+            let mut script = Vec::new();
+            for i in 0..10 {
+                let t = GO + i as f64 * 4.95;
+                for key in [Space, Enter] {
+                    if i == 0 || (key == Space) == (i % 2 == 0) {
+                        script.push((t, key, t + 0.05));
+                    }
+                }
+            }
+            if name == "skip" {
+                script.push((GO + 2.86, Enter, GO + 3.45));
+            }
+            let r = rules(|r| {
+                r.quick = 0;
+                r.fuse = 120;
+                r.wins = 5;
+            });
+            (board(r, 5), script, 0.)
+        }
+        "thirty" | "timeout" => {
+            let r = rules(|r| {
+                r.minutes = 1;
+                r.shrink = false;
+            });
+            (
+                board(r, 5),
+                vec![],
+                if name == "thirty" { 31.8 } else { 61.85 },
+            )
+        }
         // All four directions around a pillar, both characters.
         "walk" => {
             let lap = |t: f64, k: [KeyCode; 4]| {
@@ -231,7 +299,8 @@ fn press(
     *step = TimeUpdateStrategy::ManualDuration(Duration::from_secs_f64(dt));
     film.clock += dt;
     let now = film.clock;
-    let due: Vec<_> = film.script.iter().filter(|k| k.0 <= now).copied().collect();
+    let mut due: Vec<_> = film.script.iter().filter(|k| k.0 <= now).copied().collect();
+    due.sort_by(|a, b| a.0.total_cmp(&b.0));
     film.script.retain(|k| k.0 > now);
     for (_, key_code, down) in due {
         keys.write(KeyboardInput {
@@ -286,7 +355,7 @@ fn capture(
     }
     if film.shown == WARM {
         println!(
-            "{} / six initial frames in {:.3}s",
+            "{} / {WARM} initial frames in {:.3}s",
             adapter.name,
             film.start.elapsed().as_secs_f32()
         );
@@ -413,8 +482,12 @@ fn main() {
             .unwrap_or(120),
     );
     let number = |name: &str| option(name).map(|v| v.parse::<f64>().expect("A number"));
-    if let Some(map) = option("--map") {
-        session.map = map;
+    // A replay identifies its own board. Only the original has a second skin.
+    if (name == "stress" || session.playback)
+        && session.world.rules.map_id() == "jungle"
+        && option("--map").as_deref() == Some("jungle_pixel")
+    {
+        session.map = "jungle_pixel".into()
     }
     if let Some(q) = option("--quality") {
         use bomber_game::settings::Quality;

@@ -157,7 +157,7 @@ pub enum Mode {
     Live,
     /// Bots on display. The round waits, the display does not.
     Watch,
-    /// No display. Wait as long as needed, up to a generous limit.
+    /// No display. Wait for each response even after its acceptance deadline.
     Offline,
     /// No display and the limit of live play.
     Strict,
@@ -484,7 +484,15 @@ impl Match {
                 }
             }
         }
-        matches!(self.mode, Mode::Live) || !self.seats.iter().any(Seat::thinking)
+        // A late decision has already missed its slot, but the peer still owes
+        // a reply. Simulating ticks now would skip observations, potentially
+        // for entire rounds on a busy host. Keep polling until it answers or
+        // exits. A live game must continue to accept local input immediately.
+        match self.mode {
+            Mode::Live => true,
+            Mode::Watch => !self.seats.iter().any(Seat::thinking),
+            Mode::Offline | Mode::Strict => self.seats.iter().all(|s| s.waiting.is_none()),
+        }
     }
     pub fn step(&mut self, w: &mut World, human: &[Action]) -> Vec<Action> {
         while !self.ready(w) {

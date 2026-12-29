@@ -1,0 +1,33 @@
+# Small stars circling the players after a draw.
+model orbit
+part main
+joint 0 0 0
+pivot 4.5 4.5 1
+size 9 9 2
+layer 0
+..y...y..
+..X...X..
+layer 1
+..yyyyy..
+..XXyXX..
+layer 2
+...yXy...
+...XXX...
+layer 3
+..yXXXy..
+..XXWXX..
+layer 4
+.yXXXXXy.
+.XXWWWXX.
+layer 5
+yyXXXXXyy
+XXXWWWXXX
+layer 6
+...yXy...
+...XWX...
+layer 7
+....X....
+....X....
+layer 8
+....y....
+....X....

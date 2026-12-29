@@ -215,7 +215,8 @@ pub fn follow(
     mut sun: Query<&mut Transform, With<DirectionalLight>>,
     mut last: Local<Option<(String, bool)>>,
 ) {
-    let staged = s.phase == crate::session::Phase::Menu;
+    let staged =
+        s.phase == crate::session::Phase::Menu || s.page() == Some(crate::menu::Page::Result);
     if last
         .as_ref()
         .is_some_and(|(id, menu)| id == &s.map && staged == *menu)
@@ -223,8 +224,8 @@ pub fn follow(
         return;
     }
     *last = Some((s.map.clone(), staged));
-    if theme.id != s.map {
-        match Theme::load(&s.map) {
+    if theme.id != s.theme_id() {
+        match Theme::load(s.theme_id()) {
             Ok(t) if t.missing(&kit).is_empty() => *theme = t,
             Ok(t) => {
                 let names = t.missing(&kit).join(", ");

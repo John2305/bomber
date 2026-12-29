@@ -14,7 +14,8 @@
 - **开局不磨蹭。** 每人头四颗是种子荚，一秒就开，只炸箱子，不伤人。
 - **电脑玩家是单独的程序。** 它看到的跟人在屏幕上看到的一样多，用一套很短的文字协议回答按什么键。用什么语言写都行。
 
-菜单现在只有中文。更多地图（每张有自己的花样）、英文和日文菜单正在做。BOMBER 是暂时的名字。
+现在有三张地图，还有七张在做，每张有自己的花样。夜班邮局里，隔着同一个柜台连扔两颗，第二颗会借着第一颗再跳过一排。
+菜单现在只有中文，英文和日文正在做。BOMBER 是暂时的名字。
 
 | | |
 |---|---|
@@ -22,12 +23,14 @@
 | 标题 | 一颗引爆一颗 |
 | ![扔到半空](docs/images/throw.jpg) | ![结果](docs/images/result.jpg) |
 | 扔过石柱，落点有标记 | 一场打完 |
-| ![方块丛林](docs/images/pixel.jpg) | ![对战设置](docs/images/setup.jpg) |
-| 第二张地图：同一片丛林，方块堆的 | 开打之前 |
+| ![方块丛林](docs/images/pixel.jpg) | ![夜班邮局](docs/images/post_office.jpg) |
+| 同一片丛林，方块堆的 | 夜班邮局 |
+| ![选地图](docs/images/maps.jpg) | ![对战设置](docs/images/setup.jpg) |
+| 选地图 | 开打之前 |
 
 ## 怎么玩起来（Windows）
 
-到 [Releases](../../releases) 下载 `BOMBER-v0.2.0-windows.zip`，解压，双击 `bomber-game.exe`。标题画面按两下回车，就跟电脑开打。
+到 [Releases](../../releases) 下载 `BOMBER-v0.3.0-windows.zip`，解压，双击 `bomber-game.exe`。标题画面按两下回车，就跟电脑开打。
 想两个人打，在对战设置里把右边的「谁来玩」改成「键盘」。
 
 自己编译：装好 [Rust](https://rustup.rs/) 1.100.1（MSVC 工具链），在仓库文件夹里用 PowerShell 运行：
@@ -74,7 +77,8 @@ target/release/bomber-game.exe
 - [模型和动作](assets/voxel/README.md)都是文字文件，改一个字母，就有一个方块换颜色。圆润的丛林和方块的丛林用的是同一份文字，
   只是表面的做法不同。
 - 所有的声音和音乐都是仓库里的[程序](tools/sound/README.md)算出来的，没有录音。
-- 一张地图是一个[文件](assets/themes/jungle.toml)，写着用哪些模型、什么光、什么颜色。
+- 一张地图是两个文件：一个写[布局](config/maps/post_office.toml)，一个写[模型、光和颜色](assets/themes/post_office.toml)。
+  怎么做一张、怎么拿掉一张，见[说明](docs/maps.md)。
 
 `core/` 规则，`protocol/` 跟电脑玩家说话，`runner/` 不开画面的对战，`bot-basic/` 电脑玩家的例子，`game/` 游戏本体，
 `assets/` 模型、地图和声音，`tools/` 做模型和声音的小程序。

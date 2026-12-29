@@ -4,7 +4,7 @@ use crate::{
     clip::{Clip, Clips, Pose},
     effects::Cloud,
     scene::{Kit, Look, Props, Rig, Roster},
-    session::{LEAD, Phase},
+    session::{LEAD, Phase, Session},
     shade::Glow,
     view::{ActorView, Happening, Snapshot},
     voxel::{Model, TILE, assets},
@@ -101,7 +101,11 @@ impl Mime {
         if let Some((name, tick)) = over {
             pose.cover(&clips.get(name).sample(tick));
         }
-        let blend = if base.0 == "throw" { 2.6 } else { 5. };
+        let blend = match playing {
+            (_, "kick") => 2.,
+            ("throw", _) => 2.6,
+            _ => 5.,
+        };
         if let Some(old) = &self.old
             && self.since < blend
         {
@@ -171,6 +175,7 @@ pub struct Body {
 
 #[allow(clippy::too_many_arguments)]
 pub fn draw(
+    s: Res<Session>,
     view: Res<Snapshot>,
     moves: Res<Moves>,
     mut happenings: MessageReader<Happening>,
@@ -249,7 +254,14 @@ pub fn draw(
             Stance::Win => 0.,
             _ => degrees(a.facing),
         };
-        let goal = if view.waiting.is_some() { 0. } else { goal };
+        let dazed = matches!(view.phase, Phase::Over | Phase::Break)
+            && s.world.result.as_ref().is_some_and(|r| r.winner.is_none())
+            && a.stance != Stance::Dead;
+        let goal = if view.waiting.is_some() || dazed {
+            0.
+        } else {
+            goal
+        };
         let mut pose = b.mime.play(&model, clips, base, over, goal, ticks);
         // A small lean/squeeze responds on the input frame. It cannot move the
         // feet across a wall or create a speculative bomb. Carry it into the
@@ -297,9 +309,19 @@ pub fn draw(
             let squash = 0.1 * bend * (t * 9.).cos();
             pose.stretch(0, Vec3::new(1. + squash, 1. - squash, 1. + squash));
         }
+        if dazed {
+            let wobble = (view.clock * 8.).sin() * if a.seat == 0 { 1. } else { -1. };
+            for (j, p) in model.parts.iter().enumerate() {
+                match p.name.as_str() {
+                    "head" => pose.turn(j + 1, Vec3::new(-8., 5. * wobble, 16. * wobble)),
+                    "dizzy" => pose.stretch(j + 1, Vec3::new(1., 1., 0.2)),
+                    _ => (),
+                }
+            }
+        }
         glance(&model, &mut pose, b.mime.turn);
         let rig = roster.get(key(a)).clone();
-        let at = view.ground(a.at, 0.);
+        let at = view.ground(a.at, 0.) + fall_offset(&view, a);
         props.put(rig.root, stand(at, b.mime.turn, LEAN));
         props.pose(&rig, &pose);
         if view.debug {
@@ -318,6 +340,75 @@ pub fn draw(
         }
     }
 }
+
+/// A fall occupies more space than standing. Slide the landing inward
+/// as the body turns, keeping the head on the floor inside the hedge.
+fn fall_offset(view: &Snapshot, a: &ActorView) -> Vec3 {
+    if a.stance != Stance::Dead
+        || (a.role % 2 == 1 && view.actors.iter().any(|v| v.stance != Stance::Dead))
+    {
+        return Vec3::ZERO;
+    }
+    let turn = stand(Vec3::ZERO, degrees(a.facing), LEAN);
+    let head = a.at + (turn.rotation * Vec3::new(0., 0.29, -0.85)).xz();
+    let edge = Vec2::new(view.size[0] as f32, view.size[1] as f32);
+    let padding = Vec2::splat(0.47);
+    let shift = head.clamp(padding, edge - padding) - head;
+    let t = ((a.stance_age * 60. - 9.) / 15.).clamp(0., 1.);
+    Vec3::new(shift.x, 0., shift.y) * (t * t * (3. - 2. * t))
+}
+
+/// Three small stars spin one way over the first player and the other
+/// way over the second. This also covers a time draw with two survivors.
+pub fn dazed(
+    s: Res<Session>,
+    view: Res<Snapshot>,
+    mut props: Props,
+    mut stars: Local<Roster<(usize, u8), Entity>>,
+) {
+    let tie = matches!(view.phase, Phase::Over | Phase::Break)
+        && s.world.result.as_ref().is_some_and(|r| r.winner.is_none());
+    if !tie {
+        stars.sync(&mut props, &[], |_, _| unreachable!());
+        return;
+    }
+    let pairs: Vec<_> = view
+        .actors
+        .iter()
+        .flat_map(|a| (0..3).map(move |i| (a.seat, i)))
+        .collect();
+    stars.sync(&mut props, &pairs, |props, _| {
+        props.thing("orbit", 0, Look::LIGHT, Transform::default())
+    });
+    let t = s.after as f32 / s.world.rules.tick_rate as f32;
+    for a in &view.actors {
+        let down = a.stance == Stance::Dead;
+        let mut center = view.ground(a.at, if down { 0.85 } else { 1.56 });
+        if down {
+            // The fallen clip puts the head behind the feet.
+            let turn = stand(Vec3::ZERO, degrees(a.facing), LEAN);
+            center +=
+                turn.rotation * Vec3::new(0., 0., -0.76) - Vec3::Z * 0.30 + fall_offset(&view, a);
+        }
+        for i in 0..3 {
+            let side = if a.seat == 0 { 1. } else { -1. };
+            let angle = side * (7. * t + std::f32::consts::TAU * i as f32 / 3.);
+            let spot = center
+                + Vec3::new(
+                    0.55 * angle.cos(),
+                    0.14 * (2. * angle).sin(),
+                    0.37 * angle.sin(),
+                );
+            let turn = Quat::from_rotation_x(-1.1) * Quat::from_rotation_z(angle);
+            let grow = (t * 8.).clamp(0.001, 1.) * (1. + angle.sin() * 0.24);
+            let place = Transform::from_translation(spot)
+                .with_rotation(turn)
+                .with_scale(Vec3::splat(grow));
+            props.put(*stars.get((a.seat, i)), place);
+        }
+    }
+}
+
 /// Clip and tick for the whole body, and what lies over it.
 fn choose(
     a: &ActorView,
@@ -337,6 +428,9 @@ fn choose(
     let tick = a.stance_age * 60.;
     let walk = |c: &Clip| a.travel * TILE / c.stride * c.length;
     let base = match a.stance {
+        Stance::Dead if a.role % 2 == 1 && view.actors.iter().all(|v| v.stance == Stance::Dead) => {
+            return (("tumble", tick), None);
+        }
         Stance::Dead => return (("die", tick), None),
         Stance::Win => return (("win", tick), None),
         Stance::Push => ("push", tick),

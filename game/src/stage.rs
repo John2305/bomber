@@ -106,6 +106,7 @@ pub fn draw(
     }
     // Who stands where, as chosen on the page.
     let wanted: Vec<(usize, Vec3, f32)> = match set {
+        Set::Menu if s.page() == Some(Page::Maps) => Vec::new(),
         Set::Menu => [(-3.25, 24.), (3.25, -24.)]
             .iter()
             .zip(&s.roles)
@@ -116,7 +117,14 @@ pub fn draw(
             .iter()
             .enumerate()
             .map(|(seat, &role)| {
-                if Some(seat) == first {
+                if first.is_none() {
+                    let side = if seat == 0 { -1. } else { 1. };
+                    (
+                        role,
+                        Vec3::new(winner.x - 0.6 + side * 1.13, 0., winner.y + 0.1),
+                        -side * 17.,
+                    )
+                } else if Some(seat) == first {
                     (role, Vec3::new(winner.x, now.rise, winner.y), 8.)
                 } else {
                     (role, Vec3::new(winner.x - 2.05, 0., winner.y + 0.1), 18.)
@@ -158,10 +166,8 @@ pub fn draw(
             }
         };
         let mut pose = mime.play(&rig.model, clips, base, None, turn, dt * 60.);
-        if matches!(set, Set::Podium(Some(w)) if w != i)
-            && let Some(eyes) = rig.model.parts.iter().position(|p| p.name == "dizzy")
-        {
-            pose.stretch(eyes + 1, Vec3::new(1., 1., 0.2));
+        if matches!(set, Set::Podium(_)) && !wins {
+            sit(&rig.model, &mut pose, if i == 0 { 1. } else { -1. }, clock);
         }
         props.put(rig.root, stand(at, mime.turn, 0.));
         props.pose(rig, &pose);
@@ -182,6 +188,33 @@ pub fn draw(
         }
     }
 }
+
+/// A low seat and a rocking head. The heels, rather than the soles, meet
+/// the ground. In a tie both look up and sway in opposite directions.
+fn sit(model: &crate::voxel::Model, pose: &mut crate::clip::Pose, direction: f32, time: f32) {
+    let roll = direction * (time * 4.5).sin();
+    pose.shift(0, -Vec3::Y * 5.8);
+    for (j, p) in model.parts.iter().enumerate() {
+        let i = j + 1;
+        let side = if p.name.ends_with("_l") { 1. } else { -1. };
+        match p.name.as_str() {
+            "leg_l" | "leg_r" => {
+                pose.turn(i, Vec3::new(-83., side * 10., 0.));
+                pose.shift(i, Vec3::new(side * 0.5, 0., 4.));
+            }
+            "arm_l" | "arm_r" => pose.turn(i, Vec3::new(-25., 0., 18. * side)),
+            "body" => pose.turn(i, Vec3::new(-8., 0., 3.5 * roll)),
+            "head" => pose.turn(
+                i,
+                Vec3::new(1. + (time * 9.).cos() * 4., -5. * roll, 8. * roll),
+            ),
+            "dizzy" => pose.stretch(i, Vec3::new(1., 1., 0.2)),
+            "skirt" => pose.stretch(i, Vec3::new(1.08, 0.81, 1.06)),
+            _ => (),
+        }
+    }
+}
+
 fn furnish(now: &mut Scenery, set: Set, theme: &Theme, props: &mut Props) {
     let list = match set {
         Set::Menu => &theme.stage.menu,
@@ -189,7 +222,8 @@ fn furnish(now: &mut Scenery, set: Set, theme: &Theme, props: &mut Props) {
     };
     let foot = props.kit.library.model(&list[0].model);
     now.rise = foot.parts[0].size[1] as f32 / TILE - foot.parts[0].pivot.y / TILE;
-    for p in list {
+    // The first prop is the pedestal. Nobody gets it in a draw.
+    for p in list.iter().skip(usize::from(set == Set::Podium(None))) {
         let at = Vec3::new(p.x, 0., p.z);
         let place = Transform::from_translation(at);
         if p.clip.is_empty() {

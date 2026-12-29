@@ -20,13 +20,16 @@ use std::{
     time::SystemTime,
 };
 
+mod boards;
+mod chains;
+
 pub type Labels = BTreeMap<String, String>;
 
 /// Most ticks made up for in one frame at normal speed. After a longer hitch
 /// the round goes on from where it was.
 const CATCH_UP: f64 = 5.;
 /// Seconds between a decided round and the next one.
-pub const BREAK: f64 = 2.8;
+pub const BREAK: f64 = 0.82;
 /// Seconds before the end of a match can be skipped, and until it gives way to
 /// the result.
 const SHOWN: f64 = 0.8;
@@ -36,7 +39,7 @@ pub const LEAD: f64 = 2.4;
 pub const BEAT: f64 = 0.72;
 /// How long time runs slower after the deciding hit, in real seconds, and how
 /// slow it gets.
-const SLOW: f64 = 0.7;
+const SLOW: f64 = 0.4;
 const SLOWEST: f64 = 0.3;
 
 const SETTINGS: &str = "settings.toml";
@@ -73,6 +76,7 @@ pub struct Tally {
     pub pickups: u32,
     pub kicks: u32,
     pub throws: u32,
+    pub chain: u32,
 }
 
 #[derive(Resource)]
@@ -87,9 +91,11 @@ pub struct Session {
     pub phase: Phase,
     pub paused: bool,
     pub settings: Settings,
-    /// Chosen map, a file of `assets/themes`, and all there are.
+    /// Chosen board (including a possible layout suffix), and installed choices.
     pub map: String,
     pub maps: Vec<String>,
+    /// Draw once per match, never change the board between rounds.
+    pub random_map: bool,
     /// Set when the program should end.
     pub quit: bool,
     pub debug: bool,
@@ -107,6 +113,9 @@ pub struct Session {
     pub staged: bool,
     /// Real seconds since the deciding hit.
     decided: Option<f64>,
+    focus: Vec2,
+    skip_lead: bool,
+    chains: chains::Chains,
     /// Changes with every board, also when a round is restarted.
     pub serial: u64,
     pub score: Vec<u32>,
@@ -160,7 +169,7 @@ impl Session {
         s.store = Some("replays".into());
         s.settings = Settings::load(Path::new(SETTINGS));
         s.staged = true;
-        s.maps = crate::theme::list();
+        s.maps = boards::installed(&s.world.rules);
         // One person at the keyboard meets a bot unless they choose otherwise.
         if !s.bots.is_empty() {
             s.input[1] = 1;
@@ -170,6 +179,7 @@ impl Session {
             s.pages.clear();
             s.phase = Phase::Loading;
             (s.seed, s.rotation) = (record.seed, rotation);
+            s.map = boards::choice(&settings);
             s.world = Arena::new(settings, record.seed, rotation);
             s.previous = s.world.clone();
             s.record = record;
@@ -201,8 +211,9 @@ impl Session {
             phase: Phase::Menu,
             paused: false,
             settings: Settings::default(),
-            map: "jungle".into(),
+            map: boards::choice(&r),
             maps: vec!["jungle".into()],
+            random_map: false,
             quit: false,
             debug: false,
             speed: 1,
@@ -213,6 +224,9 @@ impl Session {
             lead: 0.,
             staged: false,
             decided: None,
+            focus: Vec2::ZERO,
+            skip_lead: false,
+            chains: chains::Chains::default(),
             serial: 0,
             score: vec![0; n],
             notes: vec![String::new(); n],
@@ -245,11 +259,26 @@ impl Session {
     }
     /// Start a match with the choices of the menu.
     pub(crate) fn begin(&mut self) {
+        if self.random_map
+            && let Err(e) = self.draw_map()
+        {
+            report(&e);
+            self.error = Some("error");
+            return;
+        }
+        let mut r = self.world.rules.clone();
+        if self.store.is_some()
+            && let Err(e) = self.prepare_map(&mut r)
+        {
+            report(&e);
+            self.error = Some("error");
+            return;
+        }
         self.seed = self.seed.wrapping_add(1);
         self.rotation = 0;
         self.score.fill(0);
         self.tally.fill(Tally::default());
-        self.new_round(self.world.rules.clone(), true);
+        self.new_round(r, true);
     }
     /// The same match, or the same replay, once more.
     pub(crate) fn again(&mut self) {
@@ -257,6 +286,7 @@ impl Session {
             return self.begin();
         }
         self.world = Arena::new(self.world.rules.clone(), self.seed, self.rotation);
+        self.score.fill(0);
         self.tally.fill(Tally::default());
         self.reset();
     }
@@ -306,6 +336,9 @@ impl Session {
         self.after = 0.;
         self.lead = 0.;
         self.decided = None;
+        self.skip_lead = false;
+        self.chains = chains::Chains::default();
+        self.keys.flush();
     }
     fn next_round(&mut self, r: Rules, reset: bool) {
         self.seed = self.seed.wrapping_add(1);
@@ -319,6 +352,8 @@ impl Session {
         }
         self.host = None;
         let r = if self.playback {
+            self.random_map = false;
+            self.map = boards::choice(&self.base);
             self.base.clone()
         } else {
             self.world.rules.clone()
@@ -339,6 +374,13 @@ impl Session {
         let now = &self.world.rules;
         let old = &self.base;
         let base = r.clone();
+        if self.store.is_some()
+            && let Err(e) = self.prepare_map(&mut r)
+        {
+            report(&e);
+            self.error = Some("error");
+            return;
+        }
         if now.wins != old.wins {
             r.wins = now.wins
         }
@@ -354,7 +396,11 @@ impl Session {
         self.base = base;
         self.error = None;
         match self.phase {
-            Phase::Menu => self.world = Arena::new(r, self.seed, 0),
+            Phase::Menu => {
+                self.world = Arena::new(r, self.seed, 0);
+                self.previous = self.world.clone();
+                self.serial += 1;
+            }
             // This round already counts.
             Phase::Break => self.next_round(r, true),
             _ => self.new_round(r, true),
@@ -375,9 +421,24 @@ impl Session {
                 _ => (),
             }
         }
-        let fell = self.world.events.iter().any(|e| e.kind == EventKind::Death);
-        if self.staged && fell && self.decided.is_none() {
-            self.decided = Some(0.);
+        self.chains
+            .observe(&self.previous, &self.world, &mut self.tally);
+        if self.staged && self.decided.is_none() {
+            let mut hits = 0;
+            let mut midpoint = Vec2::ZERO;
+            for e in self
+                .world
+                .events
+                .iter()
+                .filter(|e| e.kind == EventKind::Death)
+            {
+                hits += 1;
+                midpoint += Vec2::new(e.px as f32, e.py as f32);
+            }
+            if hits != 0 {
+                self.focus = midpoint / (hits * self.world.rules.unit) as f32;
+                self.decided = Some(0.);
+            }
         }
         self.events.extend_from_slice(&self.world.events);
     }
@@ -403,6 +464,10 @@ impl Session {
             {
                 self.phase = Phase::Over;
                 self.winner = self.world.result.as_ref().and_then(|v| v.winner);
+                // Replays hold exactly one round, independent of the match score.
+                if let Some(winner) = self.winner {
+                    self.score[winner] = 1;
+                }
             }
             return;
         }
@@ -437,6 +502,23 @@ impl Session {
             }
         }
     }
+    /// Countdown runs in full for the entrance, at double time on a rematch.
+    fn tempo(&self) -> f64 {
+        if self.rotation == 0 || self.playback {
+            1.
+        } else {
+            2.
+        }
+    }
+    /// A single eased push, shared by both casualties in a draw.
+    pub(crate) fn close_up(&self) -> Option<(Vec2, f32)> {
+        let t = self.decided?;
+        if t >= SLOW || !self.settings.shake {
+            return None;
+        }
+        let strength = (t / SLOW * std::f64::consts::PI).sin().powi(2);
+        Some((self.focus, strength as f32))
+    }
     /// Speed of time right after the deciding hit.
     fn pace(&mut self, seconds: f64) -> f64 {
         let Some(t) = &mut self.decided else {
@@ -469,7 +551,9 @@ impl Session {
                     return;
                 }
                 self.phase = Phase::Ready;
-                if !self.staged {
+                if self.skip_lead {
+                    self.go();
+                } else if !self.staged {
                     self.play()
                 }
                 return;
@@ -477,15 +561,13 @@ impl Session {
             Phase::Ready => {
                 let number = |lead: f64| ((LEAD - lead) / BEAT).ceil();
                 let before = number(self.lead);
-                self.lead += seconds * self.speed as f64;
+                self.lead += seconds * self.speed as f64 * self.tempo();
                 let now = number(self.lead);
                 if now < before && (1. ..=3.).contains(&now) {
                     self.cues.push(Cue::Count(now as u8))
                 }
                 if self.lead >= LEAD {
-                    self.lead = LEAD;
-                    self.cues.push(Cue::Count(0));
-                    self.play()
+                    self.go()
                 }
                 return;
             }
@@ -526,15 +608,41 @@ impl Session {
             1.
         };
     }
+    fn go(&mut self) {
+        self.lead = LEAD;
+        self.cues.push(Cue::Count(0));
+        self.play()
+    }
     fn play(&mut self) {
-        // Presses made while waiting are over, held keys still count.
-        self.keys.flush();
+        // Keep taps from the final input window. Menu keys were flushed at reset.
         self.phase = Phase::Play;
         self.events.extend_from_slice(&self.world.events);
     }
+    fn input_frame(
+        &mut self,
+        change: Option<bool>,
+        down: impl Fn(KeyCode) -> bool,
+        events: impl Iterator<Item = (KeyCode, bool, bool)>,
+    ) {
+        // A held key can be reported as a fresh press on return. Restore
+        // held keys first. A tap which ends this frame still gets through.
+        if let Some(focused) = change {
+            self.keys.sync(|key| focused && down(key));
+        }
+        for (key, pressed, repeat) in events {
+            if change == Some(false) || (change == Some(true) && pressed && self.keys.held(key)) {
+                continue;
+            }
+            self.key(key, pressed, repeat)
+        }
+    }
     pub fn key(&mut self, key: KeyCode, pressed: bool, repeat: bool) {
         use KeyCode::*;
-        let live = self.phase == Phase::Play && !self.paused && !self.spectator();
+        // Give a short tap just ahead of "Go" the same grace as a placement.
+        let r = &self.world.rules;
+        let near_start = self.phase == Phase::Ready
+            && LEAD - self.lead <= self.tempo() * r.buffer as f64 / r.tick_rate as f64;
+        let live = (self.phase == Phase::Play || near_start) && !self.paused && !self.spectator();
         self.keys.event(key, pressed, repeat, live);
         if !pressed || repeat {
             return;
@@ -559,6 +667,11 @@ impl Session {
         }
         match key {
             KeyP | Escape if self.pausable() => self.pause(),
+            Enter | NumpadEnter | Space if self.phase == Phase::Break => {
+                self.next_round(self.world.rules.clone(), false);
+                // Still wait for the drivers before announcing the start.
+                self.skip_lead = true;
+            }
             // Enter is also a charge key. Let the end be seen first.
             Enter | NumpadEnter | Space | Escape if self.phase == Phase::Over => {
                 if self.after >= SHOWN * self.world.rules.tick_rate as f64 {
@@ -582,14 +695,12 @@ pub fn update(
     mut cues: MessageWriter<Cue>,
     mut even: Local<Even>,
 ) {
-    for e in keys.read() {
-        s.key(e.key_code, e.state.is_pressed(), e.repeat)
-    }
-    // Key changes in other windows are never reported. Look again on return.
-    if let Some(e) = focus.read().last() {
-        let focused = e.focused;
-        s.keys.sync(|key| focused && physically_down(key))
-    }
+    s.input_frame(
+        focus.read().last().map(|e| e.focused),
+        physically_down,
+        keys.read()
+            .map(|e| (e.key_code, e.state.is_pressed(), e.repeat)),
+    );
     s.advance(even.step(time.delta_secs_f64()));
     let round = s.serial;
     for event in std::mem::take(&mut s.events) {

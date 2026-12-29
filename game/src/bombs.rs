@@ -255,10 +255,15 @@ pub fn draw(
         let spark = props.kit.clip("spark").sample(view.clock * 60.);
         props.pose(&charge.spark, &spark);
         let gone = 1. - b.left / b.total;
-        let size = if b.quick { 0.6 } else { 0.6 + 0.6 * gone };
+        // The pale pod has to read as a lit charge on dark floors, even mid-throw.
+        let size = if b.quick {
+            1.08 + 0.53 * gone
+        } else {
+            0.6 + 0.6 * gone
+        };
         let mut tip = charge.tip;
         // It burns down.
-        tip.y -= 0.1 * gone;
+        tip.y += if b.quick { 0.095 } else { 0. } - 0.1 * gone;
         tip = pose.root().transform_point(tip);
         props.put(
             charge.spark.root,

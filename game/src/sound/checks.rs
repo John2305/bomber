@@ -30,6 +30,41 @@ fn last_half_minute_and_match_point() {
     assert_eq!(h[0].name, "back");
 }
 #[test]
+fn sorting_desk_stamps_only_the_middle_rebound() {
+    let (s, _, mut score) = board();
+    let t = Theme::load("post_office").unwrap();
+    let mut v = s.snapshot();
+    v.features.sorting.push([2, 1]);
+    let mut e = s.world.events[0].clone();
+    e.kind = EventKind::Bounce;
+    e.y = 1;
+    for x in [0, 2, 4] {
+        e.x = x;
+        let (_, hits) = score.frame(&s, &v, &t, [&e], []);
+        assert_eq!(hits[0].name, "bounce");
+        assert_eq!(hits.iter().any(|h| h.name == "stamp"), x == 2);
+    }
+}
+#[test]
+fn a_strike_takes_the_place_of_a_footstep() {
+    let (s, t, mut score) = board();
+    let mut v = s.snapshot();
+    let mut e = s.world.events[0].clone();
+    e.kind = EventKind::Kick;
+    v.actors[0].travel = 1.;
+    v.actors[0].deed = Some((bomber_core::Deed::Kick, 0.02));
+    let (_, h) = score.frame(&s, &v, &t, [&e], []);
+    assert_eq!(h.len(), 1);
+    assert_eq!(h[0].name, "kick");
+    v.actors[0].deed = None;
+    assert!(score.frame(&s, &v, &t, [], []).1.is_empty());
+    v.actors[0].travel = 2.;
+    let (_, h) = score.frame(&s, &v, &t, [], []);
+    assert_eq!(h.len(), 1);
+    assert!(h[0].name.starts_with("grass"));
+}
+
+#[test]
 fn chain_uses_power_and_position_before_the_bomb_is_gone() {
     use crate::view::{BombView, Flight};
     let (s, t, mut score) = board();

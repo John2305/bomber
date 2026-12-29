@@ -65,6 +65,64 @@ fn both(dir: Dir, alt: Dir) -> Action {
 fn kinds(w: &World) -> Vec<EventKind> {
     w.events.iter().map(|e| e.kind).collect()
 }
+
+#[test]
+fn sorting_lane_interception_changes_touchdown() {
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../config/maps/post_office.toml");
+    if !path.exists() {
+        return;
+    }
+    let mut r = Rules::default();
+    r.apply_map(
+        "post_office",
+        false,
+        &std::fs::read_to_string(path).unwrap(),
+    )
+    .unwrap();
+    for intercept in [false, true] {
+        let mut w = World::new(r.clone(), 42, 0);
+        let mut events = vec![];
+        for t in 0..180 {
+            let a = match t {
+                8 => press(Down),
+                9..96 => go(Down),
+                104..112 => go(Up),
+                124 | 136 => press(Right),
+                112..148 => go(Right),
+                _ => Action::default(),
+            };
+            if intercept && t == 150 {
+                move_to(&mut w, 1, [2, 0]);
+            }
+            let b = if intercept && t == 150 {
+                go(Down)
+            } else {
+                go(Stay)
+            };
+            w.step(&[a, b]);
+            events.extend(w.events.iter().cloned());
+        }
+        assert_eq!(w.players[0].bombs, 2);
+        assert_eq!(
+            events
+                .iter()
+                .filter(|e| e.kind == EventKind::Throw && e.quick == Some(true))
+                .count(),
+            2
+        );
+        assert_eq!(
+            events.iter().any(|e| e.kind == EventKind::Bounce),
+            !intercept
+        );
+        let last = events
+            .iter()
+            .rev()
+            .find(|e| e.kind == EventKind::Land)
+            .unwrap();
+        assert_eq!([last.x, last.y], if intercept { [2, 1] } else { [4, 1] });
+    }
+}
 const SPEEDS: [i32; 4] = [80, 96, 112, 128];
 fn move_to(w: &mut World, i: usize, at: Point) {
     w.players[i].pos = w.middle(at)

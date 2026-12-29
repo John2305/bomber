@@ -404,7 +404,7 @@ pub fn draw(
         let number = s.phase == Phase::Ready;
         let land = (age / 0.16).min(1.);
         let ring = ((age - 0.16).max(0.) * 24.).sin() * (-(age - 0.16).max(0.) * 9.).exp();
-        let mut grow = 1. + 1.4 * (1. - land) * (1. - land) + 0.12 * ring;
+        let mut grow = 1. + 0.36 * (1. - land) * (1. - land) + 0.09 * ring;
         let end = if number { BEAT as f32 } else { 0.7 };
         let up = if matches!(s.phase, Phase::Ready | Phase::Play) {
             grow *= ((end - age) / 0.1).clamp(0.001, 1.);

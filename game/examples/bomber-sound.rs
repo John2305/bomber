@@ -3,6 +3,8 @@
 mod effects;
 #[path = "../../tools/sound/music.rs"]
 mod music;
+#[path = "../../tools/sound/post_office.rs"]
+mod post_office;
 #[path = "../../tools/sound/synth.rs"]
 mod synth;
 use bomber_game::{
@@ -21,10 +23,12 @@ use std::path::Path;
 fn mix(input: &Path, output: &Path, seconds: Option<f64>) {
     let mut s = Session::new(Some(input));
     assert!(s.playback, "Cannot replay {}", input.display());
-    let theme = Theme::load(&s.map).unwrap();
+    let theme = Theme::load(s.theme_id()).unwrap();
     let bank = Bank::load(&assets().join("sound")).unwrap();
     for key in tracks(&theme) {
-        assert!(!bank.clip(key).is_empty(), "Missing {key}")
+        if bank.clip(key).is_empty() {
+            eprintln!("Missing {key}, using the original score");
+        }
     }
     let mut bus = Mixer::new(bank.clone(), tracks(&theme));
     let mut score = Score::default();
@@ -144,6 +148,7 @@ fn main() {
             std::fs::create_dir_all(dir).unwrap();
             effects::render(dir);
             music::render(dir);
+            post_office::render(dir);
         }
         Some("mix") if args.len() >= 4 => mix(
             Path::new(&args[2]),

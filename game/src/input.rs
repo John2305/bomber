@@ -51,6 +51,9 @@ impl Keyboard {
             }
         }
     }
+    pub fn held(&self, key: KeyCode) -> bool {
+        self.held.contains(&key)
+    }
     /// Visual intent before the next simulation step. Reading it consumes nothing.
     pub fn intent(&self, layouts: [usize; 2], seat: usize) -> (Dir, bool) {
         let mut dir = Dir::Stay;

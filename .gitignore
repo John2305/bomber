@@ -6,3 +6,4 @@ replays/
 *.exe
 *.pdb
 /settings.toml
+/.worktrees/

@@ -4,6 +4,8 @@ The authoritative entry point is [World::step](../core/src/lib.rs). All distance
 
 ## Field
 
+[Map files](maps.md) set the size, symmetric terrain, box quota and distribution of upgrades. The following description is for the original jungle board.
+
 The 13 by 11 interior has an impassable boundary and a pillar at every odd-column, odd-row intersection. The two starts are (0,0) and (12,10), with their two neighbors reserved. Starts rotate every round, including draws. A seeded shuffle selects 40 opposite pairs of boxes. Two pairs within columns 4 through 8 and rows 3 through 7 are special. A fifth special box occupies (6,5).
 
 Each row-major half excluding the center gets four capacity, four range and three speed upgrades, shuffled independently. Special boxes are filled first. The center gets a separate random upgrade. Players collect in the cell of their center. Simultaneous collectors all gain the upgrade. Even a capped player consumes it.
@@ -36,7 +38,7 @@ All charges due together trace full crosses against the same map. Walls, pillars
 
 After a death, no new charges can be placed and untriggered charges disappear, including airborne ones. Triggered charges and existing fire resolve. Wait at least 30 more ticks and until all fire expires. No survivors means a draw. Time expiry with opponents still alive is also a draw. Draws award no point. The default round lasts three minutes and the default target is three wins. Available durations are one, two, three, five minutes or unlimited. Win targets range from one to five.
 
-Optional shrinking is off by default and requires a finite clock. With 60, 45, 30 and 15 seconds left, each successive ring grows clockwise from the upper left and lower right. Each pair takes 16 ticks. Pillars are skipped. A warning appears up to 60 ticks before growth. Growth kills occupants and removes boxes, pickups and grounded charges. The last open region is five by three.
+Optional shrinking is off by default and requires a finite clock. With 60, 45, 30 and 15 seconds left, each successive ring grows clockwise from the upper left and lower right. Each pair takes 16 ticks. Pillars are skipped. A warning appears up to 60 ticks before growth. Growth kills occupants and removes boxes, pickups and grounded charges. The last open region is five by three. Each axis stops closing when it reaches that size. Extra columns or rows keep closing at the same cadence during the final wave.
 
 Each tick applies growth, placement or throwing, movement and kicks, sliding and landing, pickup collection, fuses and explosions, deaths, cooling, then victory. Each step also reports what happened, see [the display interface](display.md). The display forecast assumes no more inputs and ignores concealed drops.
 

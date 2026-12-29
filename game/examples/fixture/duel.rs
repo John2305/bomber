@@ -16,6 +16,7 @@ pub fn round(human: bool, seed: u64) -> (Session, Script, f64) {
         vec![basic],
         seed.wrapping_sub(1),
     );
+    super::choose_board(&mut s);
     s.staged = true;
     s.input = vec![usize::from(!human), 1];
     s.pages = vec![(Page::Title, 0), (Page::Setup, 0)];

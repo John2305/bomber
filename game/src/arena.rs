@@ -56,9 +56,9 @@ pub fn build(
     mut props: Props,
     view: Res<Snapshot>,
     theme: Res<Theme>,
-    mut built: Local<(String, Vec<Entity>, crate::theme::Style)>,
+    mut built: Local<(String, Vec<Entity>, crate::theme::Style, Point)>,
 ) {
-    if built.0 == theme.id && built.2 == props.kit.style {
+    if built.0 == theme.id && built.2 == props.kit.style && built.3 == view.size {
         return;
     }
     for e in std::mem::take(&mut built.1) {
@@ -66,6 +66,7 @@ pub fn build(
     }
     built.0.clone_from(&theme.id);
     built.2 = props.kit.style;
+    built.3 = view.size;
     let [w, h] = view.size;
     let mut at = |props: &mut Props, name: &str, turn: u32, look, p: Point, off: Vec3| {
         let place = Transform::from_translation(view.tile(p, 0.) + off);

@@ -7,6 +7,10 @@ use std::{
 
 #[derive(Serialize, Deserialize)]
 pub struct Replay {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub map: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub wide: bool,
     pub seed: u64,
     /// Checksum of the rules the round was played with.
     #[serde(default)]
@@ -19,6 +23,8 @@ fn checksum(r: &Rules) -> String {
 impl Replay {
     pub fn new(seed: u64, r: &Rules) -> Self {
         Self {
+            map: (r.map_id() != "jungle").then(|| r.map_id().to_owned()),
+            wide: r.wide(),
             seed,
             rules: checksum(r),
             actions: vec![],
@@ -42,7 +48,17 @@ impl Replay {
             r.fuse,
             u8::from(r.shrink)
         );
-        let path = root.join(name);
+        let path = if let Some(id) = &self.map {
+            let dir = root.join(if self.wide {
+                format!("{id}_wide")
+            } else {
+                id.clone()
+            });
+            fs::create_dir_all(&dir)?;
+            dir.join(name)
+        } else {
+            root.join(name)
+        };
         let mut out = io::BufWriter::new(fs::File::create(&path)?);
         serde_json::to_writer(&mut out, self)?;
         io::Write::flush(&mut out)?;
@@ -59,6 +75,10 @@ impl Replay {
             r.shrink = meta[5] == "1";
         }
         let replay: Self = serde_json::from_slice(&fs::read(path)?)?;
+        let id = replay.map.as_deref().unwrap_or("jungle");
+        if r.map_id() != id || r.wide() != replay.wide {
+            r.select_map(id, replay.wide).map_err(io::Error::other)?;
+        }
         if replay.rules != checksum(r) {
             return Err(io::Error::other(
                 "The replay was recorded with different rules",

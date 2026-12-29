@@ -309,7 +309,18 @@ pub fn draw(
             EventKind::Kick => {
                 cloud.dust(at - way * 0.4, 7, 0.9);
                 let hit = at - way * 0.35 + Vec3::Y * 0.3;
-                cloud.sparks("mote_cream", hit, 8, 2.2, 2.4);
+                // Keep the contact visible above the foot, even when the
+                // character is facing away. Three short chips follow the kick.
+                let side = way.cross(Vec3::Y);
+                for drift in [-1., 0., 1.] {
+                    let mut chip = Grain::new("mote_cream", hit + Vec3::Y * 0.07, Form::Ember);
+                    chip.speed = 3.1 * way + side * (drift * 3.6) + Vec3::Y * 1.8;
+                    chip.size = 4.;
+                    chip.life = 0.14;
+                    chip.drag = 3.;
+                    cloud.fresh.push(chip);
+                }
+                cloud.sparks("mote_cream", hit, 5, 2.2, 2.4);
                 lens.shake = lens.shake.max(0.1);
             }
             EventKind::Stop => cloud.dust(at + way * 0.35, 6, 0.8),

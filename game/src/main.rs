@@ -37,7 +37,16 @@ fn main() {
         .windows(2)
         .find(|a| a[0] == "--replay")
         .map(|v| PathBuf::from(&v[1]));
-    let state = Session::new(file.as_deref());
+    let mut state = Session::new(file.as_deref());
+    if file.is_none()
+        && let Some(pair) = args.windows(2).find(|a| a[0] == "--map")
+    {
+        let id = pair[1].to_string_lossy();
+        if let Err(e) = state.select_map(&id, args.iter().any(|a| a == "--wide")) {
+            bomber_protocol::report(&e);
+            state.error = Some("error");
+        }
+    }
     let timing = args.iter().any(|a| a == "--frame-times");
     App::new()
         .add_plugins(DefaultPlugins.set(WindowPlugin {

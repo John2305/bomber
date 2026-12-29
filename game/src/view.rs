@@ -136,6 +136,8 @@ pub struct Snapshot {
     /// Time until the start while counting down.
     pub waiting: Option<f32>,
     pub size: [i32; 2],
+    /// Dynamic board features after the current simulation step.
+    pub features: bomber_core::Features,
     /// Subunits along one cell, the scale of the positions in events.
     pub unit: f32,
     /// Cells of the field including its boundary, row by row.
@@ -360,6 +362,7 @@ impl Session {
             waiting: matches!(self.phase, Phase::Loading | Phase::Ready)
                 .then(|| (LEAD - self.lead) as f32),
             size: [r.width, r.height],
+            features: w.features.clone(),
             unit,
             tiles,
             actors,

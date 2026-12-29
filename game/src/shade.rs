@@ -110,6 +110,12 @@ pub struct Glow {
 /// Corner of the map in the world, its size in cells and texels per cell.
 const CORNER: Vec2 = Vec2::new(-11.5, -10.5);
 const CELLS: UVec2 = UVec2::new(23, 21);
+
+#[cfg(test)]
+pub(crate) fn covers(size: [i32; 2]) -> bool {
+    let extent = Vec2::new(size[0] as f32, size[1] as f32) * 0.5 + Vec2::splat(1.);
+    CORNER.cmple(-extent).all() && (CORNER + CELLS.as_vec2()).cmpge(extent).all()
+}
 const FINE: u32 = 4;
 const WIDE: usize = (CELLS.x * FINE) as usize;
 const DEEP: usize = (CELLS.y * FINE) as usize;

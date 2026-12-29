@@ -422,6 +422,66 @@ key 0 step
   glad  scale 1 1 0.2
 
 # The blast knocks her up, then her own black hole opens wide, swallows her and closes with a snap.
+# Both go down in a draw. The portal snaps shut before it can take its owner.
+clip tumble
+length 60
+key 0
+  root   pos 0 0 0     rot 0 0 0
+  body   rot 0 0 0
+  head   rot -8 0 0
+  arm_l  rot -6 0 10
+  arm_r  rot 4 0 -8
+  leg_l  rot 0 0 0
+  leg_r  rot 0 0 0
+  hair   rot 4 0 0
+  tail_l rot 0 0 0
+  tail_r rot 0 0 0
+  hole   pos 0 0 0     rot 22 0 -20   scale 1
+  ring   rot 0 0 0
+key 9 linear
+  root   rot -16 -200 0
+key 18 linear
+  root   rot -46 -360 0
+key 11 out
+  root   pos 0 12 0
+  head   rot -21 0 -9
+  arm_l  rot -25 0 133
+  arm_r  rot -28 0 -120
+  leg_l  rot -32 0 18
+  leg_r  rot 22 0 -26
+  hair   rot -27 0 0
+  tail_l rot 35 0 45
+  tail_r rot 35 0 -45
+  hole   pos -7 0 1   scale 0.55
+  ring   rot 0 -410 0
+key 17
+  hole   scale 0.001
+key 24 in
+  root   pos 0 6 4     rot -88 -360 0
+  arm_l  rot -8 0 96
+  arm_r  rot -8 0 -90
+  leg_l  rot -18 0 15
+  leg_r  rot -16 0 -21
+  head   rot 4 0 -11
+  hair   rot -18 0 0   scale 1.1 1 0.8
+key 30 out
+  root   pos 0 10 4    rot -75 -360 0
+  leg_l  rot -36 0 15
+  leg_r  rot -42 0 -21
+key 37 in
+  root   pos 0 6.8 4   rot -88 -360 0
+  arm_l  rot 0 0 82
+  arm_r  rot 0 0 -77
+  leg_l  rot -5 0 14
+  leg_r  rot -3 0 -18
+key 60
+  head   rot 4 0 -19
+  arm_r  rot 0 0 -85
+key 0 step
+  dizzy scale 0
+key 5 step
+  dizzy scale 1 1 0.2
+
 clip die
 length 60
 key 0

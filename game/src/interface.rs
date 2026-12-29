@@ -24,7 +24,7 @@ const DARK: Ink = [44, 24, 14];
 
 /// Jumps up in size for a moment, to show that a number has changed.
 #[derive(Component)]
-pub struct Pop(f32);
+pub struct Pop(f32, f32);
 
 #[derive(Clone, Copy, PartialEq)]
 enum Side {
@@ -296,7 +296,10 @@ pub fn draw(
     for seat in 0..2.min(s.input.len()) {
         let b = bag(&s, seat);
         let wanted = if board {
-            format!("{b:?}{}{dots}{aspect}", s.world.rules.wins)
+            format!(
+                "{b:?}{}{dots}{aspect}{:?}",
+                s.world.rules.wins, snapshot.size
+            )
         } else {
             String::new()
         };
@@ -306,7 +309,7 @@ pub fn draw(
             let old = std::mem::replace(&mut bags[seat], b);
             let wide = dots * aspect / 2.;
             if beside(aspect) {
-                let x = 180. + ((wide - 180.) / 2.).min(44.);
+                let x = side_center(snapshot.size[0], wide);
                 let x = if seat % 2 == 0 { -x } else { x };
                 tall(&mut draw, sheet, &s, x, b, old);
             } else {
@@ -327,7 +330,7 @@ pub fn draw(
     };
     let hurry = r.minutes > 0 && secs <= 30;
     let wanted = if board {
-        format!("{clock}{dots}{}{}", s.speed, s.playback)
+        format!("{clock}{dots}{}{}{}", s.speed, s.playback, beside(aspect))
     } else {
         String::new()
     };
@@ -335,11 +338,24 @@ pub fn draw(
         let sheet = draw.sheet(100. / dots, 1);
         layers[2].root = Some(sheet.root);
         let top = -dots / 2. + if beside(aspect) { 1. } else { 8. };
-        draw.board(sheet, Board::Wood, -32., top, 64., 21.);
-        let ink = if hurry { RED } else { CREAM };
+        let face = if hurry { Board::Slate } else { Board::Wood };
+        draw.board(sheet, face, -32., top, 64., 21.);
+        if hurry && secs >= 29 && beside(aspect) {
+            draw.board(sheet, Board::Bar, -109., top + 1., 74., 19.);
+            draw.text(
+                sheet,
+                &s.language["last_thirty"],
+                -72.,
+                top + 10.5,
+                10.,
+                DARK,
+                Side::Middle,
+            );
+        }
+        let ink = if hurry { [255, 146, 95] } else { CREAM };
         let e = draw.number(sheet, &clock, 0., top + 2., 1.9, ink, Side::Middle);
-        if hurry && secs <= 10 {
-            draw.commands.entity(e).insert(Pop(0.));
+        if hurry {
+            draw.commands.entity(e).insert(Pop(0., 0.24));
         }
         let mut notes = vec![];
         if s.playback {
@@ -350,12 +366,14 @@ pub fn draw(
         }
         if !notes.is_empty() {
             let text = notes.join("　");
+            let width = (text.chars().count() as f32 * 8. + 14.).min(94.);
             let (x, y) = if beside(aspect) {
-                (0., dots / 2. - 6.)
+                (34. + width / 2., top + 10.5)
             } else {
-                (0., top + 30.)
+                (0., top + 31.)
             };
-            draw.text(sheet, &text, x, y, 7., IVORY, Side::Middle);
+            draw.board(sheet, Board::Slate, x - width / 2., y - 9., width, 18.);
+            draw.text(sheet, &text, x, y, 8., IVORY, Side::Middle);
         }
     }
 
@@ -363,8 +381,14 @@ pub fn draw(
     let line = match s.phase {
         Phase::Loading if board && page.is_none() => s.language["loading"].clone(),
         Phase::Ready if page.is_none() => {
-            s.language["round"].replace("{}", &(s.round() + 1).to_string())
+            let round = s.language["round"].replace("{}", &(s.round() + 1).to_string());
+            if crate::sound::point(&s) {
+                format!("{} · {round}", s.language["matchpoint"])
+            } else {
+                round
+            }
         }
+        Phase::Break if page.is_none() => s.language["skip"].clone(),
         _ => String::new(),
     };
     let wanted = if line.is_empty() {
@@ -377,8 +401,13 @@ pub fn draw(
         layers[3].root = Some(sheet.root);
         let w = line.chars().count() as f32 * 12. + 24.;
         let w = w.min(180.);
-        draw.board(sheet, Board::Slate, -w / 2., -74., w, 25.);
-        draw.text(sheet, &line, 0., -61.5, 11.5, GOLD, Side::Middle);
+        if s.phase == Phase::Break {
+            draw.board(sheet, Board::Slate, -w / 2., 22., w, 21.);
+            draw.text(sheet, &line, 0., 32.5, 10., IVORY, Side::Middle);
+        } else {
+            draw.board(sheet, Board::Slate, -w / 2., -82., w, 25.);
+            draw.text(sheet, &line, 0., -69.5, 11.5, GOLD, Side::Middle);
+        }
     }
 
     // What the players say. A bubble follows its player.
@@ -434,7 +463,7 @@ pub fn draw(
             s.error,
             (r.wins, r.minutes, r.fuse, r.shrink),
             s.score,
-            s.map,
+            s.chosen_map(),
         ),
     };
     if layers[6].stale(&mut draw, wanted) {
@@ -505,7 +534,7 @@ fn stat(
         }
     }
     if let Some(e) = e.filter(|_| pop) {
-        draw.commands.entity(e).insert(Pop(0.));
+        draw.commands.entity(e).insert(Pop(0., 0.75));
     }
 }
 fn face(draw: &mut Draw, sheet: Sheet, role: usize, x: f32, y: f32, size: f32, alive: bool) {
@@ -517,6 +546,11 @@ fn face(draw: &mut Draw, sheet: Sheet, role: usize, x: f32, y: f32, size: f32, a
         node.color = Color::srgb(0.5, 0.52, 0.55);
         draw.commands.entity(e).insert(node);
     }
+}
+/// Half-screen coordinates in 24ths of a cell, including the outer wall.
+pub(crate) fn side_center(columns: i32, half_screen: f32) -> f32 {
+    let edge = (columns + 2) as f32 * 12.;
+    edge + ((half_screen - edge) * 0.5).min(44.)
 }
 /// Beside the field, around x.
 fn tall(draw: &mut Draw, sheet: Sheet, s: &Session, x: f32, b: Bag, old: Bag) {
@@ -603,7 +637,7 @@ fn value(s: &Session, row: Row) -> Option<Value> {
         }
         Row::Shrink => switch(r.shrink),
         // A map without a label goes by the name of its file.
-        Row::Map => plain(t.get(&format!("map_{}", s.map)).unwrap_or(&s.map)),
+        Row::Map => plain(map_name(s, s.chosen_map())),
         Row::Volume => Some(Value::Steps(o.volume)),
         Row::Music => Some(Value::Steps(o.music)),
         Row::Effects => Some(Value::Steps(o.effects)),
@@ -647,6 +681,138 @@ fn label(s: &Session, row: Row) -> &str {
     &s.language[key]
 }
 
+fn map_name<'a>(s: &'a Session, id: &'a str) -> &'a str {
+    s.language
+        .get(&format!("map_{id}"))
+        .map(String::as_str)
+        .unwrap_or(id)
+}
+fn map_picture(draw: &mut Draw, sheet: Sheet, s: &Session, id: &str, x: f32, y: f32, w: f32) {
+    if id == "random" {
+        // A little stack of the available photographs.
+        for (i, name) in s.maps.iter().rev().take(3).enumerate() {
+            let img = draw.skin.icon(&mut draw.images, &format!("map_{name}"));
+            let k = i as f32;
+            let u = x - w * (0.5 - 0.153 * k);
+            let v = y - w * (0.357 - 0.11 * k);
+            draw.board(sheet, Board::Cap, u, v, w * 0.694, w * 0.494);
+            draw.picture(sheet, img, u + 2., v + 2., w * 0.694 - 4., w * 0.494 - 5.);
+        }
+        draw.board(
+            sheet,
+            Board::Note,
+            x - w * 0.155,
+            y - w * 0.18,
+            w * 0.31,
+            w * 0.36,
+        );
+        draw.text(sheet, "?", x, y, w * 0.29, GOLD, Side::Middle);
+    } else {
+        let image = draw.skin.icon(&mut draw.images, &format!("map_{id}"));
+        draw.picture(sheet, image, x - w * 0.5, y - w * 0.357, w, w * 0.714);
+    }
+}
+fn map_blurb(
+    draw: &mut Draw,
+    sheet: Sheet,
+    s: &Session,
+    id: &str,
+    at: Vec2,
+    width: f32,
+    base: f32,
+) {
+    let Some(lines) = s.language.get(&format!("blurb_{id}")) else {
+        return;
+    };
+    let n = lines.split('|').count() as f32;
+    for (i, line) in lines.split('|').enumerate() {
+        let units: f32 = line
+            .chars()
+            .map(|ch| if ch.is_ascii() { 0.57 } else { 1. })
+            .sum();
+        let size = base.min(width / units.max(1.));
+        draw.text(
+            sheet,
+            line,
+            at.x,
+            at.y + (i as f32 + 0.5 - n * 0.5) * base * 1.34,
+            size,
+            IVORY,
+            Side::Middle,
+        );
+    }
+}
+fn gallery(draw: &mut Draw, sheet: Sheet, s: &Session) {
+    let n = s.maps.len() + 1;
+    let at = s.pages.last().unwrap().1;
+    draw.board(sheet, Board::Wood, -62., -127., 124., 26.);
+    draw.text(
+        sheet,
+        &s.language["choose_map"],
+        0.,
+        -114.,
+        12.,
+        CREAM,
+        Side::Middle,
+    );
+    for offset in [-1isize, 1, 0] {
+        if n <= 2 && offset < 0 || n == 1 && offset != 0 {
+            continue;
+        }
+        let index = (at as isize + offset).rem_euclid(n as isize) as usize;
+        let id = s.maps.get(index).map(String::as_str).unwrap_or("random");
+        let x = offset as f32 * 165.;
+        let active = offset == 0;
+        let w = if active { 168. } else { 138. };
+        let h = if active { 190. } else { 152. };
+        draw.board(sheet, Board::Slate, x - w / 2., -h / 2., w, h);
+        let top = 10. - h / 2.;
+        let preview = w - 18.;
+        map_picture(draw, sheet, s, id, x, top + preview * 0.357, preview);
+        let y = top + preview * 0.714 + 14.;
+        if active {
+            draw.board(sheet, Board::Bar, x - w / 2. + 9., y - 10., w - 18., 20.);
+            draw.sign(sheet, Sign::Arrow(false), x - w / 2. + 16., y - 3.5, 1.);
+            draw.sign(sheet, Sign::Arrow(true), x + w / 2. - 22., y - 3.5, 1.);
+        }
+        draw.text(
+            sheet,
+            map_name(s, id),
+            x,
+            y,
+            if active { 11. } else { 8.5 },
+            if active { DARK } else { GOLD },
+            Side::Middle,
+        );
+        map_blurb(
+            draw,
+            sheet,
+            s,
+            id,
+            Vec2::new(x, y + if active { 30. } else { 21. }),
+            w - 18.,
+            if active { 8. } else { 6.8 },
+        );
+    }
+    draw.text(
+        sheet,
+        &format!("{} / {n}", at + 1),
+        0.,
+        108.,
+        8.,
+        CREAM,
+        Side::Middle,
+    );
+    draw.text(
+        sheet,
+        &s.language["browse_maps"],
+        0.,
+        128.,
+        7.,
+        IVORY,
+        Side::Middle,
+    );
+}
 fn draw_page(draw: &mut Draw, sheet: Sheet, s: &Session, page: Page) {
     let t = &s.language;
     let chosen = s.row();
@@ -667,7 +833,7 @@ fn draw_page(draw: &mut Draw, sheet: Sheet, s: &Session, page: Page) {
     } else {
         "hint"
     };
-    if page != Page::Help {
+    if !matches!(page, Page::Help | Page::Maps) {
         draw.text(sheet, &t[hint], 0., 136., 6., IVORY, Side::Middle);
     }
     match page {
@@ -690,16 +856,21 @@ fn draw_page(draw: &mut Draw, sheet: Sheet, s: &Session, page: Page) {
                 place(draw, Row::Control(seat), x, -27., 134.);
                 place(draw, Row::Role(seat), x, -8., 134.);
             }
-            draw.board(sheet, Board::Slate, -84., -96., 168., 218.);
+            draw.board(sheet, Board::Slate, -90., -96., 180., 218.);
             for (i, row) in [Row::Wins, Row::Minutes, Row::Fuse, Row::Shrink, Row::Map]
                 .into_iter()
                 .enumerate()
             {
-                place(draw, row, 0., -76. + 23. * i as f32, 152.);
+                place(draw, row, 0., -80. + 19. * i as f32, 164.);
             }
-            place(draw, Row::Begin, 0., 64., 120.);
-            place(draw, Row::Back, 0., 92., 120.);
+            let id = s.chosen_map();
+            map_picture(draw, sheet, s, id, -47., 34., 68.);
+            map_blurb(draw, sheet, s, id, Vec2::new(35., 27.), 86., 6.6);
+            draw.text(sheet, &t["see_maps"], 35., 49., 6.4, GOLD, Side::Middle);
+            place(draw, Row::Begin, 0., 80., 120.);
+            place(draw, Row::Back, 0., 103., 120.);
         }
+        Page::Maps => gallery(draw, sheet, s),
         Page::Options => {
             draw.board(sheet, Board::Slate, -112., -92., 224., 196.);
             draw.board(sheet, Board::Wood, -44., -106., 88., 26.);
@@ -735,15 +906,16 @@ fn result(draw: &mut Draw, sheet: Sheet, s: &Session, rows: &[Row], chosen: Opti
     }
     draw.number(sheet, ":", X, -40., 2.6, DIM, Side::Middle);
     type Field = fn(&Tally) -> u32;
-    let list: [(&str, Field); 5] = [
+    let list: [(&str, Field); 6] = [
         ("charges", |v| v.charges),
         ("boxes", |v| v.boxes),
         ("pickups", |v| v.pickups),
         ("kicks", |v| v.kicks),
         ("throws", |v| v.throws),
+        ("chain", |v| v.chain),
     ];
     for (i, (name, get)) in list.into_iter().enumerate() {
-        let y = 0. + 13. * i as f32;
+        let y = -3. + 11.8 * i as f32;
         draw.text(sheet, &t[name], X, y, 7.5, IVORY, Side::Middle);
         for (seat, side) in [(0, Side::Left), (1, Side::Right)] {
             let x = if seat == 0 { X - 90. } else { X + 90. };
@@ -857,7 +1029,7 @@ pub fn pop(
     for (e, mut pop, mut place) in &mut nodes {
         pop.0 += time.delta_secs();
         let t = pop.0 / 0.32;
-        place.scale = Vec2::splat(1. + 0.75 * (1. - t).max(0.).powi(2));
+        place.scale = Vec2::splat(1. + pop.1 * (1. - t).max(0.).powi(2));
         if t >= 1. {
             commands.entity(e).remove::<Pop>();
         }

@@ -24,20 +24,32 @@ impl World {
         let mut tiles = vec![Tile::Floor; n];
         let mut hidden = vec![None; n];
         let mut candidates = Vec::new();
+        let mut fixed = Vec::new();
+        let mut starters = Vec::new();
         let mut special = Vec::new();
         let [l, t, right, b] = r.egg_zone;
         for (i, tile) in tiles.iter_mut().enumerate() {
             let (x, y) = (i as i32 % w, i as i32 / w);
-            if x % 2 == 1 && y % 2 == 1 {
+            let glyph = r.map.layout[y as usize].as_bytes()[x as usize];
+            if glyph == b'#' {
                 *tile = Tile::Pillar;
                 continue;
             }
             if i >= n / 2
+                || glyph == b'_'
                 || r.spawns.iter().any(|&[sx, sy]| {
                     (sx - x).abs() + (sy - y).abs() <= 1
                         || (sx - (w - 1 - x)).abs() + (sy - (h - 1 - y)).abs() <= 1
                 })
             {
+                continue;
+            }
+            if glyph == b'G' {
+                starters.push(i);
+                continue;
+            }
+            if glyph == b'+' {
+                fixed.push(i);
                 continue;
             }
             if (l..=right).contains(&x) && (t..=b).contains(&y) {
@@ -47,11 +59,16 @@ impl World {
         }
         rng.shuffle(&mut special);
         special.truncate(r.egg_pairs.min(r.boxes / 2));
+        let reserved = starters.len();
+        special.splice(..0, starters);
         candidates.retain(|k| !special.contains(k));
         rng.shuffle(&mut candidates);
-        candidates.truncate(r.boxes / 2 - special.len());
-        tiles[n / 2] = Tile::Egg;
-        hidden[n / 2] = Some(r.drops[rng.pick(r.drops.len())]);
+        candidates.truncate((r.boxes / 2).saturating_sub(special.len() + fixed.len()));
+        candidates.extend(fixed);
+        if r.map.layout[h as usize / 2].as_bytes()[w as usize / 2] == b'E' {
+            tiles[n / 2] = Tile::Egg;
+            hidden[n / 2] = Some(r.drops[rng.pick(r.drops.len())]);
+        }
         for reverse in [false, true] {
             let mut bag: Vec<_> = r
                 .drops
@@ -60,6 +77,11 @@ impl World {
                 .flat_map(|(&v, &k)| std::iter::repeat_n(v, k))
                 .collect();
             rng.shuffle(&mut bag);
+            for i in 0..reserved {
+                if let Some(j) = bag[i..].iter().position(|k| *k == Kind::Bomb) {
+                    bag.swap(i, i + j);
+                }
+            }
             rng.shuffle(&mut candidates);
             for (j, &k) in special.iter().chain(&candidates).enumerate() {
                 let i = if reverse { n - 1 - k } else { k };
@@ -98,12 +120,25 @@ impl World {
             })
             .collect();
         let mut growth = Vec::new();
-        if r.shrink && r.limit() > 0 {
-            for (i, &sec) in r.rings.iter().enumerate() {
-                let a = i as i32;
-                let (x, y) = (w - 1 - a, h - 1 - a);
-                let half = (a..x).map(|j| [j, a]).chain((a..y).map(|j| [x, j]));
-                let mut due = r.limit().saturating_sub(sec * r.tick_rate);
+        if r.shrink && r.limit() > 0 && !r.rings.is_empty() {
+            // Peel opposite sides until the central 5 by 3 remains. A long
+            // board keeps closing at the ends during the final wave.
+            let (cols, rows) = ((w - 5) / 2, (h - 3) / 2);
+            let mut due = 0;
+            for i in 0..cols.max(rows) {
+                let (a, b) = (i.min(cols), i.min(rows));
+                let (x, y) = (w - 1 - a, h - 1 - b);
+                let half = match (i < cols, i < rows) {
+                    (true, true) => (a..x)
+                        .map(|j| [j, b])
+                        .chain((b..y).map(|j| [x, j]))
+                        .collect::<Vec<_>>(),
+                    (false, true) => (a..=x).map(|j| [j, b]).collect(),
+                    _ => (b..=y).map(|j| [x, j]).collect(),
+                };
+                if let Some(&sec) = r.rings.get(i as usize) {
+                    due = due.max(r.limit().saturating_sub(sec * r.tick_rate));
+                }
                 for p in half {
                     if tiles[(p[1] * w + p[0]) as usize] == Tile::Pillar {
                         continue;
@@ -116,6 +151,7 @@ impl World {
             growth.sort_by_key(|v| v.0);
         }
         let mut world = Self {
+            features: r.map.features.clone(),
             rules: r,
             tick: 0,
             players,

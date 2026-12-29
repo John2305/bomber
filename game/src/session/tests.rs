@@ -3,6 +3,13 @@ use crate::view::{Flight, Pose};
 use bevy::prelude::KeyCode::*;
 use bomber_core::{Action, Dir, EventKind, Motion, Stance};
 
+#[path = "controls.rs"]
+mod controls;
+#[path = "../../examples/fixture/handling.rs"]
+mod handling;
+#[path = "rhythm.rs"]
+mod rhythm;
+
 struct Dice(u64);
 impl Dice {
     /// From 0 to 1.
@@ -265,8 +272,8 @@ fn a_match_can_be_left_and_rounds_show_their_result() {
     let v = s.snapshot();
     assert_eq!(v.actors[0].pose, Pose::Dead);
     assert_eq!(v.actors[1].pose, Pose::Win);
-    s.advance(1.);
-    assert!((s.snapshot().actors[1].age - v.actors[1].age - 1.).abs() < 1e-3);
+    s.advance(0.5);
+    assert!((s.snapshot().actors[1].age - v.actors[1].age - 0.5).abs() < 1e-3);
     s.advance(2.);
     assert_eq!((s.phase, s.serial), (Phase::Loading, round + 1));
     s.advance(0.);
@@ -433,7 +440,6 @@ fn views_move_smoothly_between_ticks() {
 
 /// One attempt to turn at a junction with a human hand.
 struct Attempt {
-    speed: i32,
     run: Dir,
     turn: Dir,
     fps: f64,
@@ -455,11 +461,17 @@ impl Attempt {
     /// Play the keys at their times. Calls back after every frame.
     fn play(
         &self,
+        s: &mut Session,
         mut keys: Vec<(f64, KeyCode, bool)>,
         until: f64,
         mut each: impl FnMut(f64, &Session) -> bool,
     ) {
-        let mut s = open(self.speed);
+        // Reset the same seeded keyboard round for each attempt. Do not
+        // reread the menu and language files twice per junction.
+        s.keys = Keyboard::default();
+        s.new_round(s.world.rules.clone(), true);
+        s.advance(0.);
+        assert_eq!(s.phase, Phase::Play);
         let mid = s.world.middle(JUNCTION);
         s.world.players[0].pos = self.run.offset(mid, -self.ahead);
         s.previous = s.world.clone();
@@ -474,17 +486,17 @@ impl Attempt {
                 s.key(k.1, k.2, false)
             }
             s.advance(1. / self.fps);
-            if !each(now, &s) {
+            if !each(now, s) {
                 return;
             }
         }
     }
     /// When the runner crosses the junction on the display.
-    fn crossing(&self) -> f64 {
+    fn crossing(&self, s: &mut Session) -> f64 {
         let axis = self.run.axis();
         let mut old = (0., f64::MIN);
         let mut found = None;
-        self.play(vec![], 3., |now, s| {
+        self.play(s, vec![], 3., |now, s| {
             let q = s.previous.players[0].pos[axis] as f64;
             let p = s.world.players[0].pos[axis] as f64;
             let at = q + (p - q) * s.alpha as f64;
@@ -501,15 +513,15 @@ impl Attempt {
         found.unwrap()
     }
     /// Press the new key and release the old one with the given errors.
-    fn turns(&self, press: f64, release: Option<f64>) -> bool {
-        let t = self.crossing();
+    fn turns(&self, s: &mut Session, press: f64, release: Option<f64>) -> bool {
+        let t = self.crossing(s);
         let mut keys = vec![(t + press, key(self.turn), true)];
         if let Some(r) = release {
             keys.push((t + r, key(self.run), false))
         }
         let goal = self.turn.offset(JUNCTION, 1);
         let mut done = false;
-        self.play(keys, t + 0.6, |_, s| {
+        self.play(s, keys, t + 0.6, |_, s| {
             done = s.world.at(s.world.players[0].pos) == goal;
             !done
         });
@@ -525,10 +537,10 @@ fn success(speed: i32, error: f64, trials: usize, dice: &mut Dice) -> f64 {
         (Dir::Up, [Dir::Left, Dir::Right]),
     ];
     let mut good = 0;
+    let mut session = open(speed);
     for i in 0..trials {
         let (run, sides) = turns[i % 4];
         let a = Attempt {
-            speed,
             run,
             turn: sides[i / 4 % 2],
             fps: [60., 143., 240.][i / 8 % 3],
@@ -539,7 +551,7 @@ fn success(speed: i32, error: f64, trials: usize, dice: &mut Dice) -> f64 {
         // simply stays down.
         let press = dice.between(-error, error);
         let release = (dice.roll() > 0.25).then(|| dice.between(-error, error));
-        good += usize::from(a.turns(press, release));
+        good += usize::from(a.turns(&mut session, press, release));
     }
     good as f64 / trials as f64
 }
@@ -558,7 +570,7 @@ fn a_hasty_or_tardy_hand_still_turns() {
             rates[2] * 100.,
             rates[3] * 100.
         );
-        assert!(rates[0] >= 0.99 && rates[1] >= 0.99);
+        assert!(rates[0] >= 0.995 && rates[1] >= 0.995);
     }
 }
 

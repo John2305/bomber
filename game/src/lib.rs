@@ -5,6 +5,8 @@ mod arena;
 mod bombs;
 pub mod clip;
 mod effects;
+#[rustfmt::skip]
+mod features;
 mod flames;
 mod input;
 mod interface;
@@ -33,16 +35,27 @@ pub struct DisplayPlugin;
 impl Plugin for DisplayPlugin {
     fn build(&self, app: &mut App) {
         sound::register(app);
+        features::install(app);
         let first = app.world().resource::<session::Session>().snapshot();
         let kit = scene::Kit::load().unwrap_or_else(|e| {
             bomber_protocol::report(&format!("Models: {e}"));
             panic!("{e}")
         });
+        // A removed model must remove its optional board from the menu.
+        let mut s = app.world_mut().resource_mut::<session::Session>();
+        s.maps.retain(|name| {
+            let id = name.strip_suffix("_wide").unwrap_or(name);
+            theme::Theme::load(id).is_ok_and(|t| t.missing(&kit).is_empty())
+        });
         let moves = actors::Moves::load(&kit).unwrap_or_else(|e| {
             bomber_protocol::report(&format!("Movements: {e}"));
             panic!("{e}")
         });
-        let map = app.world().resource::<session::Session>().map.clone();
+        let map = app
+            .world()
+            .resource::<session::Session>()
+            .theme_id()
+            .to_owned();
         let theme = theme::Theme::load(&map).unwrap_or_else(|e| {
             bomber_protocol::report(&format!("Map: {e}"));
             panic!("{e}")
@@ -91,6 +104,7 @@ impl Plugin for DisplayPlugin {
                     flames::draw,
                     bombs::draw,
                     actors::draw,
+                    actors::dazed,
                     stage::draw,
                     effects::draw,
                     words::draw,

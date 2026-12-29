@@ -1,7 +1,7 @@
 //! A little island tune in D, with the answer entering half a beat early.
 use crate::synth::*;
 use std::path::Path;
-const CHANGES: [[i32; 5]; 8] = [
+pub(super) const CHANGES: [[i32; 5]; 8] = [
     [38, 57, 62, 66, 71],
     [45, 57, 61, 64, 71],
     [47, 54, 59, 62, 69],
@@ -12,7 +12,7 @@ const CHANGES: [[i32; 5]; 8] = [
     [45, 55, 59, 62, 64],
 ];
 // Sixteen eighths, a pair of bars. Zero means space for the other players.
-const TUNE: [[i32; 16]; 4] = [
+pub(super) const TUNE: [[i32; 16]; 4] = [
     [69, 0, 74, 78, 0, 76, 74, 0, 71, 0, 0, 69, 0, 64, 66, 0],
     [69, 0, 74, 78, 0, 81, 0, 78, 76, 0, 73, 0, 69, 0, 0, 0],
     [71, 0, 74, 79, 0, 78, 76, 0, 74, 0, 0, 69, 0, 66, 69, 0],

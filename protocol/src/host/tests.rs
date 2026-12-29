@@ -91,18 +91,38 @@ fn wait(host: &mut Match, w: &World) {
 #[test]
 fn invalid_hung_and_killed_processes() {
     let (mut host, mut w) = versus("peer_hung", Mode::Strict);
-    for _ in 0..20 {
+    w.rules.reply_ms = 200;
+    for _ in 0..4 {
         host.step(&mut w, &[]);
     }
+    assert!(!host.ready(&w));
+    assert!(!host.ready(&w));
     assert_eq!(host.seats[0].stats.invalid, 1);
     assert_eq!(host.seats[0].stats.late, 1);
-    assert_eq!(w.tick, 20);
+    assert_eq!(w.tick, 4);
     let child = &mut host.seats[0].pipe.as_mut().unwrap().child;
     child.kill().unwrap();
     child.wait().unwrap();
     host.step(&mut w, &[]);
     assert_eq!(w.result.unwrap().winner, Some(1));
     assert_eq!(host.seats[0].stats.crashes, 1);
+}
+#[test]
+fn late_batch_reply_is_drained_before_another_tick() {
+    let (mut host, mut w) = versus("peer_slow", Mode::Offline);
+    w.rules.offline_ms = 1;
+    assert!(!host.ready(&w));
+    assert_eq!(host.seats[0].stats.late, 1);
+    wait(&mut host, &w);
+    assert!(host.seats[0].waiting.is_none());
+    assert_eq!(w.tick, 0);
+    w.rules.offline_ms = 30_000;
+    for t in 0..16 {
+        let dir = host.step(&mut w, &[])[0].dir;
+        assert_eq!(dir, if t < 12 { Dir::Stay } else { Dir::Right });
+    }
+    assert_eq!(host.seats[0].stats.late, 1);
+    assert_eq!(host.seats[0].stats.crashes, 0);
 }
 #[test]
 fn one_superfluous_line_costs_one_decision() {

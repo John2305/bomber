@@ -20,16 +20,27 @@ The host sends a hello with protocol 1, game `bomber`, a zero-based seat, timing
 {"type":"round","round":1,"score":[0,0],"seat":0}
 ```
 
-Reply ready within thirty seconds, Windows may hold a program back for ten the first time it is started. Other lines before it are skipped. The first round starts when every bot is ready, also in live play. The host sends round once per round, with no reply expected. A seat keeps its number across starting-corner changes. The same process serves the whole match, so it may remember earlier rounds. Discard any previous plan. An answer still owed for the previous round is dropped on arrival, and the first observation of the new round follows it.
+Reply ready within `rules.ready_ms` (30 seconds by default). Other lines before it are skipped. The first round starts when every bot is ready, also in live play. The host sends round once per round, with no reply expected. A seat keeps its number across starting-corner changes. The same process serves the whole match, so it may remember earlier rounds. Discard any previous plan. An answer still owed for the previous round is dropped on arrival, and the first observation of the new round follows it.
+
+Read `rules.width`, `rules.height` and `rules.spawns` on every hello. On additional boards, `rules.map` contains the string `id`, string `theme`, boolean `wide`, public `layout` rows and static `features`. See [map symbols](maps.md). Use the state grid for actual obstacles. The layout does not include any random choices. A match uses one board throughout. Both original jungle styles omit `rules.map` and state `features`.
 
 ## Observations
+
+For example, here are the map-related fields from a minimal test board with a central guaranteed box, no random boxes and one pillar pair. Coordinates start at (0,0) at top left and increase right and down. Other fields are omitted for clarity.
+
+```json
+{"type":"hello","rules":{"width":7,"height":5,"spawns":[[0,0],[6,4]],"map":{"id":"example","theme":"example","wide":false,"layout":["__.....","_#.....","...E...",".....#_",".....__"],"features":{}}}}
+{"type":"state","tick":0,"you":0,"grid":[".......",".#.....","...E...",".....#.","......."],"features":{}}
+{"type":"act","tick":0,"move":"right","bomb":false}
+```
 
 The host sends a state before tick zero and normally every four ticks. The game uses the following fields.
 
 | Field | Meaning |
 | --- | --- |
 | type, tick, time_left, you | `state`, current tick, remaining ticks or null, seat index |
-| grid | Eleven strings of thirteen cells. Floor `.`, pillar `#`, box `+`, guaranteed box `E`, burning box `x`, thorns `^` |
+| grid | One string per row, one character per column. Floor `.`, pillar `#`, box `+`, guaranteed box `E`, burning box `x`, thorns `^` |
+| features | Optional map state, an empty object when the selected additional board has no moving parts |
 | burning | Objects with x, y and left in ticks |
 | items | Objects with x, y and kind (`bomb`, `fire` or `speed`) |
 | bombs | Objects with id, x, y, px, py, owner, fire, fuse, quick, state, dir, land |
@@ -51,9 +62,15 @@ Reply once, echoing the observation tick.
 
 Use up, right, down, left or stay for move. The optional alt is a backup direction. A true bomb is one press. Walking and placement implicitly handle kicks and throws. The optional note displays up to 40 characters. An action for tick 120 takes effect at tick 128 at the earliest. Movement continues until replaced.
 
+## Map details
+
+On `post_office`, `rules.map.features.sorting` gives the middle cells of the two sorting lanes as [x,y] pairs. They offer normal two-cell throws in both directions. Starting boxes marked G in the layout appear as E in the live grid. No additional action is needed for a bounce. A thrown charge tests its target again on touchdown.
+
 ## Timing and results
 
-Live play advances without waiting. At the effective tick, a missing reply counts as late. The previous movement continues without a press. The late response is ignored, and new observations are withheld while the old one is outstanding. When only bots play on the display, the round waits for each answer like batch play does, so the playback speed does not change the result. Batch play waits up to 1,000 ms per decision by default, or 50 ms with `--strict`.
+Live play advances without waiting. At the effective tick, a missing reply counts as late. The previous movement continues without a press. The late response is ignored, and new observations are withheld while the old one is outstanding. When only bots play on the display, the round waits for each decision until its deadline while rendering continues.
+
+Batch play accepts replies within `offline_ms` (30,000 ms by default) or `reply_ms` (50 ms with `--strict`). A late decision is counted once and discarded. Before advancing the simulation, both batch modes wait for the outstanding response or the process to exit. A silent process that stays alive will stall the batch.
 
 An unreadable line in place of a reply counts as one error and schedules stay for that decision. The real answer may still follow and is dropped. Replies to earlier observations are dropped without counting. Blank lines are skipped. A line longer than 1 MiB is unreadable.
 

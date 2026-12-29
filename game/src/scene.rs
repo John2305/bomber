@@ -398,7 +398,13 @@ impl Frame {
             pitch: PITCH,
             target: Vec3::new(0., 0.25, 0.083 - above / 2. / slope),
             height: deep + if beside(aspect) { 0.72 } else { 0.72 + above },
-            width: if beside(aspect) { w + 7.4 } else { w + 2.6 },
+            // Two border cells and two 68-dot panels with clear margins.
+            // In the stacked layout, leave a gap for the clock at the top.
+            width: if beside(aspect) {
+                w + 8.25
+            } else {
+                (w + 2.6).max(17.)
+            },
         }
     }
     pub fn place(&self) -> Transform {
@@ -532,9 +538,18 @@ pub fn film(
     };
     let dt = time.delta_secs().min(0.1);
     let size = cam.logical_target_size().unwrap_or(Vec2::new(16., 9.));
-    let frame = lens
+    let mut frame = lens
         .stage
         .unwrap_or_else(|| Frame::field(snapshot.size, size.x / size.y));
+    if lens.stage.is_none()
+        && let Some((at, strength)) = s.close_up()
+    {
+        // HUD remains fixed. Keep even the opposite corner in view.
+        let step = strength * 0.045;
+        frame.width *= 1. - step;
+        frame.height *= 1. - step;
+        frame.target = frame.target.lerp(snapshot.ground(at, 0.5), step * 0.6);
+    }
     let mut to = frame.place();
     if s.settings.shake && lens.shake > 0.002 && !s.paused {
         let t = time.elapsed_secs() * 31.;

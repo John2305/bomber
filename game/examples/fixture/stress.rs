@@ -30,12 +30,20 @@ pub fn repeat(start: Option<ResMut<Repeat>>, frame: Res<Film>, mut s: ResMut<Ses
     }
 }
 pub fn session() -> Session {
-    let r = Rules {
+    let mut r = Rules {
         capacity: 5,
         quick: 0,
         fire: 5,
         ..Default::default()
     };
+    let args: Vec<_> = std::env::args().collect();
+    if let Some(pair) = args
+        .windows(2)
+        .find(|p| p[0] == "--map" && !matches!(p[1].as_str(), "jungle" | "jungle_pixel"))
+    {
+        r.select_map(&pair[1], args.iter().any(|arg| arg == "--wide"))
+            .expect("Installed board");
+    }
     for seed in 1..=4096 {
         let mut w = Board::new(r.clone(), seed, 0);
         let floor: Vec<_> = (0..r.height)

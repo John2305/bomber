@@ -29,6 +29,27 @@ Light of fires, glowing things and thorns does not use lights of the engine. A m
 
 [`Cue`](../game/src/session.rs) is a message for things to hear that are not part of a round: moving in a menu, changing, confirming, going back and the numbers of the countdown.
 
+## Round timing
+
+An opening runs for 2.4 seconds. After the deciding hit the first 0.4 seconds run in slow motion. The camera eases in and out during that interval if camera motion is enabled. Casualties and remaining hazards still settle in the simulation. Between rounds, allow 0.82 seconds for the verdict and 1.2 seconds for the next entrance, plus any wait for a driver. Space or Enter at the verdict skips to play as soon as the drivers are ready. A match point changes both the banner and the music. The timer pulses each second during the last half minute.
+
+The result shows the longest chain per player. Credit goes to the owner of the initial charge, counting it and all descendants that actually detonated. A single charge scores zero. First contact in simulation order resolves overlapping fire. Standalone replays show a single round (1–0, 0–1 or 0–0), including after a restart.
+
+- `series` at 60 Hz plays a ten-round first-to-five with one draw. Allow 54 seconds to reach the podium. `skip` skips the first break using Enter.
+- `thirty` and `timeout` show the clock transition and a time draw.
+
+## Boards and skins
+
+The map row cycles through complete board/theme pairs. Enter on the map row opens a three-picture carousel. The centre picture is the candidate. Escape leaves the current choice unchanged. Random draws one of the installed entries, including alternative skins, once for the whole match. Use `bomber-frames maps` to exercise keyboard browsing.
+
+For a new choice, add a 7:5 board crop to `assets/ui/map_ID.png` and supply `map_ID` and `blurb_ID` in each language file. Separate lines with a vertical bar. Use a new key for a wide layout. The post office uses a muted piano, brushed paper, a desk bell and a stamp on a second throw that bounces from a sorting mark.
+
+Boards are discovered on startup. Each optional board needs [its layout](maps.md) in `config/maps`, a theme with the same ID, and the models referenced by that theme. A second layout appears as `ID_wide`. Only the original board has two skins, `jungle` and `jungle_pixel`. Both use exactly the same rules. Selecting a board replaces the geometry and both interpolation snapshots before any bot can start.
+
+Use `--map ID` and optionally `--wide` in the game or in `bomber-frames opening` or `basic`. The F5 reload keeps the board selection. A replay chooses the recorded board and layout automatically. A replay of the original board may be rendered with either skin. The floor cache includes size, so changing layouts in place also replaces the border. `Frame::field` uses the size in the snapshot for the minimum field of view. The light map covers the entire 17×9 board with its border.
+
+Register board systems in `features::install` and add them to `MapFeatures`. Read the current state in `Snapshot.features` and place models using `Snapshot::tile`. The same hook runs in the window and in offscreen recordings. Use stereo `ID_battle.wav` and `ID_tense.wav` of equal duration. When the pair is incomplete the mixer uses the original pair together to preserve phase.
+
 ## Surface styles
 
 Set `style = "smooth"` (the default) or `style = "pixel"` before the first table in a theme. The title and podium always use smooth scenery. The cast always uses the block mesher. A change of style rebuilds the board and keeps meshes of both styles in separate cache entries. The same text models drive both paths, including broken pieces and particles.
@@ -54,6 +75,8 @@ The GPU fixture uses the desktop graphics backend by default. Add `--dx12` to fo
 The scenes are listed in `scene` of [bomber-frames.rs](../game/examples/bomber-frames.rs).
 
 - `stress --size 3840x2160 --rate 60 --quality high --bench 480 --gpu` places ten charges in an intact seeded board, then runs the actual rules for each 48-tick cycle. Timing includes the mixer and all rendering passes. A GPU fence retires the preceding submission each frame. Results show elapsed milliseconds per frame and nearest-rank p99 without presentation or image readback.
+- `keys80`, `keys96`, `keys112` and `keys128` run the same [two routes](../game/examples/fixture/handling.rs) at 4.0, 4.8, 5.6 and 6.4 cells a second. One player turns, places, doubles back, kicks and follows. The other throws over a pillar, turns and brushes past the landing cell. Capture six seconds at 60 Hz. [Input tests](../game/src/session/controls.rs) verify those routes, first-frame intent, first simulated motion and first visible center displacement separately.
+- The end of the countdown accepts taps for the configured placement buffer (six steps by default). Starting or resuming with Enter keeps that key out of the first action. Regaining focus restores held directions without interpreting a held bomb key as a fresh tap.
 - `basic` and `duel` start two installed Basic bots, or a keyboard script against one Basic. `--seed 120 --through-result --rate 60 --frames 1800` stops 0.9 seconds into the result or at the frame cap. From a test installation, add `--name round --out films --raw --wave films/round.wav` to get consecutive RGB24 frames in `films/round.rgb`, a sample-locked stereo track, and event times on stdout. A 30-second 1280×720 stream needs 4.98 GB before encoding.
 - `stress --rate 60 --frames 90 --wave chain.wav` records a single chain with stereo audio from the game decoder. Each picture has 400 sample pairs at 24 kHz. No audio device opens during offscreen recording. Live output latency also depends on the operating system and sound hardware.
 - In a real window, press F4 or launch with `--frame-times`. `logs/frame-times.tsv` records focused frame intervals, including any wait for vertical sync, in groups of 300. Toggle off to finish a partial group.
@@ -64,6 +87,7 @@ Positions are in cells, x to the right and y down, with (0.5, 0.5) in the middle
 
 | Field | Meaning |
 | --- | --- |
+| features | Current board features from the simulation |
 | round | Changes with every new board, also after a restart. Use it in the key of any entity |
 | phase | Menu, Loading, Ready (countdown), Play, Break (round decided), Over (match decided). Menu also while the result of a match is shown |
 | now | Round time |

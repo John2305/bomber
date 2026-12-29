@@ -51,6 +51,7 @@ impl Score {
     ) -> (Bed, Vec<Hit>) {
         let [music, effects] = s.settings.gains();
         let in_menu = v.phase == Phase::Menu;
+        let post = theme.id == "post_office";
         let r = &s.world.rules;
         let left = r.limit().saturating_sub(s.world.tick);
         let last = r.minutes != 0 && left <= r.tick_rate * 30;
@@ -130,9 +131,15 @@ impl Score {
                     }
                 }
                 Place => play("place", at, 0.94, 0.085),
-                Kick => play("kick", at, 1., 0.084),
+                Kick => play("kick", at, 1.23, 0.055),
                 Throw => play("throw", at, 1., 0.065),
-                Bounce => play("bounce", at, 0.84, 0.14),
+                Bounce => {
+                    let sorted = post && v.features.sorting.contains(&[e.x, e.y]);
+                    play("bounce", at, if sorted { 0.58 } else { 0.84 }, 0.14);
+                    if sorted {
+                        play("stamp", at, 0.65, 0.062);
+                    }
+                }
                 Land => play("land", at, 0.78, 0.065),
                 Stop => play("stop", at, 0.74, 0.08),
                 Dud => play("dud", at, 0.95, 0.065),
@@ -156,11 +163,17 @@ impl Score {
                     } else {
                         let variant = [0, 2, 1, 3][(self.blast % 4) as usize];
                         self.blast = self.blast.wrapping_add(1);
-                        play(&format!("blast_{layer}_{variant}"), at, 0.79 * gain, 0.065);
+                        let power = if post { 0.67 } else { 0.79 };
+                        play(&format!("blast_{layer}_{variant}"), at, power * gain, 0.065);
                     }
                 }
                 Break => {
-                    let name = if e.egg == Some(true) {
+                    let name = if post {
+                        if e.egg == Some(true) {
+                            play("desk_bell", at, 0.72, 0.021);
+                        }
+                        "paper"
+                    } else if e.egg == Some(true) {
                         "egg"
                     } else {
                         let prop = arena::dress(theme, v.round, [e.x, e.y], Tile::Box).0;
@@ -170,7 +183,8 @@ impl Score {
                             _ => "log",
                         }
                     };
-                    play(name, at, 0.54 / (1. + breaking * 0.68).sqrt(), 0.11);
+                    let level = if post { 0.35 } else { 0.54 };
+                    play(name, at, level / (1. + breaking * 0.68).sqrt(), 0.11);
                     breaking += 1.;
                 }
                 Reveal => play("reveal", at, 0.65, 0.025),
@@ -235,9 +249,17 @@ impl Score {
                 continue;
             };
             let step = (a.travel * 1.17 + 0.65) as u32;
-            if step > *last {
+            // The shell strike is the footfall. Do not double it with a step.
+            let striking = matches!(a.deed, Some((bomber_core::Deed::Kick, age)) if age < 0.14);
+            if step > *last && !striking {
                 let p = (a.at.floor().x + a.at.floor().y) as i32;
-                let mat = if p % 2 == 0 { "grass" } else { "soil" };
+                let mat = if post {
+                    "tile"
+                } else if p % 2 == 0 {
+                    "grass"
+                } else {
+                    "soil"
+                };
                 play(
                     &format!("{mat}_{}", (step + a.seat as u32) % 3),
                     a.at,

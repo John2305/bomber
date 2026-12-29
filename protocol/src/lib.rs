@@ -68,6 +68,8 @@ pub struct BombView {
 }
 #[derive(Debug, Serialize, Deserialize)]
 pub struct State {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub features: Option<FeatureState>,
     pub tick: u32,
     pub time_left: Option<u32>,
     pub you: usize,
@@ -184,6 +186,7 @@ impl State {
             .map(|([x, y], t)| Thorn { x, y, r#in: t })
             .collect();
         Self {
+            features: (r.map_id() != "jungle").then(|| w.features.state()),
             tick: w.tick,
             time_left: (r.minutes > 0).then(|| r.limit().saturating_sub(w.tick)),
             you,
@@ -283,5 +286,31 @@ pub fn report(text: &str) {
         .open("logs/host.log")
     {
         let _ = writeln!(f, "{text}");
+    }
+}
+
+#[cfg(test)]
+mod map_tests {
+    use super::*;
+
+    #[test]
+    fn optional_fields_keep_legacy_messages_and_tapes_unchanged() {
+        for named in [false, true] {
+            let mut r = Rules::default();
+            if named {
+                r.map.id = "test".into();
+            }
+            let rules = serde_json::to_value(&r).unwrap();
+            assert_eq!(rules.get("map").is_some(), named);
+            let w = World::new(r.clone(), 1, 0);
+            let state = serde_json::to_value(State::read(&w, 0, vec![], vec![])).unwrap();
+            assert_eq!(state.get("features").is_some(), named);
+            let tape = serde_json::to_value(replay::Replay::new(1, &r)).unwrap();
+            assert_eq!(tape.get("map").is_some(), named);
+            assert!(tape.get("wide").is_none());
+            assert_eq!(serde_json::from_value::<Rules>(rules).unwrap(), r);
+            assert!(serde_json::from_value::<State>(state).is_ok());
+            assert!(serde_json::from_value::<replay::Replay>(tape).is_ok());
+        }
     }
 }

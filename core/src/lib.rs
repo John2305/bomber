@@ -3,6 +3,8 @@ use serde::{Deserialize, Serialize};
 
 mod arena;
 mod blast;
+mod maps;
+pub use maps::{FeatureState, Features, Map};
 mod motion;
 #[cfg(test)]
 mod tests;
@@ -58,6 +60,8 @@ pub struct Rules {
     pub ready_ms: u64,
     pub crash_limit: u32,
     pub note_limit: usize,
+    #[serde(default, skip_serializing_if = "Map::is_original")]
+    pub map: Map,
 }
 impl Default for Rules {
     fn default() -> Self {
@@ -71,8 +75,8 @@ impl Rules {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Self::default()),
             Err(e) => return Err(e.to_string()),
         };
-        let r: Self = toml::from_str(&text).map_err(|e| e.to_string())?;
-        r.validate()?;
+        let mut r: Self = toml::from_str(&text).map_err(|e| e.to_string())?;
+        r.select_map("jungle", false)?;
         Ok(r)
     }
     pub fn validate(&self) -> Result<(), String> {
@@ -108,7 +112,7 @@ impl Rules {
                 r.slide
             ));
         }
-        Ok(())
+        self.map.validate(self)
     }
     /// Identifies every setting that can change the course of a round.
     pub fn digest(&self) -> u64 {
@@ -370,6 +374,7 @@ pub struct ResultInfo {
 #[derive(Clone)]
 pub struct World {
     pub rules: Rules,
+    pub features: Features,
     pub tick: u32,
     pub players: Vec<Player>,
     pub bombs: Vec<Bomb>,

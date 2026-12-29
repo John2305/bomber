@@ -168,7 +168,10 @@ fn worker(o: &Options, r: &Rules, job: u32) -> io::Result<Totals> {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = std::env::args().collect();
     let arg = |key: &str| args.windows(2).find(|p| p[0] == key).map(|p| p[1].as_str());
-    let r = Rules::load()?;
+    let mut r = Rules::load()?;
+    if let Some(id) = arg("--map") {
+        r.select_map(id, args.iter().any(|a| a == "--wide"))?;
+    }
     if let Some(file) = arg("--verify") {
         let w = verify(Path::new(file), &r)?;
         println!("tick={} result={:?}", w.tick, w.result.unwrap());

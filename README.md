@@ -19,8 +19,9 @@ What makes it its own game:
 - **Computer players are separate programs.** They get what a person sees on the screen and answer with key presses,
   over a small text protocol. Write one in any language.
 
-The menus are in Chinese so far. More maps, each with a trick of its own, and menus in English and Japanese are being
-made. BOMBER is a working title.
+There are three maps so far, seven more are on the way, each with a trick of its own. In the night post office two bombs
+thrown over the same counter carry the second one a whole row further. The menus are in Chinese, English and Japanese are
+being made. BOMBER is a working title.
 
 | | |
 |---|---|
@@ -28,12 +29,14 @@ made. BOMBER is a working title.
 | The title | Bombs set each other off, one after another |
 | ![A bomb in the air](docs/images/throw.jpg) | ![Result](docs/images/result.jpg) |
 | Thrown over a pillar, with the landing place marked | The end of a match |
-| ![The jungle made of cubes](docs/images/pixel.jpg) | ![Choosing a match](docs/images/setup.jpg) |
-| The second map, the same jungle made of cubes | Setting up a match |
+| ![The jungle made of cubes](docs/images/pixel.jpg) | ![The night post office](docs/images/post_office.jpg) |
+| The same jungle made of cubes | The night post office |
+| ![Choosing a map](docs/images/maps.jpg) | ![Choosing a match](docs/images/setup.jpg) |
+| Choosing a map | Setting up a match |
 
 ## Running it (Windows)
 
-Download `BOMBER-v0.2.0-windows.zip` from the [Releases page](../../releases), unzip it and double-click
+Download `BOMBER-v0.3.0-windows.zip` from the [Releases page](../../releases), unzip it and double-click
 `bomber-game.exe`. On the title press Enter twice to start a match against the computer. The right side of the page of
 settings (右边) is the second player: with the arrow keys it can be changed from 基础电脑 (basic computer player) to 键盘
 (keyboard).
@@ -89,7 +92,8 @@ counts eight ticks later, a little more than a tenth of a second. The [protocol]
 - The [models and movements](assets/voxel/README.md) are text files. Change a letter, and a cube changes its color. The
   round jungle and the one made of cubes come from the same text, only the surface is built differently.
 - Every sound and the music are [made by a program](tools/sound/README.md) in this repository, without recordings.
-- A map is one [file](assets/themes/jungle.toml) that says which models, light and colors to use.
+- A map is one file for the [layout](config/maps/post_office.toml) and one for the
+  [models, light and colors](assets/themes/post_office.toml). [How to make one](docs/maps.md), or take one out again.
 
 `core/` rules, `protocol/` connection to computer players, `runner/` matches without a picture, `bot-basic/` the example
 player, `game/` the game itself, `assets/` models, maps and sounds, `tools/` small programs for making models and sounds.

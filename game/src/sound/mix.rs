@@ -14,7 +14,9 @@ impl Bank {
             }
             let bytes = std::fs::read(&path)?;
             let name = path.file_stem().unwrap().to_string_lossy().into_owned();
-            let stereo = name.starts_with("jungle_");
+            let stereo = ["_menu", "_battle", "_tense"]
+                .iter()
+                .any(|suffix| name.ends_with(suffix));
             let bad =
                 || io::Error::new(io::ErrorKind::InvalidData, format!("Invalid sound: {name}"));
             if bytes.len() < 48
@@ -38,6 +40,17 @@ impl Bank {
             tracks.insert(name, Arc::new(pcm));
         }
         Ok(Self(tracks))
+    }
+    fn beds(&self, keys: [&str; 3]) -> [Clip; 3] {
+        let [mut menu, mut play, mut urgent] = keys.map(|key| self.clip(key));
+        if menu.is_empty() {
+            menu = self.clip("jungle_menu");
+        }
+        if play.is_empty() || play.len() != urgent.len() {
+            play = self.clip("jungle_battle");
+            urgent = self.clip("jungle_tense");
+        }
+        [menu, play, urgent]
     }
     pub fn clip(&self, key: &str) -> Clip {
         self.0.get(key).cloned().unwrap_or_default()
@@ -86,7 +99,7 @@ pub struct Mixer {
 impl Mixer {
     pub fn new(bank: Bank, keys: [&str; 3]) -> Self {
         Self {
-            music: keys.map(|k| bank.clip(k)),
+            music: bank.beds(keys),
             bank,
             cursor: [0; 2],
             weights: [0.; 3],
@@ -99,9 +112,18 @@ impl Mixer {
         }
     }
     pub fn switch(&mut self, keys: [&str; 3]) {
-        self.music = keys.map(|key| self.bank.clip(key));
-        self.cursor = [0; 2];
-        self.weights = [0.; 3];
+        let next = self.bank.beds(keys);
+        // Browsing the boards should not restart a shared menu score.
+        if !Arc::ptr_eq(&self.music[0], &next[0]) {
+            self.cursor[0] = 0;
+            self.weights[0] = 0.;
+        }
+        if !Arc::ptr_eq(&self.music[1], &next[1]) {
+            self.cursor[1] = 0;
+            self.weights[1] = 0.;
+            self.weights[2] = 0.;
+        }
+        self.music = next;
     }
     pub fn push(&mut self, bed: Bed, hits: impl IntoIterator<Item = Hit>) {
         self.bed = bed;
@@ -222,12 +244,28 @@ impl Mixer {
 mod tests {
     use super::*;
     #[test]
+    fn switching_boards_keeps_the_same_menu_playhead() {
+        let bank = Bank::load(&crate::voxel::assets().join("sound")).unwrap();
+        let mut m = Mixer::new(bank, ["jungle_menu", "jungle_battle", "jungle_tense"]);
+        m.cursor = [1002, 1002];
+        m.weights = [0.82, 0.18, 0.];
+        m.switch(["jungle_menu", "post_office_battle", "post_office_tense"]);
+        assert_eq!(m.cursor, [1002, 0]);
+        assert_eq!(m.weights, [0.82, 0., 0.]);
+        assert!(m.music[1].len() >= RATE * 120);
+        assert_eq!(m.music[1].len(), m.music[2].len());
+    }
+    #[test]
     fn chain_and_separation() {
         let bank = Bank::load(&crate::voxel::assets().join("sound")).unwrap();
         let keys = ["jungle_menu", "jungle_battle", "jungle_tense"];
         let tracks = keys.map(|k| bank.clip(k));
         assert!(tracks.iter().all(|v| v.len() > RATE * 120));
         assert_eq!(tracks[1].len(), tracks[2].len());
+        let fallback = bank.beds(["missing_menu", "missing_battle", "missing_tense"]);
+        for (planned, original) in fallback.iter().zip(tracks.iter()) {
+            assert!(Arc::ptr_eq(planned, original));
+        }
         let mut m = Mixer::new(bank, keys);
         let h = Hit {
             name: "blast_2_0".into(),

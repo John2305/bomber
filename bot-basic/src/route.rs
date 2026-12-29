@@ -34,8 +34,7 @@ impl<'a> Route<'a> {
     }
     /// Whether somebody in a cell at a given time can outlast everything.
     pub fn survives(&self, cell: Point, time: u32) -> bool {
-        self.explore(cell, time, &vec![Goal::default(); self.board.cells()])
-            .is_some()
+        self.explore(cell, time, &[]).is_some()
     }
     fn stride(&self) -> u32 {
         ((self.rules.unit + self.speed - 1) / self.speed) as u32
@@ -97,7 +96,9 @@ impl<'a> Route<'a> {
         let slice = self.rules.decide_every;
         let cross = stride.div_ceil(slice) as usize;
         // Long enough to cross the board and to see the last known blast.
-        let horizon = board.end.saturating_sub(time).max(20 * stride);
+        // Keep the original minimum lookahead. Allow longer lanes on large boards.
+        let span = (self.rules.width + self.rules.height - 4).max(20) as u32;
+        let horizon = board.end.saturating_sub(time).max(span * stride);
         let layers = (horizon / slice) as usize + cross;
         let at = |n: usize| time + n as u32 * slice;
         let wait = |p: Point, n: usize| board.safe(p, at(n), at(n + 1));
@@ -111,37 +112,59 @@ impl<'a> Route<'a> {
         };
         // First find out from where the end can still be reached alive.
         let cells = board.cells();
-        let floor: Vec<usize> = (0..cells).filter(|&i| board.ever_open(i)).collect();
-        let mut alive = vec![vec![true; cells]; layers + cross + 1];
+        let start = board.id(start)?;
+        let last = at(layers + cross);
+        if goals.is_empty() && board.safe(board.point(start), time, last) {
+            return Some(0);
+        }
+        // Waiting suffices on every cell without a scheduled lethal blast.
+        // Only cells in danger need a backwards search, even on a wide board.
+        let danger: Vec<usize> = (0..cells)
+            .filter(|&i| board.ever_open(i) && !board.safe(board.point(i), time, last))
+            .collect();
+        let mut alive = vec![true; (layers + cross + 1) * cells];
         for n in (0..layers).rev() {
-            for &i in &floor {
+            for &i in &danger {
                 let p = board.point(i);
-                alive[n][i] = wait(p, n) && alive[n + 1][i]
+                alive[n * cells + i] = wait(p, n) && alive[(n + 1) * cells + i]
                     || DIRS
                         .into_iter()
-                        .any(|d| walk(p, d, n).is_some_and(|j| alive[n + cross][j]));
+                        .any(|d| walk(p, d, n).is_some_and(|j| alive[(n + cross) * cells + j]));
             }
         }
-        let start = board.id(start).filter(|&i| alive[0][i])?;
+        if !alive[start] {
+            return None;
+        }
+        if goals.is_empty() {
+            return Some(0);
+        }
         // Then walk there and look at every cell on the way.
-        let mut front = vec![vec![false; cells]; layers + cross + 1];
-        front[0][start] = true;
+        let mut front = vec![false; alive.len()];
+        front[start] = true;
+        let floor: Vec<usize> = (0..cells).filter(|&i| board.ever_open(i)).collect();
+        let ceiling = floor
+            .iter()
+            .map(|&i| goals[i].calm.max(goals[i].hasty))
+            .max()?;
         let mut best = i32::MIN;
         for n in 0..layers {
+            if ceiling - n as i32 * STEP / cross as i32 <= best {
+                break;
+            }
             for &i in &floor {
-                if !front[n][i] {
+                if !front[n * cells + i] {
                     continue;
                 }
                 let p = board.point(i);
                 let calm = board.safe(p, at(n), board.end.max(at(n)));
                 let value = if calm { goals[i].calm } else { goals[i].hasty };
                 best = best.max(value - n as i32 * STEP / cross as i32);
-                if wait(p, n) && alive[n + 1][i] {
-                    front[n + 1][i] = true
+                if wait(p, n) && alive[(n + 1) * cells + i] {
+                    front[(n + 1) * cells + i] = true
                 }
                 for d in DIRS {
-                    if let Some(j) = walk(p, d, n).filter(|&j| alive[n + cross][j]) {
-                        front[n + cross][j] = true
+                    if let Some(j) = walk(p, d, n).filter(|&j| alive[(n + cross) * cells + j]) {
+                        front[(n + cross) * cells + j] = true
                     }
                 }
             }

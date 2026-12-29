@@ -10,6 +10,7 @@ use bevy::prelude::KeyCode;
 pub enum Page {
     Title,
     Setup,
+    Maps,
     Options,
     Help,
     Pause,
@@ -89,6 +90,7 @@ impl Session {
                 .flat_map(|i| [Control(i), Role(i)])
                 .chain([Wins, Minutes, Fuse, Shrink, Map, Begin, Back])
                 .collect(),
+            Page::Maps => vec![Map; self.maps.len() + 1],
             Page::Options => vec![Volume, Music, Effects, Fullscreen, Shake, Quality, Back],
             Page::Help => vec![Back],
             Page::Pause => vec![Resume, Options, Help, Leave],
@@ -150,6 +152,8 @@ impl Session {
             self.cues.push(Cue::Move);
         };
         match key {
+            ArrowRight | KeyD if page == Page::Maps => step((at + 1) % n),
+            ArrowLeft | KeyA if page == Page::Maps => step((at + n - 1) % n),
             ArrowDown | KeyS => step((at + 1) % n),
             ArrowUp | KeyW => step((at + n - 1) % n),
             Escape | Backspace => self.back(),
@@ -163,6 +167,21 @@ impl Session {
     }
     fn confirm(&mut self) {
         let Some(row) = self.row() else { return };
+        if row == Row::Map {
+            if let Some(&(Page::Maps, at)) = self.pages.last() {
+                if let Err(e) = self.choose_index(at) {
+                    bomber_protocol::report(&e);
+                    self.error = Some("error");
+                    return;
+                }
+                self.pages.pop();
+                self.point(Row::Begin);
+            } else {
+                self.pages.push((Page::Maps, self.map_index()));
+            }
+            self.cues.push(Cue::Confirm);
+            return;
+        }
         if row.adjustable() {
             return self.adjust(1);
         }
@@ -211,11 +230,11 @@ impl Session {
             Row::Fuse => r.fuse = cycle(&r.fuses, r.fuse, delta),
             Row::Shrink => r.shrink = !r.shrink,
             Row::Map => {
-                let n = self.maps.len().max(1) as isize;
-                let at = self.maps.iter().position(|m| *m == self.map).unwrap_or(0);
-                let next = (at as isize + delta).rem_euclid(n) as usize;
-                if let Some(map) = self.maps.get(next) {
-                    self.map.clone_from(map)
+                let n = (self.maps.len() + 1) as isize;
+                let next = (self.map_index() as isize + delta).rem_euclid(n) as usize;
+                if let Err(e) = self.choose_index(next) {
+                    bomber_protocol::report(&e);
+                    self.error = Some("error");
                 }
             }
             Row::Volume => o.volume = slide(o.volume, delta),

@@ -10,6 +10,7 @@ use std::io::{self, BufRead, Write};
 
 mod forecast;
 mod route;
+mod sorting;
 use forecast::{Charge, Forecast, reach, slide, tile};
 use route::{Goal, Route, SCALE};
 
@@ -108,6 +109,11 @@ impl Pilot<'_> {
 
     fn choose(&self) -> Choice {
         let (s, r) = (self.s, self.r);
+        if !r.map.features.sorting.is_empty()
+            && let Some(order) = self.sorting_opening()
+        {
+            return order;
+        }
         let me = &s.players[s.you];
         let enemies: Vec<Point> = s
             .players
