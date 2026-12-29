@@ -18,9 +18,19 @@ Files use little-endian 16-bit PCM at 24 kHz. Short sounds are mono, the
 music stems are stereo. Name them in the theme without the extension.
 The melody and harmony in `music.rs` are arranged independently of the drums.
 The 80 BPM menu has 24 bars. The 120 BPM jungle battle has 32.
+Plucked strings answer the first two bars of wooden mallets. In quiet
+moments the effects channel carries a soft rustle and passing wings along
+the borders. The last half minute and active charges suppress new passes.
 The night post office pairs a felt piano and bass with a faster sorting
-rhythm, stamps, paper and desk bells. Egg deliveries pan with the target.
-The whistle rises in level as the pitch falls. A dry crack or a soft hiss
+rhythm, stamps, paper and desk bells.
+Crescent Billiards uses swung eighths at 116 BPM over a walking bass.
+Vibraphone and reed trade phrases, leaving space for the short double
+contact of a curved rail. The lighter charge strikes a higher note.
+Porcelain Baths adds a flute, porcelain bowls and drops on a triplet grid
+at 108 BPM. Wet steps accompany the moves, with separate cues for a
+splintering pail and a squeaking duck. A live charge at a water curtain
+makes a hiss. Pollen hits use two shorter sprays.
+Egg deliveries pan with the target. The whistle rises in level as the pitch falls. A dry crack or a soft hiss
 ends the descent, depending on the event reported by the simulation. Each instrument's
 decay wraps into the next cycle, including the room reflections. The urgent
 part shares the battle sample index, even when its gain is zero.

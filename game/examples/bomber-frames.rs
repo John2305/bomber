@@ -30,6 +30,8 @@ use bomber_game::sound::Print;
 mod delivery;
 #[path = "fixture/duel.rs"]
 mod duel;
+#[path = "fixture/fieldwork.rs"]
+mod fieldwork;
 #[path = "fixture/handling.rs"]
 mod handling;
 #[path = "fixture/raw.rs"]
@@ -176,6 +178,73 @@ fn scene(name: &str, option: &str, seed: u64) -> (Session, Script, f64) {
         "count" => (board(rules(|_| ()), 5), vec![], 1.1),
         "opening" => (board(rules(|_| ()), 5), vec![], GO + 0.2),
         "replay" => (Session::new(Some(option.as_ref())), vec![], GO),
+        // Both players use the two nearest cushions. Only key events are
+        // scripted. The referee decides the path and emits each bend.
+        "bank" => {
+            let mut s = board(Rules::default(), 73);
+            assert_eq!(s.world.rules.map_id(), "cue_hall");
+            s.staged = false;
+            s.advance(0.);
+            s.events.clear();
+            s.cues.clear();
+            let mut keys = Vec::new();
+            for (a, b, left, right) in [
+                (8, 36, KeyS, ArrowUp),
+                (36, 48, KeyD, ArrowLeft),
+                (48, 56, KeyA, ArrowRight),
+                (48, 51, Space, Enter),
+                (56, 72, KeyD, ArrowLeft),
+            ] {
+                for (offset, code) in [(30, left), (102, right)] {
+                    keys.push(((a + offset) as f64 / 60., code, (b + offset) as f64 / 60.))
+                }
+            }
+            keys.sort_by(|a, b| a.0.total_cmp(&b.0));
+            (s, keys, 0.)
+        }
+        // Cross each water curtain immediately after planting. Each player
+        // tries the near side, then the opposite side of the same edge.
+        "jets" => {
+            let mut s = board(Rules::default(), 73);
+            assert_eq!(s.world.rules.map_id(), "bathhouse");
+            s.staged = false;
+            s.advance(0.);
+            s.events.clear();
+            s.cues.clear();
+            let keys = [
+                (30, KeyD, 75),
+                (60, Space, 63),
+                (78, ArrowLeft, 123),
+                (123, Enter, 126),
+                (123, ArrowRight, 138),
+                (158, Space, 161),
+                (158, KeyA, 173),
+                (222, Enter, 225),
+                (222, ArrowLeft, 237),
+                // After four harmless charges the next two leave live fire.
+                (260, Space, 263),
+                (260, KeyD, 275),
+                (330, Enter, 333),
+                (330, ArrowRight, 345),
+                (358, Space, 361),
+                (358, KeyA, 373),
+                (428, Enter, 431),
+                (428, ArrowLeft, 443),
+                (456, Space, 459),
+                (456, KeyD, 471),
+                (526, Enter, 529),
+                (526, ArrowRight, 541),
+                (656, Space, 659),
+                (656, KeyA, 671),
+                (742, Enter, 745),
+                (742, ArrowLeft, 757),
+            ]
+            .into_iter()
+            .map(|(a, code, b)| (a as f64 / 60., code, b as f64 / 60.))
+            .collect();
+            (s, keys, 0.)
+        }
+        "fieldwork" => fieldwork::visit(seed),
         "eggs" => delivery::shot("egg_floor", seed),
         "egg_floor" | "egg_catch" | "egg_race" | "egg_fry" => delivery::shot(name, seed),
         "stress" => (stress::session(), vec![], 0.),

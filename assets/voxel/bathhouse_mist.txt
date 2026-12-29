@@ -1,0 +1,41 @@
+model bathhouse_mist
+part main
+joint 0 0 0
+pivot 3 1 1
+size 6 12 2
+layer 0
+..TT..
+..TT..
+layer 1
+..TTT.
+..TTT.
+layer 2
+...TTT
+...TTT
+layer 3
+....TT
+....TT
+layer 4
+...TTT
+...TTT
+layer 5
+..TTT.
+..TTT.
+layer 6
+.TTT..
+.TTT..
+layer 7
+TTT...
+TTT...
+layer 8
+TT....
+TT....
+layer 9
+TTT...
+TTT...
+layer 10
+.TTT..
+.TTT..
+layer 11
+..TT..
+..TT..

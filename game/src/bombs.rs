@@ -5,6 +5,7 @@ use crate::{
     scene::{Look, Props, Rig, Rooted, Roster},
     session::Phase,
     shade::Glow,
+    theme::Theme,
     view::{BombView, Flight, Happening, Snapshot, heading},
     voxel::TILE,
 };
@@ -69,6 +70,7 @@ fn name(quick: bool, stage: usize) -> &'static str {
 #[allow(clippy::too_many_arguments)]
 pub fn draw(
     view: Res<Snapshot>,
+    theme: Res<Theme>,
     mut happenings: MessageReader<Happening>,
     mut props: Props,
     mut glow: ResMut<Glow>,
@@ -78,7 +80,7 @@ pub fn draw(
     mut heights: Local<Roster<(u64, u64, u8), Entity>>,
     mut tracks: Local<HashMap<(u64, u64), Track>>,
 ) {
-    let shown = if view.phase == Phase::Menu {
+    let shown = if view.phase == Phase::Menu || theme.style.custom_pieces() {
         &[]
     } else {
         &view.bombs[..]

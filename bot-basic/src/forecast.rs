@@ -65,6 +65,9 @@ impl<'a> Forecast<'a> {
             let mut cells = vec![c.at];
             for d in DIRS {
                 for n in 1..=c.power {
+                    if self.rules.map.features.curtain(d.offset(c.at, n - 1), d) {
+                        break;
+                    }
                     let p = d.offset(c.at, n);
                     let Some(k) = self.id(p) else { break };
                     let solid = self.open[k] > c.time;
@@ -141,12 +144,12 @@ pub fn tile(s: &State, [x, y]: Point) -> u8 {
         .unwrap_or(b'#')
 }
 /// Cells a charge would cover on the present board, center first.
-pub fn reach(s: &State, at: Point, power: i32) -> Vec<Point> {
+pub fn reach(s: &State, r: &Rules, at: Point, power: i32) -> Vec<Point> {
     let mut out = vec![at];
     for d in DIRS {
         for n in 1..=power {
             let p = d.offset(at, n);
-            if matches!(tile(s, p), b'#' | b'^') {
+            if r.map.features.curtain(d.offset(at, n - 1), d) || matches!(tile(s, p), b'#' | b'^') {
                 break;
             }
             out.push(p);
@@ -166,6 +169,11 @@ pub fn slide(s: &State, r: &Rules, b: &BombView, d: Dir, start: u32) -> (Point, 
     let mut p = [b.x, b.y];
     let middle = center(p, r.unit);
     let ahead = ([b.px, b.py][d.axis()] - middle[d.axis()]) * d.sign();
+    let mut d = if ahead <= 0 {
+        r.map.features.exit(p, d)
+    } else {
+        d
+    };
     // Distance to the border of the next cell.
     let mut way = r.unit / 2 - ahead;
     loop {
@@ -185,6 +193,78 @@ pub fn slide(s: &State, r: &Rules, b: &BombView, d: Dir, start: u32) -> (Point, 
             return (q, time);
         }
         p = q;
+        d = r.map.features.exit(p, d);
         way += r.unit;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bomber_core::{Groove, World};
+    #[test]
+    fn both_forecasts_respect_the_curtain_but_walks_can_cross() {
+        let mut r = Rules::default();
+        r.map.features.curtains = vec![bomber_core::Edge {
+            at: [2, 0],
+            dir: Dir::Right,
+            len: 4,
+        }];
+        let w = World::new(r.clone(), 10, 0);
+        let mut s = State::read(&w, 0, vec![], vec![]);
+        s.grid = vec![".".repeat(13); 11];
+        let charges = [Charge {
+            at: [3, 2],
+            power: 3,
+            time: 50,
+            quick: false,
+        }];
+        let f = Forecast::new(&s, &r, &charges, 0);
+        assert!(f.enter([2, 2], 50) && f.safe([2, 2], 40, 80));
+        assert!(!f.safe([3, 0], 40, 80));
+        assert!(!reach(&s, &r, [2, 2], 3).contains(&[3, 2]));
+        assert!(reach(&s, &r, [2, 4], 3).contains(&[4, 4]));
+    }
+    #[test]
+    fn the_kick_forecast_follows_both_marked_turns_and_respects_a_block() {
+        let mut r = Rules::default();
+        r.map.features.grooves = vec![
+            Groove {
+                at: [2, 2],
+                ends: [Dir::Left, Dir::Down],
+            },
+            Groove {
+                at: [2, 6],
+                ends: [Dir::Up, Dir::Right],
+            },
+        ];
+        let w = World::new(r.clone(), 10, 0);
+        let mut s = State::read(&w, 0, vec![], vec![]);
+        s.grid = vec![".".repeat(13); 11];
+        s.grid[6].replace_range(4..5, "+");
+        let [px, py] = center([1, 2], r.unit);
+        let b = BombView {
+            id: 1,
+            x: 1,
+            y: 2,
+            px,
+            py,
+            owner: 0,
+            fire: 2,
+            fuse: 60,
+            quick: true,
+            state: "rest".into(),
+            dir: None,
+            land: None,
+        };
+        assert_eq!(slide(&s, &r, &b, Dir::Right, 0), ([3, 6], 60));
+        s.grid[3].replace_range(2..3, "+");
+        assert_eq!(slide(&s, &r, &b, Dir::Right, 0), ([2, 2], 60));
+        let stopped = BombView {
+            x: 2,
+            px: px + r.unit,
+            ..b
+        };
+        assert_eq!(slide(&s, &r, &stopped, Dir::Right, 0), ([2, 2], 60));
     }
 }

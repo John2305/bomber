@@ -154,6 +154,7 @@ pub fn draw(
     // When each thorn began to grow, and which boxes are on fire.
     mut grown: Local<HashMap<(u64, Point), f32>>,
     mut burning: Local<Vec<(u64, Point, bool)>>,
+    mut wiggles: Local<HashMap<(u64, Point), (bool, f32)>>,
 ) {
     let shown = view.phase != Phase::Menu;
     let solid: Vec<_> = view
@@ -198,6 +199,8 @@ pub fn draw(
             }
         }
     });
+    wiggles
+        .retain(|(round, cell), _| *round == view.round && tiles.has((*round, *cell, Tile::Egg)));
     for &(_, p, tile) in &solid {
         if theme.style == crate::theme::Style::Smooth {
             glow.blob(view.tile(p, 0.).xz(), 0.43, 0.72);
@@ -211,7 +214,27 @@ pub fn draw(
         };
         if tile == Tile::Egg {
             let shift = (pick(1, p, 3) % 180) as f32;
-            let pose = props.kit.clip("egg").sample(view.clock * 60. + shift);
+            let mut pose = props.kit.clip("egg").sample(view.clock * 60. + shift);
+            let gap = view
+                .actors
+                .iter()
+                .filter(|a| a.stance != bomber_core::Stance::Dead)
+                .map(|a| a.at.distance(crate::view::middle(p)))
+                .fold(f32::INFINITY, f32::min);
+            let (near, start) = wiggles.entry((view.round, p)).or_insert((false, -2.));
+            if !*near && gap < 1.52 {
+                *near = true;
+                *start = view.clock;
+            }
+            if gap > 1.9 {
+                *near = false;
+            }
+            let t = view.clock - *start;
+            if t < 0.7 {
+                let bend = (t * 26.).sin() * (-4. * t).exp();
+                pose.turn(0, Vec3::Z * 23. * bend);
+                pose.shift(0, Vec3::Y * bend.abs() * 2.3);
+            }
             props.pose(rig, &pose);
         }
     }

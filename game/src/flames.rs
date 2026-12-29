@@ -5,6 +5,7 @@ use crate::{
     scene::{Look, Props, Rig, Rooted, Roster},
     session::Phase,
     shade::Glow,
+    theme::Theme,
     view::{FlameView, Snapshot},
 };
 use bevy::prelude::*;
@@ -24,16 +25,14 @@ type Key = (u64, u64, Point, bool);
 
 pub fn draw(
     view: Res<Snapshot>,
+    theme: Res<Theme>,
     mut props: Props,
     mut glow: ResMut<Glow>,
     mut roster: Local<Roster<Key, Flicker>>,
     mut tongues: Local<Roster<(u64, Point, u8), Rig>>,
 ) {
-    let shown: Vec<&FlameView> = view
-        .flames
-        .iter()
-        .filter(|_| view.phase != Phase::Menu)
-        .collect();
+    let ordinary = view.phase != Phase::Menu && !theme.style.custom_pieces();
+    let shown: Vec<&FlameView> = view.flames.iter().filter(|_| ordinary).collect();
     let round = view.round;
     let tile = |p: Point| {
         view.tiles
@@ -109,18 +108,20 @@ pub fn draw(
         } else {
             Vec3::new(1., 0.5, 0.16)
         };
+        // Keep the reflected light close to the flame on glazed tiles.
+        let glazed = !view.features.curtains.is_empty();
         glow.lamp(
             view.tile(f.at, 0.).xz(),
             Vec2::splat(0.4),
-            color * force,
-            1.7,
+            color * force * if glazed { 0.67 } else { 1. },
+            if glazed { 1.31 } else { 1.7 },
         );
     }
     // Single tongues on a burning box.
     let burning: Vec<_> = view
         .burning
         .iter()
-        .filter(|_| view.phase != Phase::Menu)
+        .filter(|_| ordinary)
         .flat_map(|b| (0..5).map(move |i| (round, b.0, i)))
         .collect();
     tongues.sync(&mut props, &burning, |props, (_, p, i)| {
@@ -131,6 +132,9 @@ pub fn draw(
         };
         props.rig(kind, Look::LIGHT, Transform::default())
     });
+    if !ordinary {
+        return;
+    }
     for &(p, left) in &view.burning {
         for i in 0..5u8 {
             let rig = tongues.get((view.round, p, i));

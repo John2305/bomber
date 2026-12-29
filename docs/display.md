@@ -29,6 +29,12 @@ Light of fires, glowing things and thorns does not use lights of the engine. A m
 
 [`Cue`](../game/src/session.rs) is a message for things to hear that are not part of a round: moving in a menu, changing, confirming, going back and the numbers of the countdown.
 
+## Small reactions
+
+The jungle uses the same footfall cadence for bending grass, stirring soil and playing its surface sounds. Two bees fly along the edges, leaving room for the action. Each character cycles through three idle gestures. Nearby charges with less than 0.85 seconds left pull their gaze and shoulders down. A hot tile keeps one scorch mark that fades over 4.5 seconds from the end of the last flame. Short pollen bursts do not burn the ground.
+
+The offscreen scene `fieldwork` records two players, first at rest, then approaching an egg and returning for the pickup after a detonation. At 60 Hz, 1,320 frames cover the sequence.
+
 ## Falling eggs and pickup indicators
 
 Falling eggs are enabled by default. A turquoise ring, a shadow and two chevrons mark the landing cell. The egg uses the current board's mesh and fragments. The event deciding who caught it comes from the simulation, so the body gesture and the two independent flights to the score panels also work during replay. A fried egg lasts 1.85 seconds.
@@ -58,6 +64,12 @@ The result shows the longest chain per player. Credit goes to the owner of the i
 The map row cycles through complete board/theme pairs. Enter on the map row opens a three-picture carousel. The centre picture is the candidate. Escape leaves the current choice unchanged. Random draws one of the installed entries, including alternative skins, once for the whole match. Use `bomber-frames maps` to exercise keyboard browsing.
 
 For a new choice, add a 7:5 board crop to `assets/ui/map_ID.png` and supply `map_ID` and `blurb_ID` in each language file. Separate lines with a vertical bar. Use a new key for a wide layout. The post office uses a muted piano, brushed paper, a desk bell and a stamp on a second throw that bounces from a sorting mark.
+
+Crescent Billiards has a four-beat walking bass, felt footfalls, and separate rack and gold-ball sounds. A `feature` event with the value `bend` plays a double rail click at the curve. The offscreen fixture `bank --map cue_hall` feeds mirrored keys to the two starting players at different times. Use 60 Hz.
+
+In Porcelain Baths, the `steam` feature event locates a spray at the end of the blast. Each half of the board can play one such sound in a frame. Glazed floors reflect a shorter flash, keeping both players visible across the water. `jets --map bathhouse` at 60 Hz takes 952 frames to demonstrate both directions. The opening four puffs on each side are harmless. The last two blasts on each side can hurt.
+
+A theme with `style = "letters"` keeps smooth scenery and block-built players. It leaves moving charges, pickup models, flame cells and tongues on burning crates to the map's display system. The shared display clears the previous models on transitions and continues to play the ordinary event sounds.
 
 Boards are discovered on startup. Each optional board needs [its layout](maps.md) in `config/maps`, a theme with the same ID, and the models referenced by that theme. A second layout appears as `ID_wide`. Only the original board has two skins, `jungle` and `jungle_pixel`. Both use exactly the same rules. Selecting a board replaces the geometry and both interpolation snapshots before any bot can start.
 

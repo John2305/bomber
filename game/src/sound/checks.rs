@@ -12,6 +12,28 @@ fn board() -> (Session, Theme, Score) {
     (s, Theme::load("jungle").unwrap(), Score::default())
 }
 #[test]
+fn quiet_visitors_follow_the_jungle_clock_and_yield_to_action() {
+    let (s, t, mut score) = board();
+    let mut v = s.snapshot();
+    for (time, name, side) in [
+        (1.45, "jungle_leaves", -1.),
+        (3.71, "jungle_wings", 1.),
+        (8.15, "jungle_wings", -1.),
+    ] {
+        v.clock = time - 0.04;
+        score.frame(&s, &v, &t, [], []);
+        v.clock = time + 0.01;
+        let hits = score.frame(&s, &v, &t, [], []).1;
+        assert!(hits.iter().any(|h| h.name == name && h.pan * side > 0.3));
+        assert!(score.frame(&s, &v, &t, [], []).1.is_empty());
+    }
+    let outside = Theme::load("post_office").unwrap();
+    v.clock = 1.43;
+    score.frame(&s, &v, &outside, [], []);
+    v.clock = 1.46;
+    assert!(score.frame(&s, &v, &outside, [], []).1.is_empty());
+}
+#[test]
 fn a_drop_moves_to_the_correct_speaker_and_never_repeats_while_paused() {
     let (mut s, t, mut score) = board();
     let mut v = s.snapshot();
@@ -56,6 +78,71 @@ fn last_half_minute_and_match_point() {
     let (m, h) = score.frame(&s, &s.snapshot(), &t, [], [Cue::Back]);
     assert!(m.pause);
     assert_eq!(h[0].name, "back");
+}
+#[test]
+fn only_bends_strike_the_rails_and_the_gold_ball_sounds_different() {
+    let (s, _, mut score) = board();
+    let t = Theme::load("cue_hall").unwrap();
+    let mut v = s.snapshot();
+    let mut e = s.world.events[0].clone();
+    e.kind = EventKind::Feature;
+    e.feature = Some("other".into());
+    assert!(score.frame(&s, &v, &t, [&e], []).1.is_empty());
+    e.feature = Some("bend".into());
+    for (quick, x, name, side) in [(false, 2, "rail", -1.), (true, 10, "rail_light", 1.)] {
+        e.quick = Some(quick);
+        e.px = s.world.middle([x, 2])[0];
+        let hits = score.frame(&s, &v, &t, [&e], []).1;
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].name, name);
+        assert!(hits[0].pan * side > 0.4);
+    }
+    e.kind = EventKind::Break;
+    for gold in [false, true] {
+        e.egg = Some(gold);
+        let hits = score.frame(&s, &v, &t, [&e], []).1;
+        assert_eq!(hits[0].name, if gold { "rack_gold" } else { "rack" });
+    }
+    v.actors[0].travel = 1.;
+    assert!(
+        score.frame(&s, &v, &t, [], []).1[0]
+            .name
+            .starts_with("felt_")
+    );
+}
+#[test]
+fn each_side_hisses_once_per_frame_and_the_duck_squeaks() {
+    let (s, _, mut score) = board();
+    let t = Theme::load("bathhouse").unwrap();
+    let mut v = s.snapshot();
+    let mut e = s.world.events[0].clone();
+    e.kind = EventKind::Feature;
+    e.feature = Some("steam".into());
+    e.px = s.world.middle([2, 0])[0];
+    let mut right = e.clone();
+    right.px = s.world.middle([10, 10])[0];
+    let hits = score.frame(&s, &v, &t, [&e, &e, &right, &right], []).1;
+    assert_eq!(hits.len(), 2);
+    assert!(hits.iter().all(|h| h.name == "steam"));
+    assert!(hits[0].pan < -0.4 && hits[1].pan > 0.4);
+    assert_eq!(score.frame(&s, &v, &t, [&e], []).1.len(), 1);
+    e.quick = Some(true);
+    for (id, sound) in [(2, "water_mist"), (3, "water_drop")] {
+        e.id = Some(id);
+        assert_eq!(score.frame(&s, &v, &t, [&e], []).1[0].name, sound);
+    }
+    e.kind = EventKind::Break;
+    for duck in [false, true] {
+        e.egg = Some(duck);
+        let hits = score.frame(&s, &v, &t, [&e], []).1;
+        assert_eq!(hits[0].name, if duck { "duck" } else { "pail" });
+    }
+    v.actors[0].travel = 1.;
+    assert!(
+        score.frame(&s, &v, &t, [], []).1[0]
+            .name
+            .starts_with("wet_")
+    );
 }
 #[test]
 fn sorting_desk_stamps_only_the_middle_rebound() {

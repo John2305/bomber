@@ -13,6 +13,8 @@ use bevy::prelude::*;
 use bomber_core::{Deed, Dir, EventKind, Stance};
 use std::collections::HashMap;
 
+mod details;
+
 /// Models by role. Further roles start over.
 pub const CAST: [&str; 2] = ["tide", "star"];
 /// Degrees that both lean away from the camera, so that faces can be seen.
@@ -170,6 +172,7 @@ pub struct Body {
     /// Seconds after death, for what follows it.
     fallen: bool,
     caught: Option<f32>,
+    details: details::Details,
     anticipate: Vec3,
     press: f32,
 }
@@ -338,6 +341,8 @@ pub fn draw(
                 }
             }
         }
+        b.details
+            .animate(&model, &mut pose, a, &view, b.mime.turn, ticks);
         if let Some(start) = b.caught
             && !matches!(a.stance, Stance::Dead | Stance::Win)
         {

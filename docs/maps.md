@@ -25,8 +25,22 @@ The theme name precedes one or two `[[boards]]` tables. The first is the default
 
 To rebuild the scenery from source, run `cargo build -p bomber-runner --example sculpt`, then run the resulting `sculpt post_office` from the game directory. This replaces the matching models, including their fracture pieces. [The model format](../assets/voxel/README.md) also allows hand editing.
 
+## Crescent billiards
+
+On [cue_hall](../config/maps/cue_hall.toml), go two cells down from the first corner, move right one cell and leave a charge. Step back left and kick right. The ivory stripe bends the charge down and then right towards a rack of boxes. Reverse both directions from the far corner. To leave a charge in the first groove, stand two cells right of the first corner and throw down over the cushion.
+
+Each entry in `boards.features.grooves` has a floor coordinate `at` and two adjacent sides in `ends`. Reserve the cell and both mouths with underscores. Keep a partner at the opposite corner of the field with both directions reversed. Validation follows every possible curve assuming all boxes have been removed and rejects loops. Rebuild models with `sculpt cue_hall`.
+
+## Blue porcelain baths
+
+On [bathhouse](../config/maps/bathhouse.toml), two jets mark the ends of each curtain. The stones are permanent. Break the cedar pails for a chance of an upgrade. Towel colors are decorative. The yellow duck marks a guaranteed drop. Walk through the water and shelter just behind it to avoid a blast across it, but watch for a charge kicked through the spray.
+
+Rebuild the scenery with `sculpt bathhouse`. To remove this board, move the two `bathhouse.toml` files described below. Its exclusive models start with `bathhouse_` or `break_bathhouse_` and its music tracks are `bathhouse_battle` and `bathhouse_tense`.
+
 ## Removing an optional board
 
 Close the game, move the corresponding `config/maps/ID.toml` and `assets/themes/ID.toml` out of the installation and restart. Keep a copy to watch old replays. Code for an unused feature can stay in place. Only remove models and music exclusive to that board. Never remove the shared jungle files. The two sizes of a single board travel together.
 
 For the post office, the exclusive models start with `post_office_` or `break_post_office_` in `assets/voxel`. The exclusive music names are `post_office_battle` and `post_office_tense`.
+
+For the billiard room, remove the two `cue_hall.toml` files. The optional models start with `cue_hall_` or `break_cue_hall_`. Its exclusive music names are `cue_hall_battle` and `cue_hall_tense`.

@@ -27,6 +27,8 @@ pub enum Board {
     Wood,
     /// Dark glass in a stone frame.
     Slate,
+    /// Opaque backing for live scores and map cards over luminous props.
+    Gauge,
     /// Behind a portrait, tinted for a role.
     Niche(usize),
     /// Behind the chosen row.
@@ -157,8 +159,9 @@ fn board(kind: Board, w: i32, h: i32) -> Image {
             }
             p.moss(0.42, w + h);
         }
-        Board::Slate => {
-            p.fill(0, 0, w, h, [15, 24, 21], 226);
+        Board::Slate | Board::Gauge => {
+            let alpha = if kind == Board::Gauge { 255 } else { 226 };
+            p.fill(0, 0, w, h, [15, 24, 21], alpha);
             for y in 0..h {
                 for x in 0..w {
                     if x < 3 || y < 3 || x >= w - 3 || y >= h - 3 {

@@ -21,13 +21,20 @@ pub(super) const TUNE: [[i32; 16]; 4] = [
 fn phrase(bus: &mut Loop, bars: usize, lazy: bool) {
     for bar in 0..bars {
         let section = bar / 8;
-        let notes = TUNE[bar / 2 % 4];
+        // Leave space in the reply. The strings enter a beat late
+        // instead of repeating the mallet figure over the minor chords.
+        let notes = match (lazy, bar / 2 % 4) {
+            (false, 1) => [0, 0, 71, 74, 78, 0, 0, 76, 0, 73, 69, 0, 66, 0, 0, 0],
+            (false, 2) => [0, 71, 74, 79, 0, 78, 0, 76, 74, 0, 0, 0, 69, 0, 66, 0],
+            _ => TUNE[bar / 2 % 4],
+        };
         for j in 0..8 {
             let mut key = notes[8 * (bar % 2) + j];
             if key == 0 {
                 continue;
             }
-            let answer = section == 1 || section == 3 && bar % 8 >= 4;
+            let answer =
+                section == 1 || section == 3 && bar % 8 >= 4 || !lazy && matches!(bar % 8, 2 | 3);
             if answer && j == 3 {
                 key += if key == 74 || key == 81 {
                     2
@@ -47,7 +54,10 @@ fn phrase(bus: &mut Loop, bars: usize, lazy: bool) {
             let len = bus.beat * if lazy { 1.6 } else { 1.22 };
             let mut note = Sound::new(len * 1.35, (bar * 10 + j) as u32);
             let f = hz(key);
-            if answer {
+            if !lazy && matches!(bar % 8, 2 | 3) {
+                note.string(0., f, len * 1.26, 0.91);
+                note.tone(0.012, len, 0.499 * f, 0.502 * f, 0.055, len * 0.35, 0.42);
+            } else if answer {
                 note.string(0., f * 0.5, len * 1.3, 0.78);
                 note.wood(0.013, f, len, 0.67)
             } else {

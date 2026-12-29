@@ -2,6 +2,8 @@
 //! model units. Bounds include the low corner and exclude the high corner.
 use std::{collections::BTreeMap, fmt::Write, fs, path::Path};
 
+mod bathhouse;
+mod cue_hall;
 mod post_office;
 
 pub fn build(id: &str) {
@@ -11,6 +13,8 @@ pub fn build(id: &str) {
     );
     match id {
         "post_office" => post_office::build(),
+        "bathhouse" => bathhouse::build(),
+        "cue_hall" => cue_hall::build(),
         _ => panic!("Unknown board"),
     }
 }

@@ -1,0 +1,122 @@
+model bathhouse_towels
+part main
+joint 0 0 0
+pivot 8 0 6
+size 16 17 12
+layer 0
+................
+.TTTTTTTTTTTTTT.
+.TTTTTTTTTTTTTT.
+.TTTTTTTTTTTTTT.
+.TTTTTTTTTTTTTT.
+.TTTTTTTTTTTTTT.
+.TTTTTTTTTTTTTT.
+.TTTTTTTTTTTTTT.
+.TTTTTTTTTTTTTT.
+.TTTTTTTTTTTTTT.
+.TTTTTTTTTTTTTT.
+................
+layer 1-3
+.TTTTTTTTTTTTTT.
+TTTTTTTTTTTTTTTT
+TTTTTTTTTTTTTTTT
+TTTTTTTTTTTTTTTT
+TTTTTTTTTTTTTTTT
+TTTTTTTTTTTTTTTT
+TTTTTTTTTTTTTTTT
+TTTTTTTTTTTTTTTT
+TTTTTTTTTTTTTTTT
+TTTTTTTTTTTTTTTT
+TTTTTTTTTTTTTTTT
+.TTTTTTTTTTTTTT.
+layer 4
+................
+.hhhhhhhhhhhhhh.
+.hhhhhhhhhhhhhh.
+.hhhhhhhhhhhhhh.
+.hhhhhhhhhhhhhh.
+.hhhhhhhhhhhhhh.
+.hhhhhhhhhhhhhh.
+.hhhhhhhhhhhhhh.
+.hhhhhhhhhhhhhh.
+.hhhhhhhhhhhhhh.
+.hhhhhhhhhhhhhh.
+................
+layer 5-7
+.hhhhhhhhhhhhhh.
+hhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhh
+.hhhhhhhhhhhhhh.
+layer 8
+................
+.wwwwwwwwwwwwww.
+.wwwwwwwwwwwwww.
+.wwwwwwwwwwwwww.
+.wwwwwwwwwwwwww.
+.wwwwwwwwwwwwww.
+.wwwwwwwwwwwwww.
+.wwwwwwwwwwwwww.
+.wwwwwwwwwwwwww.
+.wwwwwwwwwwwwww.
+.wwwwwwwwwwwwww.
+................
+layer 9-11
+.wwwwwwwwwwwwww.
+wwwwwwwwwwwwwwww
+wwwwwwwwwwwwwwww
+wwwwwwwwwwwwwwww
+wwwwwwwwwwwwwwww
+wwwwwwwwwwwwwwww
+wwwwwwwwwwwwwwww
+wwwwwwwwwwwwwwww
+wwwwwwwwwwwwwwww
+wwwwwwwwwwwwwwww
+wwwwwwwwwwwwwwww
+.wwwwwwwwwwwwww.
+layer 12
+................
+.wwwwwwwwwwwwww.
+.wwwwwwwwwwwwww.
+.wwwttttttttwww.
+.wwwttttttttwww.
+.wwwttttttttwww.
+.wwwttttttttwww.
+.wwwttttttttwww.
+.wwwttttttttwww.
+.wwwwwwwwwwwwww.
+.wwwwwwwwwwwwww.
+................
+layer 13-15
+................
+................
+....tttttttt....
+...tttttttttt...
+...tttttttttt...
+...tttttttttt...
+...tttttttttt...
+...tttttttttt...
+...tttttttttt...
+....tttttttt....
+................
+................
+layer 16
+................
+................
+................
+....tttttttt....
+....tttttttt....
+....tttttttt....
+....tttttttt....
+....tttttttt....
+....tttttttt....
+................
+................
+................

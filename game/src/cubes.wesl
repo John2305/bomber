@@ -49,7 +49,8 @@ fn vertex(in: Corner) -> Point {
     var p = mesh_functions::mesh_position_local_to_world(place, vec4(in.position, 1.0));
     if in.trait_.z != 0.0 {
         let gust = sin(globals.time * 1.1 + p.x * 0.6 + p.z * 0.35) + 0.5 * sin(globals.time * 2.7 + p.x * 1.7);
-        p.x += in.trait_.z * weather.air.y * gust;
+        let wind = 0.56 + 1.45*smoothstep(0.70,0.99,sin(globals.time*0.89+p.z*0.65+p.x*0.26));
+        p.x += in.trait_.z * weather.air.y * gust * wind;
     }
     out.world = p;
     out.position = position_world_to_clip(p.xyz);

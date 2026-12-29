@@ -132,7 +132,7 @@ impl World {
     fn kickable(&self, p: Point, d: Dir) -> bool {
         self.bomb_at(p)
             .is_some_and(|j| self.bombs[j].motion == Motion::Rest)
-            && self.vacant(d.offset(p, 1))
+            && self.vacant(self.features.exit(p, d).offset(p, 1))
     }
     fn intent(&self, p: &Player, d: Dir) -> Intent {
         if d == Dir::Stay {
@@ -348,14 +348,22 @@ impl World {
                     let mid = self.middle(at);
                     let a = d.axis();
                     let before = (mid[a] - b.pos[a]) * d.sign();
-                    let back =
-                        b.settling || before <= self.rules.slide && !self.vacant(d.offset(at, 1));
+                    let exit = if !b.settling && (0..=self.rules.slide).contains(&before) {
+                        self.features.exit(at, d)
+                    } else {
+                        d
+                    };
+                    let back = b.settling
+                        || before <= self.rules.slide && !self.vacant(exit.offset(at, 1));
                     let dest = if back {
                         self.settle(b.pos)
+                    } else if exit != d {
+                        // Carry unused travel round the corner in this tick.
+                        exit.offset(mid, self.rules.slide - before)
                     } else {
                         d.offset(b.pos, self.rules.slide)
                     };
-                    slides.push((j, at, dest, back));
+                    slides.push((j, at, dest, back, exit));
                 }
                 Motion::Air {
                     dir, land, left, ..
@@ -366,10 +374,10 @@ impl World {
                 }
             }
         }
-        for &(j, at, dest, back) in &slides {
+        for &(j, at, dest, back, exit) in &slides {
             let collision = slides
                 .iter()
-                .any(|&(k, _, q, _)| k != j && cell(q, u) == cell(dest, u));
+                .any(|&(k, _, q, _, _)| k != j && cell(q, u) == cell(dest, u));
             let back = back || collision;
             let pos = if collision {
                 self.settle(self.bombs[j].pos)
@@ -382,6 +390,14 @@ impl World {
             b.settling = back;
             if burning {
                 b.fuse = 0
+            }
+            if !back && b.motion != Motion::Slide(exit) {
+                b.motion = Motion::Slide(exit);
+                let (id, owner, quick) = (b.id, b.owner, b.quick);
+                let e = self.emit_cell(EventKind::Feature, at);
+                e.feature = Some("bend".into());
+                (e.id, e.seat, e.quick, e.dir) = (Some(id), Some(owner), Some(quick), Some(exit));
+                continue;
             }
             if back && pos == center(at, u) {
                 let Motion::Slide(d) = b.motion else {

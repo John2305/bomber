@@ -294,4 +294,29 @@ pub fn render(dir: &Path) {
             s.air(a, 0.062, 840., 3500., 0.003, 0.015, 0.45 * k);
         }
     });
+    save("jungle_leaves", 2.64, 0.32, &|s| {
+        s.air(0., 2.5, 190., 1180., 0.49, 0.68, 0.72);
+        for i in 0..12 {
+            let u = i as f32 / 12.;
+            let k = (std::f32::consts::PI * u).sin();
+            let at = 0.015 + 1.78 * u;
+            s.air(at, 0.68, 1060., 4870. - 970. * u, 0.076, 0.117, 0.35 * k);
+            s.grains(at, 0.53, 2560. + u * 460., 23, 0.072 * k);
+        }
+    });
+    save("jungle_wings", 1.28, 0.31, &|s| {
+        let mut phase = 0.;
+        let tau = std::f32::consts::TAU;
+        s.add(0., 1.26, |t, rng| {
+            let p = t / 1.26;
+            phase +=
+                tau * (194. + 13. * (t * 9.).sin() + 4. * (t * 23.).sin() - 27. * p) / SR as f32;
+            let hum = phase.sin() + 0.49 * (2. * phase).sin() + 0.13 * (3. * phase).sin();
+            let flutter = 0.78 + 0.14 * (t * 44.).sin() + 0.08 * (t * 77.).sin();
+            (p * std::f32::consts::PI).sin().powi(3)
+                * flutter
+                * (0.36 * hum + rng.range(-0.04, 0.04))
+        });
+        s.air(0.15, 0.95, 1210., 3160., 0.34, 0.26, 0.27);
+    });
 }

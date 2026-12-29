@@ -298,6 +298,186 @@ fn sorting_lane_interception_changes_touchdown() {
         assert_eq!([last.x, last.y], if intercept { [2, 1] } else { [4, 1] });
     }
 }
+fn board_rules(id: &str, wide: bool) -> Option<Rules> {
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../config/maps/{id}.toml"));
+    if !path.exists() {
+        return None;
+    }
+    let mut r = Rules::default();
+    r.apply_map(id, wide, &std::fs::read_to_string(path).unwrap())
+        .unwrap();
+    Some(r)
+}
+
+#[test]
+fn curtains_cut_only_the_crossing_arm_and_prevent_chains_in_either_direction() {
+    let Some(r) = board_rules("bathhouse", false) else {
+        return;
+    };
+    for (from, to, dir) in [([2, 2], [3, 2], Right), ([3, 2], [2, 2], Left)] {
+        for quick in [false, true] {
+            let mut w = World::new(r.clone(), 17, 0);
+            w.tiles.fill(Tile::Floor);
+            spawn(&mut w, from, 1, quick);
+            spawn(&mut w, to, 100, false);
+            let future = w.forecast();
+            assert_eq!(future[w.index(to)], Some(100));
+            w.step(&[]);
+            assert_eq!(w.bombs[0].fuse, 99);
+            assert!(!w.flames.iter().any(|f| f.at == to));
+            assert!(w.flames.iter().any(|f| f.at == Down.offset(from, 2)));
+            let event = w
+                .events
+                .iter()
+                .find(|e| e.kind == EventKind::Feature)
+                .unwrap();
+            assert_eq!(
+                ([event.x, event.y], event.dir, event.quick),
+                (from, Some(dir), Some(quick))
+            );
+            assert_eq!(event.feature.as_deref(), Some("steam"));
+        }
+    }
+}
+
+#[test]
+fn curtains_pass_walks_kicks_and_a_bouncing_throw() {
+    let Some(r) = board_rules("bathhouse", false) else {
+        return;
+    };
+    let mut w = World::new(r, 27, 0);
+    for t in &mut w.tiles {
+        if *t != Tile::Pillar {
+            *t = Tile::Floor;
+        }
+    }
+    w.hidden.fill(None);
+    move_to(&mut w, 0, [2, 0]);
+    for _ in 0..15 {
+        w.step(&[go(Right)])
+    }
+    assert_eq!(w.at(w.players[0].pos), [3, 0]);
+    move_to(&mut w, 0, [1, 0]);
+    spawn(&mut w, [2, 0], 100, true);
+    w.step(&[go(Right)]);
+    advance(&mut w, 6);
+    assert_eq!(w.at(w.bombs[0].pos), [3, 0]);
+    w.bombs.clear();
+    move_to(&mut w, 0, [0, 1]);
+    w.players[0].bombs = 2;
+    spawn(&mut w, [2, 1], 120, false);
+    w.step(&[go(Right)]);
+    w.step(&[press(Right)]);
+    assert!(kinds(&w).contains(&EventKind::Throw));
+    advance(&mut w, 41);
+    assert_eq!(w.at(w.bombs[1].pos), [4, 1]);
+    assert_eq!(w.bombs[1].motion, Motion::Rest);
+}
+
+#[test]
+fn the_marked_mouths_turn_both_ways_and_keep_the_leftover_distance() {
+    let corner = [2, 2];
+    for (from, to) in [(Right, Down), (Up, Left), (Left, Left), (Down, Down)] {
+        let mut w = board();
+        w.features.grooves.push(Groove {
+            at: corner,
+            ends: [Left, Down],
+        });
+        spawn(&mut w, from.opposite().offset(corner, 1), 60, true);
+        w.bombs[0].motion = Motion::Slide(from);
+        advance(&mut w, 7);
+        assert_eq!(w.bombs[0].motion, Motion::Slide(to));
+        assert_eq!(w.bombs[0].pos, to.offset(w.middle(corner), 32));
+        assert_eq!(
+            w.events
+                .iter()
+                .any(|e| e.feature.as_deref() == Some("bend")),
+            from != to
+        );
+    }
+}
+
+#[test]
+fn a_blocked_mouth_stops_at_center_and_resumes_on_a_later_kick() {
+    let mut w = board();
+    w.features.grooves.push(Groove {
+        at: [2, 2],
+        ends: [Left, Down],
+    });
+    move_to(&mut w, 0, [0, 2]);
+    spawn(&mut w, [1, 2], 150, false);
+    w.step(&[go(Right)]);
+    advance(&mut w, 5);
+    move_to(&mut w, 1, [2, 3]);
+    w.step(&[]);
+    assert_eq!(w.bombs[0].motion, Motion::Rest);
+    assert_eq!(w.bombs[0].pos, w.middle([2, 2]));
+    move_to(&mut w, 0, [1, 2]);
+    w.step(&[go(Right)]);
+    assert_eq!(w.bombs[0].motion, Motion::Rest);
+    move_to(&mut w, 1, [4, 4]);
+    w.step(&[go(Right)]);
+    assert_eq!(w.bombs[0].motion, Motion::Slide(Down));
+    assert_eq!(kinds(&w), [EventKind::Kick, EventKind::Feature]);
+}
+
+#[test]
+fn cue_hall_opens_with_two_banks_or_a_stationary_throw() {
+    let Some(r) = board_rules("cue_hall", false) else {
+        return;
+    };
+    let mut w = World::new(r.clone(), 73, 0);
+    move_to(&mut w, 0, [2, 0]);
+    w.step(&[go(Down)]);
+    w.step(&[press(Down)]);
+    advance(&mut w, r.throw - 1);
+    assert_eq!(w.bombs[0].motion, Motion::Rest);
+    assert_eq!(w.bombs[0].pos, w.middle([2, 2]));
+    let mut w = World::new(r, 73, 0);
+    let mut turns = vec![];
+    for t in 0..108 {
+        let a = match t {
+            8..36 => go(Down),
+            36..48 => go(Right),
+            48 => press(Left),
+            49..56 => go(Left),
+            56..72 => go(Right),
+            _ => go(Stay),
+        };
+        w.step(&[a]);
+        turns.extend(
+            w.events
+                .iter()
+                .filter(|e| e.feature.as_deref() == Some("bend"))
+                .map(|e| ([e.x, e.y], e.dir)),
+        );
+    }
+    assert_eq!(turns, [([2, 2], Some(Down)), ([2, 6], Some(Right))]);
+    assert_eq!(w.tile([4, 6]), Tile::Burning);
+}
+
+#[test]
+fn grooves_reject_a_loop_even_when_boxes_would_block_it() {
+    let mut f = Features::default();
+    for (at, ends) in [
+        ([2, 2], [Right, Down]),
+        ([10, 2], [Left, Down]),
+        ([2, 8], [Right, Up]),
+        ([10, 8], [Left, Up]),
+    ] {
+        f.grooves.push(Groove { at, ends });
+    }
+    let mut cells = [b'_'; 143];
+    cells[2 * 13 + 6] = b'+';
+    assert!(
+        f.validate_grooves(13, 11, &cells)
+            .unwrap_err()
+            .contains("loops")
+    );
+    cells[2 * 13 + 6] = b'#';
+    assert!(f.validate_grooves(13, 11, &cells).is_ok());
+}
 const SPEEDS: [i32; 4] = [80, 96, 112, 128];
 fn move_to(w: &mut World, i: usize, at: Point) {
     w.players[i].pos = w.middle(at)

@@ -1,0 +1,101 @@
+model cue_hall_bank
+part main
+joint 0 0 0
+pivot 16 3 7
+size 23 4 23
+layer 0
+yyyyyyyyyyy............
+yyyyyyyyyyyyyy.........
+FFFFFFFFFFFFFyyyy......
+FFFFFFFFFFFFFFFFyy.....
+DDDDDDDDDDDDDFFFFyy....
+DDDDDDDDDDDDDDDFFFyy...
+DDDDDDDDDDDDDDDDFFFyy..
+DDDDDDDDDDDDDDDDDFFFy..
+DDDDDDDDDDDDDDDDDDFFy..
+DDDDDDDDDDDDDDDDDDFFyy.
+FFFFFFFFFFDDDDDDDDDFFy.
+FFFFFFFFFFFFDDDDDDDFFy.
+yyyyyyyyyyFFDDDDDDDFFyy
+yyyyyyyyyyyFFDDDDDDFFyy
+.........yyFFDDDDDDFFyy
+.........yyFFDDDDDDFFyy
+.........yyFFDDDDDDFFyy
+.........yyFFDDDDDDFFyy
+.........yyFFDDDDDDFFyy
+.........yyFFDDDDDDFFyy
+.........yyFFDDDDDDFFyy
+.........yyFFDDDDDDFFyy
+.........yyFFDDDDDDFFyy
+layer 1
+yyyyyyyyyyyy...........
+FFFFFFFFFFFyyyy........
+FFFFFFFFFFFFFFyyy......
+DDDDDDDDDDDDFFFFyy.....
+DDDDDDDDDDDDDDDFFyy....
+DDDDDDDDDDDDDDDDFFyy...
+wwwwwwwwwwwDDDDDDFFyy..
+wwwwwwwwwwwwwwDDDDFFy..
+DDDDDDDDDDDDwwwDDDDFyy.
+DDDDDDDDDDDDDwwwDDDFFy.
+DDDDDDDDDDDDDDwwDDDFFy.
+FFFFFFFFFFFDDDDwDDDDFyy
+FFFFFFFFFFFFDDDwwDDDFFy
+yyyyyyyyyyFFDDDwwDDDFFy
+.........yFFDDDwwDDDFFy
+.........yFFDDDwwDDDFFy
+.........yFFDDDwwDDDFFy
+.........yFFDDDwwDDDFFy
+.........yFFDDDwwDDDFFy
+.........yFFDDDwwDDDFFy
+.........yFFDDDwwDDDFFy
+.........yFFDDDwwDDDFFy
+.........yFFDDDwwDDDFFy
+layer 2
+yyyyyyyyyyyyy..........
+FFFFFFFFFFFFyyyy.......
+FFFFFFFFFFFFFFFyy......
+DDDDDDDDDDDDDFFFFy.....
+DDDDDDDDDDDDDDDFFFy....
+wwwwwwwwwwwDDDDDFFFy...
+wwwwwwwwwwwwwwDDDFFFy..
+wwwwwwwwwwwwwwwDDDFFyy.
+wwwwwwwwwwwwwwwwDDDFFy.
+DDDDDDDDDDDDwwwwwDDFFy.
+DDDDDDDDDDDDDwwwwDDDFyy
+FFFFFFFFFFDDDDwwwDDDFFy
+FFFFFFFFFFFDDDwwwwDDFFy
+yyyyyyyyyyFFDDwwwwDDFFy
+.........yFFDDwwwwDDFFy
+.........yFFDDwwwwDDFFy
+.........yFFDDwwwwDDFFy
+.........yFFDDwwwwDDFFy
+.........yFFDDwwwwDDFFy
+.........yFFDDwwwwDDFFy
+.........yFFDDwwwwDDFFy
+.........yFFDDwwwwDDFFy
+.........yFFDDwwwwDDFFy
+layer 3
+yyyyyyyyyyyyy..........
+FFFFFFFFFFFFyyyy.......
+FFFFFFFFFFFFFFFyy......
+DDDDDDDDDDDDDFFFFy.....
+DDDDDDDDDDDDDDDFFFy....
+wvvwwwwwwwwDDDDDFFFy...
+vvvvwwwwwwwwwwDDDFFFy..
+vvvvwwwwwwwwwwwDDDFFyy.
+wvvwwwwwwwwwwwwwDDDFFy.
+DDDDDDDDDDDDwwwwwDDFFy.
+DDDDDDDDDDDDDwwwwDDDFyy
+FFFFFFFFFFDDDDwwwDDDFFy
+FFFFFFFFFFFDDDwwwwDDFFy
+yyyyyyyyyyFFDDwwwwDDFFy
+.........yFFDDwwwwDDFFy
+.........yFFDDwwwwDDFFy
+.........yFFDDwwwwDDFFy
+.........yFFDDwwwwDDFFy
+.........yFFDDwwwwDDFFy
+.........yFFDDwvvwDDFFy
+.........yFFDDvvvvDDFFy
+.........yFFDDvvvvDDFFy
+.........yFFDDwvvwDDFFy

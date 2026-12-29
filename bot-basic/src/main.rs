@@ -9,6 +9,7 @@ use serde_json::json;
 use std::io::{self, BufRead, Write};
 
 mod forecast;
+mod grooves;
 mod route;
 mod sorting;
 use forecast::{Charge, Forecast, reach, slide, tile};
@@ -109,6 +110,11 @@ impl Pilot<'_> {
 
     fn choose(&self) -> Choice {
         let (s, r) = (self.s, self.r);
+        if !r.map.features.grooves.is_empty()
+            && let Some(order) = self.bank_opening()
+        {
+            return order;
+        }
         if !r.map.features.sorting.is_empty()
             && let Some(order) = self.sorting_opening()
         {
@@ -160,7 +166,7 @@ impl Pilot<'_> {
         // What each cell is worth: closeness to the opponent, a pickup, or a
         // good place for the next charge.
         let targets = |at: Point| {
-            let cells = reach(s, at, me.fire);
+            let cells = reach(s, r, at, me.fire);
             let boxes = cells
                 .iter()
                 .filter(|&&p| b"+E".contains(&tile(s, p)))
@@ -287,7 +293,7 @@ impl Pilot<'_> {
             if end == next || s.bombs[k].fuse <= delay {
                 continue;
             }
-            let hits = reach(s, end, s.bombs[k].fire);
+            let hits = reach(s, r, end, s.bombs[k].fire);
             let useful = !s.bombs[k].quick && enemies.iter().any(|p| hits.contains(p));
             if walk.is_some() && !useful {
                 continue;

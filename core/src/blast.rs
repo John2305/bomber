@@ -13,6 +13,7 @@ impl World {
         // Trace every arm first. The list is committed only after the last ray.
         let mut hits: Vec<Flame> = Vec::new();
         let mut blasts = Vec::new();
+        let mut blocked = Vec::new();
         for (j, b) in self.bombs.iter().enumerate() {
             if b.fuse != 0 || !b.grounded() {
                 continue;
@@ -32,6 +33,11 @@ impl World {
             let arms = DIRS.map(|d| {
                 let mut length = 0;
                 for n in 1..=b.fire {
+                    let from = d.offset(origin, n - 1);
+                    if self.features.curtain(from, d) {
+                        blocked.push((from, d, b.owner, b.id, b.quick));
+                        break;
+                    }
                     let p = d.offset(origin, n);
                     let t = self.tile(p);
                     if matches!(t, Tile::Wall | Tile::Pillar | Tile::Thorn) {
@@ -58,6 +64,11 @@ impl World {
             let (pos, owner, id, quick) = (b.pos, b.owner, b.id, b.quick);
             let e = self.emit(EventKind::Explode, pos);
             (e.seat, e.id, e.quick, e.arms) = (Some(owner), Some(id), Some(quick), Some(arms));
+        }
+        for (from, dir, owner, id, quick) in blocked {
+            let e = self.emit_cell(EventKind::Feature, from);
+            e.feature = Some("steam".into());
+            (e.id, e.seat, e.quick, e.dir) = (Some(id), Some(owner), Some(quick), Some(dir));
         }
         self.bombs.retain(|b| b.fuse != 0 || !b.grounded());
         for f in hits {

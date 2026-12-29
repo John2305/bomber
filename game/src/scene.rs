@@ -122,7 +122,7 @@ impl Kit {
     fn make(&self, name: &str, quarters: i32, cut: Cut) -> Vec<Mesh> {
         let model = self.library.model(name);
         let build = match self.style.for_model(name) {
-            Style::Smooth => voxel::smooth_meshes,
+            Style::Smooth | Style::Letters => voxel::smooth_meshes,
             Style::Pixel => voxel::meshes,
         };
         if cut.faces == Faces::All {

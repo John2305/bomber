@@ -2,7 +2,7 @@
 //! Clone a real charge, then let the rules determine all fire and breakage.
 use super::{Film, Session, board};
 use bevy::prelude::*;
-use bomber_core::{Action, EventKind, Rules, Tile, World as Board};
+use bomber_core::{Action, Dir, EventKind, Rules, Tile, World as Board};
 use bomber_game::session::Phase;
 
 #[derive(Resource)]
@@ -45,7 +45,7 @@ pub fn session() -> Session {
             .expect("Installed board");
     }
     for seed in 1..=4096 {
-        let mut w = Board::new(r.clone(), seed, 0);
+        let w = Board::new(r.clone(), seed, 0);
         let floor: Vec<_> = (0..r.height)
             .flat_map(|y| (0..r.width).map(move |x| [x, y]))
             .filter(|&p| w.tile(p) == Tile::Floor)
@@ -56,8 +56,14 @@ pub fn session() -> Session {
                 if j >= cells.len() || cells.len() >= 10 {
                     break;
                 }
-                let [x, y] = cells[j];
-                for p in [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]] {
+                let from = cells[j];
+                for dir in [Dir::Left, Dir::Right, Dir::Up, Dir::Down] {
+                    // Walking through the jets is legal, but the next charge
+                    // must be reachable by fire for this stress test.
+                    if w.features.curtain(from, dir) {
+                        continue;
+                    }
+                    let p = dir.offset(from, 1);
                     if w.tile(p) == Tile::Floor && !cells.contains(&p) {
                         cells.push(p)
                     }
@@ -66,6 +72,7 @@ pub fn session() -> Session {
             if cells.len() < 10 {
                 continue;
             }
+            let mut w = w.clone();
             w.step(&[
                 Action {
                     bomb: true,
@@ -90,7 +97,9 @@ pub fn session() -> Session {
                 .copied()
                 .filter(|[x, y]| hazards[(y * r.width + x) as usize].is_none())
                 .collect();
-            assert!(safe.len() >= 2);
+            if safe.len() < 2 {
+                continue;
+            }
             for (i, p) in [safe[0], *safe.last().unwrap()].into_iter().enumerate() {
                 w.players[i].pos = w.middle(p);
                 w.players[i].bombs = 5;
@@ -113,7 +122,9 @@ pub fn session() -> Session {
                     .count();
                 peak = peak.max(probe.flames.len());
             }
-            assert_eq!(count, 10);
+            if count != 10 {
+                continue;
+            }
             let boxes = (0..r.height)
                 .flat_map(|y| (0..r.width).map(move |x| [x, y]))
                 .filter(|&p| matches!(w.tile(p), Tile::Egg | Tile::Box))

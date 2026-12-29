@@ -3,8 +3,12 @@ use serde::{Deserialize, Serialize};
 
 mod arena;
 mod blast;
+mod curtains;
+pub use curtains::Edge;
 mod eggs;
 pub use eggs::{EggTiming, FallingEgg};
+mod grooves;
+pub use grooves::Groove;
 mod maps;
 pub use maps::{FeatureState, Features, Map};
 mod motion;

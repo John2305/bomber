@@ -1,0 +1,105 @@
+model bathhouse_rill
+part main
+joint 0 0 0
+pivot 3 0 12
+size 6 4 24
+layer 0
+mmmmmm
+mmmmmm
+mmmmmm
+mmmmmm
+mmmmmm
+mmmmmm
+mmmmmm
+mmmmmm
+mmmmmm
+mmmmmm
+mmmmmm
+mmmmmm
+mmmmmm
+mmmmmm
+mmmmmm
+mmmmmm
+mmmmmm
+mmmmmm
+mmmmmm
+mmmmmm
+mmmmmm
+mmmmmm
+mmmmmm
+mmmmmm
+layer 1
+mJJJJm
+mJJJJm
+mJJJJm
+mJJJJm
+mJJJJm
+mJJJJm
+mJJJJm
+mJJJJm
+mJJJJm
+mJJJJm
+mJJJJm
+mJJJJm
+mJJJJm
+mJJJJm
+mJJJJm
+mJJJJm
+mJJJJm
+mJJJJm
+mJJJJm
+mJJJJm
+mJJJJm
+mJJJJm
+mJJJJm
+mJJJJm
+layer 2
+.JKKJ.
+.JKKJ.
+.JKKJ.
+.JKKJ.
+.JKKJ.
+.JKKJ.
+.JKKJ.
+.JKKJ.
+.JKKJ.
+.JKKJ.
+.JKKJ.
+.JKKJ.
+.JKKJ.
+.JKKJ.
+.JKKJ.
+.JKKJ.
+.JKKJ.
+.JKKJ.
+.JKKJ.
+.JKKJ.
+.JKKJ.
+.JKKJ.
+.JKKJ.
+.JKKJ.
+layer 3
+..KK..
+..KK..
+..KK..
+..KK..
+..KK..
+..KK..
+..KK..
+..KK..
+..KK..
+..KK..
+..KK..
+..KK..
+..KK..
+..KK..
+..KK..
+..KK..
+..KK..
+..KK..
+..KK..
+..KK..
+..KK..
+..KK..
+..KK..
+..KK..

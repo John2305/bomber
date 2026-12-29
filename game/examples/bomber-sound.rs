@@ -1,4 +1,8 @@
 //! Render the score and effects, or print a replay mix, with no audio device.
+#[path = "../../tools/sound/bathhouse.rs"]
+mod bathhouse;
+#[path = "../../tools/sound/cue_hall.rs"]
+mod cue_hall;
 #[path = "../../tools/sound/effects.rs"]
 mod effects;
 #[path = "../../tools/sound/music.rs"]
@@ -149,6 +153,8 @@ fn main() {
             effects::render(dir);
             music::render(dir);
             post_office::render(dir);
+            cue_hall::render(dir);
+            bathhouse::render(dir);
         }
         Some("mix") if args.len() >= 4 => mix(
             Path::new(&args[2]),

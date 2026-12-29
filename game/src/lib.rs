@@ -6,6 +6,7 @@ mod bombs;
 pub mod clip;
 mod effects;
 mod eggs;
+mod underfoot;
 #[rustfmt::skip]
 mod features;
 mod bindings;
@@ -114,7 +115,7 @@ impl Plugin for DisplayPlugin {
                 (
                     arena::build,
                     arena::draw,
-                    eggs::draw,
+                    (underfoot::leaves, underfoot::visitors, eggs::draw).chain(),
                     items::draw,
                     flames::draw,
                     bombs::draw,

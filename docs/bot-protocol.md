@@ -83,6 +83,10 @@ The optional `feature` event uses the additional string field `feature` to name 
 
 On `post_office`, `rules.map.features.sorting` gives the middle cells of the two sorting lanes as [x,y] pairs. They offer normal two-cell throws in both directions. Starting boxes marked G in the layout appear as E in the live grid. No additional action is needed for a bounce. A thrown charge tests its target again on touchdown.
 
+On `cue_hall`, `rules.map.features.grooves` is an array such as `[{"at":[2,2],"ends":["left","down"]}]`. Directions name edges of the cell. Entering from the left while rolling right turns the charge down. Rolling up turns it left. For any other entry keep the incoming direction. Apply the turn at the center, including for an initial kick there. A `feature` event with `feature="bend"` reports the charge id, its owner in `seat`, `quick` and the new `dir`. A blocked exit produces a normal stop.
+
+On `bathhouse`, `rules.map.features.curtains` lists edges. For example, `{"at":[2,0],"dir":"right","len":7}` covers the gaps from column 2 to 3 in rows 0 through 6. A `down` edge extends to the right instead. Test both directions before entering the next cell. A `feature` event with `feature="steam"` reports the last burning cell in `x,y`, the outgoing direction in `dir`, the charge `id`, owner `seat` and `quick`.
+
 ## Timing and results
 
 Live play advances without waiting. At the effective tick, a missing reply counts as late. The previous movement continues without a press. The late response is ignored, and new observations are withheld while the old one is outstanding. When only bots play on the display, the round waits for each decision until its deadline while rendering continues.

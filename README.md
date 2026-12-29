@@ -21,8 +21,10 @@ What makes it its own game:
 - **Computer players are separate programs.** They get what a person sees on the screen and answer with key presses,
   over a small text protocol. Write one in any language.
 
-There are three maps so far, seven more are on the way, each with a trick of its own. In the night post office two bombs
-thrown over the same counter carry the second one a whole row further. BOMBER is a working title.
+There are five maps so far, five more are on the way, each with a trick of its own. In the night post office two bombs
+thrown over the same counter carry the second one a whole row further. In the billiard hall a kicked bomb follows the
+curved rails around the corner. In the porcelain baths a curtain of water stops the fire, while people and bombs go
+through. BOMBER is a working title.
 
 | | |
 |---|---|
@@ -34,10 +36,12 @@ thrown over the same counter carry the second one a whole row further. BOMBER is
 | The same jungle made of cubes | The night post office |
 | ![An egg on its way down](docs/images/eggs.jpg) | ![Choosing a map](docs/images/maps.jpg) |
 | An egg on its way down, and both want it | Choosing a map |
+| ![Crescent Billiards](docs/images/cue_hall.jpg) | ![Porcelain Baths](docs/images/bathhouse.jpg) |
+| Crescent Billiards: a bomb takes the bend | Porcelain Baths: the water stops the fire |
 
 ## Running it (Windows)
 
-Download `BOMBER-v0.4.0-windows.zip` from the [Releases page](../../releases), unzip it and double-click
+Download `BOMBER-v0.5.0-windows.zip` from the [Releases page](../../releases), unzip it and double-click
 `bomber-game.exe`. On the title press Enter twice to start a match against the computer. To play with a friend, change
 the right player from Basic bot to Keyboard in the match setup. The game speaks English, Chinese and Japanese and starts in
 the language of your Windows.

@@ -1,0 +1,66 @@
+style = "smooth"
+
+[ground]
+even = ["bathhouse_tile0","bathhouse_tile0","bathhouse_tile1"]
+odd = ["bathhouse_tile2"]
+
+[field]
+pillars = ["bathhouse_stool0","bathhouse_stool1","bathhouse_stool2"]
+boxes = ["bathhouse_pail0","bathhouse_pail1","bathhouse_pail2","bathhouse_pail3","bathhouse_pail0","bathhouse_pail1"]
+straight = ["bathhouse_pail2","bathhouse_pail3"]
+eggs = ["bathhouse_duck"]
+thorns = ["thorn_1", "thorn_2", "thorn_3"]
+thornlight = [1.0, 0.2, 0.5]
+
+[edge]
+walls = ["bathhouse_border"]
+corners = ["bathhouse_valve"]
+
+[outside]
+ground = ["bathhouse_pool0","bathhouse_pool1","bathhouse_pool0"]
+near = ["bathhouse_foam","bathhouse_faucet","","","","","","","bathhouse_float","","",""]
+far = ["bathhouse_faucet","bathhouse_foam","bathhouse_towels","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","",""]
+tall = ["bathhouse_faucet"]
+low = "bathhouse_foam"
+
+[light]
+sun = [-0.53,0.8,0.33]
+warm = [0.88,0.84,0.78]
+sky = [0.33,0.48,0.6]
+below = [0.16,0.25,0.37]
+back = [17,36,65]
+clouds = 0.04
+wind = 0.03
+
+[air]
+drift = ["bathhouse_bead"]
+cheer = ["bathhouse_bead", "mote_cream", "mote_gold"]
+
+[music]
+menu = "jungle_menu"
+battle = "bathhouse_battle"
+tense = "bathhouse_tense"
+
+[stage]
+menu = [
+    { model = "bathhouse_stool0", x = -4.9, z = -3.6 },
+    { model = "bathhouse_faucet", x = 5.7, z = -3.5 },
+    { model = "bathhouse_pail0", x = -4.3, z = -2.5 },
+    { model = "bathhouse_pail2", x = 4.8, z = -2.4 },
+    { model = "bathhouse_stool1", x = 3.7, z = -4.3 },
+    { model = "bathhouse_duck", x = 3.5, z = -2.4, clip = "egg" },
+    { model = "bathhouse_valve", x = -6.0, z = -2.4 },
+    { model = "bomb_1", x = -2.05, z = -1.35, clip = "swell" },
+    { model = "pod_1", x = 2.1, z = -1.3, clip = "swell" },
+]
+podium = [
+    { model = "bathhouse_stool0", x = -2.3, z = -2.4 },
+    { model = "bathhouse_valve", x = -5.6, z = -4.6 },
+    { model = "bathhouse_valve", x = 5.6, z = -4.6 },
+    { model = "bathhouse_pail0", x = -4.6, z = -4.8 },
+    { model = "bathhouse_pail1", x = 4.4, z = -4.9 },
+    { model = "bathhouse_pail2", x = 2.8, z = -5.0 },
+    { model = "bathhouse_pail3", x = 1.4, z = -5.0 },
+    { model = "bathhouse_duck", x = -3.3, z = -4.6, clip = "egg" },
+    { model = "bathhouse_duck", x = 0.2, z = -4.9, clip = "egg" },
+]

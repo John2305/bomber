@@ -3,6 +3,7 @@ use crate::{
     scene::{Look, Props, Rig, Roster},
     session::Phase,
     shade::Glow,
+    theme::Theme,
     view::Snapshot,
 };
 use bevy::prelude::*;
@@ -11,13 +12,14 @@ use std::collections::HashMap;
 
 pub fn draw(
     view: Res<Snapshot>,
+    theme: Res<Theme>,
     mut props: Props,
     mut glow: ResMut<Glow>,
     mut roster: Local<Roster<(u64, Point), Rig>>,
     mut rings: Local<Roster<(u64, Point), Rig>>,
     mut since: Local<HashMap<(u64, Point), f32>>,
 ) {
-    let shown = if view.phase == Phase::Menu {
+    let shown = if view.phase == Phase::Menu || theme.style.custom_pieces() {
         &[]
     } else {
         &view.items[..]

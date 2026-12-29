@@ -7,15 +7,22 @@ use std::{fs, sync::LazyLock};
 pub struct Features {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sorting: Vec<Point>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub grooves: Vec<Groove>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub curtains: Vec<Edge>,
 }
 
 #[derive(Clone, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FeatureState {}
 impl Features {
     pub fn occupies(&self, [x, y]: Point) -> bool {
-        self.sorting
-            .iter()
-            .any(|&[a, b]| b == y && (x - a).abs() <= 2)
+        self.grooves.iter().any(|g| g.at == [x, y])
+            || self.curtains.iter().any(|e| e.touches([x, y]))
+            || self
+                .sorting
+                .iter()
+                .any(|&[a, b]| b == y && (x - a).abs() <= 2)
     }
     pub fn state(&self) -> FeatureState {
         FeatureState::default()
@@ -84,6 +91,8 @@ impl Map {
             return Err("Expected an odd rectangular layout".into());
         }
         let cells: Vec<_> = self.layout.iter().flat_map(|s| s.bytes()).collect();
+        self.features.validate_grooves(w, h, &cells)?;
+        Edge::validate_all(&self.features.curtains, w, h, &cells)?;
         for &[x, y] in &self.features.sorting {
             if !(2..w - 2).contains(&x)
                 || !(1..h - 1).contains(&y)

@@ -599,7 +599,7 @@ pub(crate) fn side_center(columns: i32, half_screen: f32) -> f32 {
 }
 /// Beside the field, around x.
 fn tall(draw: &mut Draw, sheet: Sheet, s: &Session, x: f32, b: Bag) {
-    draw.board(sheet, Board::Slate, x - 34., -86., 68., 172.);
+    draw.board(sheet, Board::Gauge, x - 34., -86., 68., 172.);
     face(draw, sheet, b.role, x - 24., -79., 48., b.alive);
     let ink = ROLES[b.role % 2];
     draw.text(
@@ -628,7 +628,7 @@ fn tall(draw: &mut Draw, sheet: Sheet, s: &Session, x: f32, b: Bag) {
 /// Above the field on narrow screens, around x, from the height y.
 fn flat(draw: &mut Draw, sheet: Sheet, s: &Session, x: f32, y: f32, b: Bag) {
     let (left, top) = (x - 80., y - 26.);
-    draw.board(sheet, Board::Slate, left, top, 160., 54.);
+    draw.board(sheet, Board::Gauge, left, top, 160., 54.);
     face(draw, sheet, b.role, left + 6., top + 6., 42., b.alive);
     let ink = ROLES[b.role % 2];
     draw.text(
@@ -816,7 +816,7 @@ fn gallery(draw: &mut Draw, sheet: Sheet, s: &Session) {
         let active = offset == 0;
         let w = if active { 168. } else { 138. };
         let h = if active { 190. } else { 152. };
-        draw.board(sheet, Board::Slate, x - w / 2., -h / 2., w, h);
+        draw.board(sheet, Board::Gauge, x - w / 2., -h / 2., w, h);
         let top = 10. - h / 2.;
         let preview = w - 18.;
         map_picture(draw, sheet, s, id, x, top + preview * 0.357, preview);

@@ -30,6 +30,7 @@ pub struct Score {
     board: Option<u64>,
     wicks: HashMap<u64, Wick>,
     drops: Vec<bomber_core::Point>,
+    air_clock: Option<f32>,
     feet: Vec<(u32, bool)>,
     urgent: bool,
     note: u32,
@@ -53,6 +54,8 @@ impl Score {
         let [music, effects] = s.settings.gains();
         let in_menu = v.phase == Phase::Menu;
         let post = theme.id == "post_office";
+        let billiards = theme.id == "cue_hall";
+        let baths = theme.id == "bathhouse";
         let r = &s.world.rules;
         let left = r.limit().saturating_sub(s.world.tick);
         let last = r.minutes != 0 && left <= r.tick_rate * 30;
@@ -135,6 +138,7 @@ impl Score {
         }
         let mut breaking = 0f32;
         let mut bursts = 0f32;
+        let mut jets = [false; 2];
         for e in events {
             let at = v.cells(e.px, e.py);
             use EventKind::*;
@@ -145,6 +149,34 @@ impl Score {
                     }
                 }
                 // Unrecognized mechanisms stay quiet.
+                Feature if e.feature.as_deref() == Some("bend") => {
+                    let (name, gain) = if e.quick == Some(true) {
+                        ("rail_light", 0.92)
+                    } else {
+                        ("rail", 1.01)
+                    };
+                    play(name, at, gain, 0.047);
+                }
+                Feature if e.feature.as_deref() == Some("steam") => {
+                    // Preserve both ends of the stereo field during a chain.
+                    let seen = &mut jets[usize::from(at.x >= middle.x)];
+                    if !*seen {
+                        let (sound, gain) = if e.quick == Some(true) {
+                            (
+                                if e.id.unwrap_or(0) % 3 == 0 {
+                                    "water_drop"
+                                } else {
+                                    "water_mist"
+                                },
+                                0.66,
+                            )
+                        } else {
+                            ("steam", 0.87)
+                        };
+                        play(sound, at, gain, 0.097);
+                        *seen = true;
+                    }
+                }
                 Feature | EggWarning => (),
                 EggLand => play("egg_crack", at, 0.59, 0.04),
                 EggFry => play("egg_fry", at, 0.67, 0.025),
@@ -186,7 +218,15 @@ impl Score {
                     }
                 }
                 Break => {
-                    let name = if post {
+                    let name = if baths {
+                        if e.egg == Some(true) { "duck" } else { "pail" }
+                    } else if billiards {
+                        if e.egg == Some(true) {
+                            "rack_gold"
+                        } else {
+                            "rack"
+                        }
+                    } else if post {
                         if e.egg == Some(true) {
                             play("desk_bell", at, 0.72, 0.021);
                         }
@@ -201,7 +241,13 @@ impl Score {
                             _ => "log",
                         }
                     };
-                    let level = if post { 0.35 } else { 0.54 };
+                    let level = if baths {
+                        0.72
+                    } else if post {
+                        0.35
+                    } else {
+                        0.54
+                    };
                     play(name, at, level / (1. + breaking * 0.68).sqrt(), 0.11);
                     breaking += 1.;
                 }
@@ -242,6 +288,31 @@ impl Score {
         if s.phase != Phase::Play {
             return (bed, hits);
         }
+        // A very occasional pass along either hedge. The flight path
+        // crosses the camera side of each hedge once per wing cycle.
+        if matches!(theme.id.as_str(), "jungle" | "jungle_pixel") {
+            let now = v.clock;
+            if let Some(prev) = self.air_clock.replace(now)
+                && now > prev
+                && now - prev < 1.
+                && !last
+                && v.bombs.is_empty()
+                && v.flames.is_empty()
+            {
+                let span = std::f32::consts::TAU / 1.16 * 5.;
+                for (t, id, side, gain) in [
+                    (1.45, "jungle_leaves", -0.56, 0.11),
+                    (3.71, "jungle_wings", 0.83, 0.084),
+                    (8.15, "jungle_wings", -0.83, 0.083),
+                    (11.16, "jungle_leaves", 0.38, 0.09),
+                    (21.62, "jungle_leaves", -0.35, 0.12),
+                ] {
+                    if ((now - t) / span).floor() != ((prev - t) / span).floor() {
+                        play(id, middle + Vec2::X * middle.x * side, gain, 0.075);
+                    }
+                }
+            }
+        }
         let soften = 1. / (v.bombs.len().max(1) as f32).sqrt();
         for b in &v.bombs {
             let wick = self.wicks.entry(b.id).or_default();
@@ -271,7 +342,11 @@ impl Score {
             let striking = matches!(a.deed, Some((bomber_core::Deed::Kick, age)) if age < 0.14);
             if step > *last && !striking {
                 let p = (a.at.floor().x + a.at.floor().y) as i32;
-                let mat = if post {
+                let mat = if baths {
+                    "wet"
+                } else if billiards {
+                    "felt"
+                } else if post {
                     "tile"
                 } else if p % 2 == 0 {
                     "grass"

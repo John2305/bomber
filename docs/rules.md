@@ -46,6 +46,10 @@ One press requests one charge in the current cell, before movement. A failed req
 
 **Throwing.** Press while pushing against a pillar to throw over it. A press while still squaring up waits for the center, and other directions have no effect for those few ticks. If the throw is impossible at the press or at the center, the charge is dropped at the feet. The request ends when the player leaves the pillar or when the buffer runs out, so a running player never throws. The first flight travels two cells in 24 ticks. A charge occupying the landing cell forces another two-cell hop in 18 ticks. The landing cell is checked again upon arrival, including simultaneous arrivals. A charge that can neither land nor hop on explodes there. Flight ignores occupancy and fire en route. The fuse keeps running, and an expired airborne charge explodes upon landing. Landing on fire detonates immediately. A player under the landing can leave.
 
+**Grooves.** A sliding charge entering a groove through one of its marked sides exits through the other. The turn happens at the exact center and retains the unused movement for that tick. A closed exit stops the charge at the center. A kick from rest in the groove tests the same exit. Charges arriving from unmarked sides continue straight. A throw can land and stay in the groove. Walking and flames ignore it.
+
+**Water curtains.** Stop a blast just before it crosses the curtain, from either side. This also protects boxes, pickups and other charges across the gap. An arm running along the water keeps its full range. Players and sliding or airborne charges cross freely.
+
 ## Fire and round resolution
 
 All charges due together trace full crosses against the same map. Walls, pillars and thorns exclude their cells. Boxes, exposed upgrades and grounded charges include their cell and stop the ray. An exposed upgrade burns. An ignited charge has at most three ticks left. Fire lasts 18 ticks including ignition. A burning box stays solid and reveals its contents after the last overlapping fire expires. Any ordinary fire kills at the center cell, including the owner's. Quick fire can start a lethal chain.

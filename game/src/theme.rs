@@ -93,8 +93,13 @@ pub enum Style {
     #[default]
     Smooth,
     Pixel,
+    /// The board feature draws its own text and symbols.
+    Letters,
 }
 impl Style {
+    pub fn custom_pieces(self) -> bool {
+        self == Self::Letters
+    }
     pub fn for_model(self, name: &str) -> Self {
         if crate::actors::CAST.contains(&name) {
             Self::Pixel
@@ -252,6 +257,19 @@ pub fn follow(
 mod tests {
     use super::*;
     use crate::voxel::Faces;
+
+    #[test]
+    fn the_letter_board_can_replace_dynamic_pieces_and_keep_the_cast() {
+        let theme = include_str!("../../assets/themes/jungle.toml");
+        let text = theme.replacen("style = \"smooth\"", "style = \"letters\"", 1);
+        let spec: Theme = toml::from_str(&text).unwrap();
+        assert_eq!(spec.style, Style::Letters);
+        assert!(spec.style.custom_pieces());
+        for model in crate::actors::CAST {
+            assert_eq!(spec.style.for_model(model), Style::Pixel);
+        }
+        assert!(!Style::Smooth.custom_pieces() && !Style::Pixel.custom_pieces());
+    }
 
     #[test]
     fn styles_switch_without_changing_the_board() {
