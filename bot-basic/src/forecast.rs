@@ -56,16 +56,29 @@ impl<'a> Forecast<'a> {
         f
     }
     fn blast(&mut self, s: &State, mut charges: Vec<Charge>) {
+        let mut screens = self.rules.map.features.live_screens(s.features.as_ref());
+        // A pending shutter still blocks the ray on its last hot tick.
+        let mut tick = 1;
         // Always take the next charge to go off. It may hurry others along.
         while let Some(i) = (0..charges.len()).min_by_key(|&i| charges[i].time) {
             let c = charges.swap_remove(i);
+            for screen in &mut screens {
+                screen.advance(c.time.saturating_sub(tick));
+            }
+            tick = c.time;
             let gone = c.time + self.rules.flame;
             self.end = self.end.max(gone);
             self.shut.push((c.at, c.time));
             let mut cells = vec![c.at];
             for d in DIRS {
                 for n in 1..=c.power {
-                    if self.rules.map.features.curtain(d.offset(c.at, n - 1), d) {
+                    let from = d.offset(c.at, n - 1);
+                    if let Some(screen) = screens.iter_mut().find(|screen| screen.crosses(from, d))
+                    {
+                        screen.left = self.rules.flame;
+                        break;
+                    }
+                    if self.rules.map.features.curtain(from, d) {
                         break;
                     }
                     let p = d.offset(c.at, n);
@@ -145,11 +158,16 @@ pub fn tile(s: &State, [x, y]: Point) -> u8 {
 }
 /// Cells a charge would cover on the present board, center first.
 pub fn reach(s: &State, r: &Rules, at: Point, power: i32) -> Vec<Point> {
+    let screens = r.map.features.live_screens(s.features.as_ref());
     let mut out = vec![at];
     for d in DIRS {
         for n in 1..=power {
             let p = d.offset(at, n);
-            if r.map.features.curtain(d.offset(at, n - 1), d) || matches!(tile(s, p), b'#' | b'^') {
+            let from = d.offset(at, n - 1);
+            if r.map.features.curtain(from, d)
+                || screens.iter().any(|screen| screen.crosses(from, d))
+                || matches!(tile(s, p), b'#' | b'^')
+            {
                 break;
             }
             out.push(p);
@@ -202,6 +220,36 @@ pub fn slide(s: &State, r: &Rules, b: &BombView, d: Dir, start: u32) -> (Point, 
 mod tests {
     use super::*;
     use bomber_core::{Groove, World};
+    #[test]
+    fn the_shutter_protects_the_last_tick_and_remembers_earlier_impacts() {
+        let mut r = Rules::default();
+        r.map.features.screens.push(bomber_core::Screen {
+            at: [2, 0],
+            pillar: [1, 1],
+            dir: Dir::Left,
+            left: 0,
+        });
+        let w = World::new(r.clone(), 80, 0);
+        let mut s = State::read(&w, 0, vec![], vec![]);
+        s.grid = vec![".".repeat(13); 11];
+        let charge = |time| Charge {
+            at: [1, 0],
+            time,
+            power: 2,
+            quick: false,
+        };
+        s.features = Some(w.features.state());
+        s.features.as_mut().unwrap().screens[0].left = 7;
+        for (time, covered) in [(7, true), (8, false)] {
+            let f = Forecast::new(&s, &r, &[charge(time)], 0);
+            assert_eq!(f.safe([2, 0], time, time), covered);
+        }
+        let f = Forecast::new(&s, &r, &[charge(7), charge(8)], 0);
+        assert!(f.safe([2, 0], 0, 100));
+        s.features.as_mut().unwrap().screens[0].dir = Dir::Down;
+        assert!(reach(&s, &r, [1, 0], 2).contains(&[2, 0]));
+        assert!(!reach(&s, &r, [2, 0], 2).contains(&[2, 1]));
+    }
     #[test]
     fn both_forecasts_respect_the_curtain_but_walks_can_cross() {
         let mut r = Rules::default();

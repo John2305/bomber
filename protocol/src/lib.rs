@@ -306,6 +306,28 @@ mod map_tests {
     use super::*;
 
     #[test]
+    fn screen_poses_are_in_layout_order_and_do_not_mutate_the_opening() {
+        let mut r = Rules::default();
+        r.map.id = "test".into();
+        r.map.features.screens.push(bomber_core::Screen {
+            at: [2, 0],
+            pillar: [1, 1],
+            dir: Dir::Left,
+            left: 0,
+        });
+        let mut w = World::new(r, 22, 0);
+        w.features.screens[0].dir = Dir::Down;
+        w.features.screens[0].left = 8;
+        let json = serde_json::to_value(State::read(&w, 0, vec![], vec![])).unwrap();
+        assert_eq!(
+            json["features"]["screens"],
+            serde_json::json!([{"dir":"down","left":8}])
+        );
+        let opening = serde_json::to_value(&w.rules.map.features).unwrap();
+        assert_eq!(opening["screens"][0]["dir"], "left");
+        assert!(opening["screens"][0].get("left").is_none());
+    }
+    #[test]
     fn only_map_interactions_identify_a_feature() {
         let mut w = World::new(Rules::default(), 71, 0);
         w.step(&[Action {

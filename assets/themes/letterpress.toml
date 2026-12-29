@@ -1,0 +1,66 @@
+style = "letters"
+
+[ground]
+even = ["letterpress_ink1","letterpress_ink2"]
+odd = ["letterpress_ink0"]
+
+[field]
+pillars = ["letterpress_serif0","letterpress_serif1","letterpress_serif2"]
+boxes = ["letterpress_bundle0","letterpress_bundle1","letterpress_bundle2","letterpress_bundle3"]
+straight = ["letterpress_bundle0","letterpress_bundle1","letterpress_bundle2","letterpress_bundle3"]
+eggs = ["letterpress_gilt"]
+thorns = ["thorn_1", "thorn_2", "thorn_3"]
+thornlight = [1.0, 0.2, 0.5]
+
+[edge]
+walls = ["letterpress_frame"]
+corners = ["letterpress_screw"]
+
+[outside]
+ground = ["letterpress_ink0"]
+near = ["letterpress_sort0","","","letterpress_sort2","","","letterpress_proof","","","letterpress_inkwell","","","","letterpress_sort1","","",""]
+far = ["letterpress_sort2","letterpress_proof","letterpress_inkwell","letterpress_sort0","letterpress_sort1","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","",""]
+tall = ["letterpress_inkwell"]
+low = "letterpress_sort0"
+
+[light]
+sun = [-0.46,0.84,0.3]
+warm = [0.98,0.84,0.74]
+sky = [0.3,0.34,0.48]
+below = [0.28,0.19,0.15]
+back = [14,14,20]
+clouds = 0.0
+wind = 0.0
+
+[air]
+drift = ["letterpress_fleck"]
+cheer = ["letterpress_fleck", "mote_gold", "mote_cream"]
+
+[music]
+menu = "jungle_menu"
+battle = "letterpress_battle"
+tense = "letterpress_tense"
+
+[stage]
+menu = [
+    { model = "letterpress_serif0", x = -4.9, z = -3.6 },
+    { model = "letterpress_inkwell", x = 5.7, z = -3.5 },
+    { model = "letterpress_bundle0", x = -4.3, z = -2.5 },
+    { model = "letterpress_bundle2", x = 4.8, z = -2.4 },
+    { model = "letterpress_serif1", x = 3.7, z = -4.3 },
+    { model = "letterpress_gilt", x = 3.5, z = -2.4, clip = "egg" },
+    { model = "letterpress_screw", x = -6.0, z = -2.4 },
+    { model = "letterpress_ready", x = -2.05, z = -1.35 },
+    { model = "letterpress_rapid", x = 2.1, z = -1.3 },
+]
+podium = [
+    { model = "letterpress_serif0", x = -2.3, z = -2.4 },
+    { model = "letterpress_screw", x = -5.6, z = -4.6 },
+    { model = "letterpress_screw", x = 5.6, z = -4.6 },
+    { model = "letterpress_bundle0", x = -4.6, z = -4.8 },
+    { model = "letterpress_bundle1", x = 4.4, z = -4.9 },
+    { model = "letterpress_bundle2", x = 2.8, z = -5.0 },
+    { model = "letterpress_bundle3", x = 1.4, z = -5.0 },
+    { model = "letterpress_gilt", x = -3.3, z = -4.6, clip = "egg" },
+    { model = "letterpress_gilt", x = 0.2, z = -4.9, clip = "egg" },
+]

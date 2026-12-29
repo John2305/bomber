@@ -9,9 +9,13 @@ mod eggs;
 pub use eggs::{EggTiming, FallingEgg};
 mod grooves;
 pub use grooves::Groove;
+mod letterpress;
+pub use letterpress::Letterpress;
 mod maps;
 pub use maps::{FeatureState, Features, Map};
 mod motion;
+mod screens;
+pub use screens::{Screen, ScreenPose};
 #[cfg(test)]
 mod tests;
 

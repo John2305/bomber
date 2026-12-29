@@ -311,6 +311,156 @@ fn board_rules(id: &str, wide: bool) -> Option<Rules> {
 }
 
 #[test]
+fn all_four_type_tracks_start_full_and_clear_to_straight_floor() {
+    let Some(r) = board_rules("letterpress", false) else {
+        return;
+    };
+    let tracks = r.map.features.letterpress.unwrap();
+    let mut world = World::new(r.clone(), 42, 0);
+    let mut count = 0;
+    for x in 0..r.width {
+        for y in 0..r.height {
+            let p = [x, y];
+            if tracks.contains(p) {
+                assert_eq!(world.tile(p), Tile::Box);
+                assert!(world.features.occupies(p));
+                let k = world.index(p);
+                world.tiles[k] = Tile::Floor;
+                count += 1;
+            }
+        }
+    }
+    assert_eq!(count, 44);
+    for y in tracks.rows {
+        spawn(&mut world, [0, y], 120, false);
+        world.bombs.last_mut().unwrap().motion = Motion::Slide(Right);
+    }
+    advance(&mut world, 100);
+    for (b, y) in world.bombs.iter().zip(tracks.rows) {
+        assert_eq!(world.at(b.pos), [r.width - 1, y]);
+        assert_eq!(b.motion, Motion::Rest);
+    }
+    let mut invalid = r.clone();
+    invalid.map.layout[3].replace_range(0..1, "#");
+    invalid.map.layout[7].replace_range(12..13, "#");
+    assert!(invalid.validate().is_err());
+}
+
+#[test]
+fn hinged_fire_stops_are_symmetric_and_only_switch_after_the_last_flame() {
+    let Some(r) = board_rules("shadow_theatre", false) else {
+        return;
+    };
+    let hot = r.flame;
+    let mut w = World::new(r, 2026, 0);
+    for p in [[2, 0], [1, 0], [2, 1]] {
+        assert!(w.features.occupies(p));
+        assert_eq!(w.tile(p), Tile::Floor);
+    }
+    w.step(&[press(Stay), press(Stay)]);
+    let fuse = w.bombs[0].fuse;
+    advance(&mut w, fuse);
+    assert!(
+        w.flames
+            .iter()
+            .all(|f| f.quick && !matches!(f.at, [2, 0] | [10, 10]))
+    );
+    assert_eq!(
+        w.events
+            .iter()
+            .filter(|e| e.feature.as_deref() == Some("screen"))
+            .count(),
+        2
+    );
+    assert_eq!(w.features.screens[0].left, hot - 1);
+    advance(&mut w, hot - 2);
+    assert_eq!(w.features.screens[0].dir, Left);
+    // Touch from both sides on the previous flame's very last tick.
+    spawn(&mut w, [2, 0], 1, true);
+    spawn(&mut w, [1, 0], 1, true);
+    w.step(&[]);
+    assert_eq!(w.features.screens[0].left, hot - 1);
+    assert_eq!(w.features.screens[0].dir, Left);
+    assert_eq!(
+        w.events
+            .iter()
+            .filter(|e| e.feature.as_deref() == Some("pivot"))
+            .count(),
+        1
+    );
+    assert_eq!(w.features.screens[4].dir, Up);
+    advance(&mut w, hot - 1);
+    assert_eq!(
+        w.events
+            .iter()
+            .filter(|e| e.feature.as_deref() == Some("pivot"))
+            .count(),
+        1
+    );
+    assert_eq!(w.features.screens[0].dir, Down);
+    assert!(w.flames.is_empty());
+    // The opposite face of the new position now protects the diagonal cell.
+    spawn(&mut w, [2, 1], 1, false);
+    spawn(&mut w, [2, 0], 100, false);
+    assert_eq!(w.forecast()[w.index([2, 0])], Some(100));
+    w.step(&[]);
+    assert!(w.flames.iter().all(|f| f.at != [2, 0]));
+    advance(&mut w, hot - 1);
+    assert_eq!(w.features.screens[0].dir, Left);
+    assert_eq!(w.rules.map.features.screens[0].left, 0);
+}
+
+#[test]
+fn hinge_is_no_obstacle_to_a_person_or_charge() {
+    let Some(r) = board_rules("shadow_theatre", false) else {
+        return;
+    };
+    let mut w = World::new(r, 39, 0);
+    move_to(&mut w, 0, [1, 0]);
+    for _ in 0..15 {
+        w.step(&[go(Right)])
+    }
+    assert_eq!(w.at(w.players[0].pos), [2, 0]);
+    move_to(&mut w, 0, [0, 0]);
+    spawn(&mut w, [1, 0], 100, true);
+    w.step(&[go(Right)]);
+    advance(&mut w, 6);
+    assert_eq!(w.at(w.bombs[0].pos), [2, 0]);
+    w.bombs.clear();
+    move_to(&mut w, 0, [0, 1]);
+    w.step(&[go(Right)]);
+    w.step(&[press(Right)]);
+    assert!(kinds(&w).contains(&EventKind::Throw));
+    advance(&mut w, 24);
+    assert_eq!(w.at(w.bombs[0].pos), [2, 1]);
+    assert_eq!(w.bombs[0].motion, Motion::Rest);
+}
+
+#[test]
+fn both_stops_need_a_free_cell_and_an_inward_normal() {
+    let Some(r) = board_rules("shadow_theatre", false) else {
+        return;
+    };
+    let mut duplicate = r.clone();
+    duplicate
+        .map
+        .features
+        .screens
+        .extend_from_slice(&r.map.features.screens);
+    assert!(duplicate.validate().is_err());
+    for d in [Right, Up, Stay] {
+        let mut bad = r.clone();
+        bad.map.features.screens[0].dir = d;
+        bad.map.features.screens[4].dir = d.opposite();
+        assert!(bad.validate().is_err());
+    }
+    let mut occupied = r;
+    occupied.map.layout[1].replace_range(2..3, ".");
+    occupied.map.layout[9].replace_range(10..11, ".");
+    assert!(occupied.validate().is_err());
+}
+
+#[test]
 fn curtains_cut_only_the_crossing_arm_and_prevent_chains_in_either_direction() {
     let Some(r) = board_rules("bathhouse", false) else {
         return;

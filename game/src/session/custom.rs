@@ -16,6 +16,53 @@ fn menu_with(names: &[&str]) -> Session {
 }
 
 #[test]
+fn a_saved_one_minute_shrink_game_can_be_fixed_before_start() {
+    let mut s = menu_with(&[]);
+    s.settings.last.minutes = Some(1);
+    s.settings.last.shrink = Some(true);
+    s.restore();
+    let seed = s.seed;
+    assert!(s.thorns_at_start());
+    start(&mut s);
+    assert_eq!(s.page(), Some(Page::Setup));
+    assert_eq!(s.row(), Some(Row::Shrink));
+    assert_eq!(s.seed, seed);
+    assert!(s.world.rules.shrink);
+    tap(&mut s, ArrowLeft);
+    assert!(!s.thorns_at_start());
+    assert_eq!(s.settings.last.shrink, Some(false));
+    s.point(Row::Begin);
+    tap(&mut s, Enter);
+    s.advance(0.);
+    assert_eq!(s.phase, Phase::Play);
+    for _ in 0..60 {
+        s.advance(TICK);
+    }
+    assert_eq!(s.phase, Phase::Play);
+}
+
+#[test]
+fn the_first_ring_uses_the_configured_clock() {
+    let mut s = menu_with(&[]);
+    tap(&mut s, Enter);
+    s.world.rules.minutes = 1;
+    s.world.rules.shrink = true;
+    assert!(s.thorns_at_start());
+    s.point(Row::Minutes);
+    tap(&mut s, ArrowRight);
+    assert_eq!(s.world.rules.minutes, 2);
+    assert!(s.world.rules.shrink);
+    assert!(!s.thorns_at_start());
+    s.world.rules.rings[0] = 120;
+    assert!(s.thorns_at_start());
+    s.world.rules.minutes = 0;
+    assert!(!s.thorns_at_start());
+    s.world.rules.minutes = 1;
+    s.world.rules.rings.clear();
+    assert!(!s.thorns_at_start());
+}
+
+#[test]
 fn layout_swap_reserved_keys_and_restore_in_pause() {
     let mut s = open(80);
     tap(&mut s, KeyP);

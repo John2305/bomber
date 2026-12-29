@@ -5,10 +5,14 @@ mod bathhouse;
 mod cue_hall;
 #[path = "../../tools/sound/effects.rs"]
 mod effects;
+#[path = "../../tools/sound/letterpress.rs"]
+mod letterpress;
 #[path = "../../tools/sound/music.rs"]
 mod music;
 #[path = "../../tools/sound/post_office.rs"]
 mod post_office;
+#[path = "../../tools/sound/shadow_theatre.rs"]
+mod shadow_theatre;
 #[path = "../../tools/sound/synth.rs"]
 mod synth;
 use bomber_game::{
@@ -155,6 +159,8 @@ fn main() {
             post_office::render(dir);
             cue_hall::render(dir);
             bathhouse::render(dir);
+            letterpress::render(dir);
+            shadow_theatre::render(dir);
         }
         Some("mix") if args.len() >= 4 => mix(
             Path::new(&args[2]),

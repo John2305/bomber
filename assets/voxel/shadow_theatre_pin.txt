@@ -1,0 +1,95 @@
+model shadow_theatre_pin
+part main
+joint 0 0 0
+pivot 4 0 4
+size 8 20 8
+layer 0-2
+..rrrr..
+.rrrrrr.
+rrrrrrrr
+rrrrrrrr
+rrrrrrrr
+rrrrrrrr
+.rrrrrr.
+..rrrr..
+layer 3-11
+........
+..zzzz..
+.zzzzzz.
+.zzzzzz.
+.zzzzzz.
+.zzzzzz.
+..zzzz..
+........
+layer 12
+........
+..zzzz..
+.zzyyzz.
+.zyyyyz.
+.zyyyyz.
+.zzyyzz.
+..zzzz..
+........
+layer 13
+........
+..yyyy..
+.yyyyyy.
+.yyyyyy.
+.yyyyyy.
+.yyyyyy.
+..yyyy..
+........
+layer 14
+...yy...
+.yyyyyy.
+.yyyyyy.
+yyyyyyyy
+yyyyyyyy
+.yyyyyy.
+.yyyyyy.
+...yy...
+layer 15
+..yyyy..
+.yyyyyy.
+yyyyyyyy
+yyyyyyyy
+yyyyyyyy
+yyyyyyyy
+.yyyyyy.
+..yyyy..
+layer 16
+..yyyy..
+.yyyyyy.
+yyyyyyyy
+yyyWWyyy
+yyyWWyyy
+yyyyyyyy
+.yyyyyy.
+..yyyy..
+layer 17
+...yy...
+.yyyyyy.
+.yyWWyy.
+yyWWWWyy
+yyWWWWyy
+.yyWWyy.
+.yyyyyy.
+...yy...
+layer 18
+........
+..yyyy..
+.yyWWyy.
+.yWWWWy.
+.yWWWWy.
+.yyWWyy.
+..yyyy..
+........
+layer 19
+........
+........
+...yy...
+..yWWy..
+..yWWy..
+...yy...
+........
+........

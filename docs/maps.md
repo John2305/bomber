@@ -37,6 +37,22 @@ On [bathhouse](../config/maps/bathhouse.toml), two jets mark the ends of each cu
 
 Rebuild the scenery with `sculpt bathhouse`. To remove this board, move the two `bathhouse.toml` files described below. Its exclusive models start with `bathhouse_` or `break_bathhouse_` and its music tracks are `bathhouse_battle` and `bathhouse_tense`.
 
+## The type case
+
+On [letterpress](../config/maps/letterpress.toml), the four tracks begin completely packed with type. Read the ivory `I` as a pillar and the tied `X` as a breakable bundle. A gilded `X` always holds a pickup. Clear the rows and columns to uncover a gold grid and make long kicks possible. The inlay has no effect on movement, blasts or damage.
+
+The `letters` style uses a fused `O` for a charge. Watch the wick shorten. An ordinary charge turns from ivory to amber to red as the fuse runs down, even while stationary. Mint plus signs identify quick charges and harmless blasts. Red `!` stamps mark lethal cells. A floating `B`, `F` or `S` over a gold ring upgrades capacity, range or speed respectively.
+
+Rebuild the scenery with `sculpt letterpress`. To remove this board, move the two `letterpress.toml` files described below. Its exclusive models start with `letterpress_` or `break_letterpress_` and its music tracks are `letterpress_battle` and `letterpress_tense`.
+
+## Shadow theatre
+
+On [shadow_theatre](../config/maps/shadow_theatre.toml), set a quick charge in the starting corner. The nearby panel blocks its flame. Watch the arrow at the foot of the panel. When the flame goes out, the exposed lane changes. Walk or kick through the lattice at any time. It dips to keep the crossing visible. The gold strip at its foot always marks the edge that stops fire. Brass-rimmed drums are permanent, lacquered cases break and lanterns guarantee a pickup.
+
+Each `boards.features.screens` entry gives the adjacent `pillar`, diagonally opposite floor `at` and initial `dir` pointing from `at` across the panel. Reserve the three floor cells at that corner and provide a half-turn counterpart. No two stops may share an edge.
+
+Rebuild the scenery with `sculpt shadow_theatre`. To remove this board, move the two `shadow_theatre.toml` files described below. Its exclusive models start with `shadow_theatre_` or `break_shadow_theatre_` and its music tracks are `shadow_theatre_battle` and `shadow_theatre_tense`.
+
 ## Removing an optional board
 
 Close the game, move the corresponding `config/maps/ID.toml` and `assets/themes/ID.toml` out of the installation and restart. Keep a copy to watch old replays. Code for an unused feature can stay in place. Only remove models and music exclusive to that board. Never remove the shared jungle files. The two sizes of a single board travel together.

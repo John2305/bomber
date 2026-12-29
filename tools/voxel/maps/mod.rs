@@ -4,7 +4,9 @@ use std::{collections::BTreeMap, fmt::Write, fs, path::Path};
 
 mod bathhouse;
 mod cue_hall;
+mod letterpress;
 mod post_office;
+mod shadow_theatre;
 
 pub fn build(id: &str) {
     assert!(
@@ -13,6 +15,8 @@ pub fn build(id: &str) {
     );
     match id {
         "post_office" => post_office::build(),
+        "shadow_theatre" => shadow_theatre::build(),
+        "letterpress" => letterpress::build(),
         "bathhouse" => bathhouse::build(),
         "cue_hall" => cue_hall::build(),
         _ => panic!("Unknown board"),

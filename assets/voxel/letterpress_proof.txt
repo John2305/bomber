@@ -1,0 +1,85 @@
+model letterpress_proof
+part main
+joint 0 0 0
+pivot 10 0 8
+size 21 9 19
+layer 0-2
+vvvvvvvvvvvvvvvvvvv..
+vvvvvvvvvvvvvvvvvvv..
+vvvvvvvvvvvvvvvvvvv..
+vvvvvvvvvvvvvvvvvvv..
+vvvvvvvvvvvvvvvvvvv..
+vvvvvvvvvvvvvvvvvvv..
+vvvvvvvvvvvvvvvvvvv..
+vvvvvvvvvvvvvvvvvvv..
+vvvvvvvvvvvvvvvvvvv..
+vvvvvvvvvvvvvvvvvvv..
+vvvvvvvvvvvvvvvvvvv..
+vvvvvvvvvvvvvvvvvvv..
+vvvvvvvvvvvvvvvvvvv..
+vvvvvvvvvvvvvvvvvvv..
+vvvvvvvvvvvvvvvvvvv..
+vvvvvvvvvvvvvvvvvvv..
+vvvvvvvvvvvvvvvvvvv..
+.....................
+.....................
+layer 3-5
+.....................
+.GGGGGGGGGGGGGGGGGGG.
+.GGGGGGGGGGGGGGGGGGG.
+.GGGGGGGGGGGGGGGGGGG.
+.GGGGGGGGGGGGGGGGGGG.
+.GGGGGGGGGGGGGGGGGGG.
+.GGGGGGGGGGGGGGGGGGG.
+.GGGGGGGGGGGGGGGGGGG.
+.GGGGGGGGGGGGGGGGGGG.
+.GGGGGGGGGGGGGGGGGGG.
+.GGGGGGGGGGGGGGGGGGG.
+.GGGGGGGGGGGGGGGGGGG.
+.GGGGGGGGGGGGGGGGGGG.
+.GGGGGGGGGGGGGGGGGGG.
+.GGGGGGGGGGGGGGGGGGG.
+.GGGGGGGGGGGGGGGGGGG.
+.GGGGGGGGGGGGGGGGGGG.
+.GGGGGGGGGGGGGGGGGGG.
+.....................
+layer 6-7
+.....................
+.....................
+..vvvvvvvvvvvvvvvvvvv
+..vvvvvvvvvvvvvvvvvvv
+..vvvvvvvvvvvvvvvvvvv
+..vvvvvvvvvvvvvvvvvvv
+..vvvvvvvvvvvvvvvvvvv
+..vvvvvvvvvvvvvvvvvvv
+..vvvvvvvvvvvvvvvvvvv
+..vvvvvvvvvvvvvvvvvvv
+..vvvvvvvvvvvvvvvvvvv
+..vvvvvvvvvvvvvvvvvvv
+..vvvvvvvvvvvvvvvvvvv
+..vvvvvvvvvvvvvvvvvvv
+..vvvvvvvvvvvvvvvvvvv
+..vvvvvvvvvvvvvvvvvvv
+..vvvvvvvvvvvvvvvvvvv
+..vvvvvvvvvvvvvvvvvvv
+..vvvvvvvvvvvvvvvvvvv
+layer 8
+.....................
+.....................
+..vvvvvvvvvvvvvvvvvvv
+..vvvvvvvvvvvvvvvvvvv
+..vvvvvvvvvvvvvvvvvvv
+..vvvzzzzzzzzzzzzvvvv
+..vvvvvvvvvvvvvvvvvvv
+..vvvvvvvvvvvvvvvvvvv
+..vvvvvvvvvvvvvvvvvvv
+..vvvzzzzzzzzzzzzvvvv
+..vvvvvvvvvvvvvvvvvvv
+..vvvvvvvvvvvvvvvvvvv
+..vvvvvvvvvvvvvvvvvvv
+..vvvzzzzzzzzzzzzvvvv
+..vvvvvvvvvvvvvvvvvvv
+..vvvvvvvvvvvvvvvvvvv
+..vvvvvvvvvvvvvvvvvvv
+..vvvvvvvvvvvvvvvvvvv
+..vvvvvvvvvvvvvvvvvvv

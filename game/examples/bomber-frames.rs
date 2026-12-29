@@ -38,6 +38,8 @@ mod handling;
 mod raw;
 #[path = "fixture/stress.rs"]
 mod stress;
+#[path = "fixture/visit.rs"]
+mod visit;
 use bomber_game::{DisplayPlugin, Target, menu::Page, menu::Row, session::Session};
 use std::{path::PathBuf, time::Duration};
 
@@ -49,6 +51,7 @@ type Script = Vec<(f64, KeyCode, f64)>;
 
 #[derive(Resource)]
 struct Film {
+    visit: Option<visit::Steps>,
     script: Vec<(f64, KeyCode, bool)>,
     from: f64,
     frames: u32,
@@ -119,6 +122,18 @@ fn scene(name: &str, option: &str, seed: u64) -> (Session, Script, f64) {
     let open = |r: &mut Rules| r.boxes = 0;
     // Down the left column, then to the right.
     match name {
+        "visit" => {
+            let installed = std::env::args().any(|arg| arg == "--installed");
+            (
+                if installed {
+                    Session::new(None)
+                } else {
+                    Session::for_recording()
+                },
+                vec![],
+                0.,
+            )
+        }
         "title" => (menu(&[]), vec![], 1.5),
         "setup" => (menu(&[Enter]), vec![], 1.5),
         "maps" => {
@@ -388,6 +403,7 @@ fn scene(name: &str, option: &str, seed: u64) -> (Session, Script, f64) {
 }
 
 fn press(
+    s: Res<Session>,
     mut film: ResMut<Film>,
     mut step: ResMut<TimeUpdateStrategy>,
     mut keys: MessageWriter<KeyboardInput>,
@@ -409,6 +425,10 @@ fn press(
     film.clock += dt;
     let now = film.clock;
     let mut due: Vec<_> = film.script.iter().filter(|k| k.0 <= now).copied().collect();
+    let frame = film.shown - WARM;
+    if let Some(walk) = film.visit.as_mut() {
+        walk.visit(&s, frame, now, &mut due)
+    }
     due.sort_by(|a, b| a.0.total_cmp(&b.0));
     film.script.retain(|k| k.0 > now);
     for (_, key_code, down) in due {
@@ -564,6 +584,9 @@ fn capture(
                 s.tally
             );
         }
+        if film.raw.is_some() {
+            println!("Driver stats {:?}", s.driver_stats());
+        }
         if let (Some(voice), Some(path)) = (print.as_ref(), &film.wave) {
             voice.write(path);
         }
@@ -632,6 +655,8 @@ fn main() {
         )
     });
     let film = Film {
+        visit: (name == "visit")
+            .then(|| visit::Steps::read(&option("--file").expect("Visit key sheet"))),
         finish,
         result: 0,
         raw,

@@ -35,6 +35,14 @@ The jungle uses the same footfall cadence for bending grass, stirring soil and p
 
 The offscreen scene `fieldwork` records two players, first at rest, then approaching an egg and returning for the pickup after a detonation. At 60 Hz, 1,320 frames cover the sequence.
 
+## Shrinking in short matches
+
+If a timed match would grow thorns at both starts on the first tick,
+the menu offers a choice of shrinking or time. Confirm moves the cursor
+to the switch. The player can disable shrinking or choose more time.
+Without a timer shrinking is dormant. The switch still remembers the
+preference for a timed game. Recorded matches play their original rules.
+
 ## Falling eggs and pickup indicators
 
 Falling eggs are enabled by default. A turquoise ring, a shadow and two chevrons mark the landing cell. The egg uses the current board's mesh and fragments. The event deciding who caught it comes from the simulation, so the body gesture and the two independent flights to the score panels also work during replay. A fried egg lasts 1.85 seconds.
@@ -69,7 +77,9 @@ Crescent Billiards has a four-beat walking bass, felt footfalls, and separate ra
 
 In Porcelain Baths, the `steam` feature event locates a spray at the end of the blast. Each half of the board can play one such sound in a frame. Glazed floors reflect a shorter flash, keeping both players visible across the water. `jets --map bathhouse` at 60 Hz takes 952 frames to demonstrate both directions. The opening four puffs on each side are harmless. The last two blasts on each side can hurt.
 
-A theme with `style = "letters"` keeps smooth scenery and block-built players. It leaves moving charges, pickup models, flame cells and tongues on burning crates to the map's display system. The shared display clears the previous models on transitions and continues to play the ordinary event sounds.
+A theme with `style = "letters"` keeps smooth scenery and block-built players. It leaves moving charges, pickup models, flame cells and tongues on burning crates to the map's display system. The shared display clears the previous models on transitions. In Letterpress the sound layer reads each break on the printing tracks from the rules. Only the first break on a track in each frame drops the press. A gold X adds a chime to the rattle of loose type. The pickup letters B, F and S stand for capacity, fire range and speed.
+
+In Shadow Theatre a `screen` event sounds where the flame stopped. A quick charge taps the paper. A live one adds a drum stroke. The hinge only sounds on a `pivot` event, with a click at the end of the 0.2 second turn. During a chain, a frame can play one impact and one pivot per side.
 
 Boards are discovered on startup. Each optional board needs [its layout](maps.md) in `config/maps`, a theme with the same ID, and the models referenced by that theme. A second layout appears as `ID_wide`. Only the original board has two skins, `jungle` and `jungle_pixel`. Both use exactly the same rules. Selecting a board replaces the geometry and both interpolation snapshots before any bot can start.
 
@@ -101,6 +111,13 @@ The GPU fixture uses the desktop graphics backend by default. Add `--dx12` to fo
 
 The scenes are listed in `scene` of [bomber-frames.rs](../game/examples/bomber-frames.rs).
 
+- `visit --file keys.txt --rate 60` starts at the title. A line such as
+  `launch 30 Enter 3` presses Enter on frame 30 for three frames. Use
+  `play 6 D 13` for a move in every round, or `play/2 6 D 13` only in
+  round two. The other clocks are `break` and `result`. Use the names
+  from [visit.rs](../game/examples/fixture/visit.rs). To test the local
+  opponent list and saved settings, add `--installed` in a disposable
+  copy of the game. It reads and writes the usual profile there.
 - `stress --size 3840x2160 --rate 60 --quality high --bench 480 --gpu` places ten charges in an intact seeded board, then runs the actual rules for each 48-tick cycle. Timing includes the mixer and all rendering passes. A GPU fence retires the preceding submission each frame. Results show elapsed milliseconds per frame and nearest-rank p99 without presentation or image readback.
 - `keys80`, `keys96`, `keys112` and `keys128` run the same [two routes](../game/examples/fixture/handling.rs) at 4.0, 4.8, 5.6 and 6.4 cells a second. One player turns, places, doubles back, kicks and follows. The other throws over a pillar, turns and brushes past the landing cell. Capture six seconds at 60 Hz. [Input tests](../game/src/session/controls.rs) verify those routes, first-frame intent, first simulated motion and first visible center displacement separately.
 - The end of the countdown accepts taps for the configured placement buffer (six steps by default). Starting or resuming with Enter keeps that key out of the first action. Regaining focus restores held directions without interpreting a held bomb key as a fresh tap.

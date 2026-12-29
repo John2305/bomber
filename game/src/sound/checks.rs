@@ -111,6 +111,73 @@ fn only_bends_strike_the_rails_and_the_gold_ball_sounds_different() {
     );
 }
 #[test]
+fn paper_catches_fire_and_waits_for_the_hinge_signal() {
+    let (s, _, mut score) = board();
+    let theme = Theme::load("shadow_theatre").unwrap();
+    let mut v = s.snapshot();
+    let mut e = s.world.events[0].clone();
+    e.kind = EventKind::Feature;
+    e.feature = Some("screen".into());
+    e.px = s.world.middle([1, 0])[0];
+    e.quick = Some(true);
+    let mut other = e.clone();
+    other.px = s.world.middle([11, 10])[0];
+    other.quick = Some(false);
+    let hits = score.frame(&s, &v, &theme, [&e, &e, &other], []).1;
+    assert_eq!(hits.len(), 2);
+    assert_eq!(hits[0].name, "paper_tap");
+    assert_eq!(hits[1].name, "paper_thump");
+    assert!(hits[0].pan < -0.4 && hits[1].pan > 0.4);
+    assert!(score.frame(&s, &v, &theme, [], []).1.is_empty());
+    e.feature = Some("pivot".into());
+    let hits = score.frame(&s, &v, &theme, [&e, &e], []).1;
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].name, "hinge");
+    e.kind = EventKind::Break;
+    assert_eq!(score.frame(&s, &v, &theme, [&e], []).1[0].name, "lacquer");
+    e.egg = Some(true);
+    assert_eq!(score.frame(&s, &v, &theme, [&e], []).1[0].name, "lantern");
+    v.actors[0].travel = 1.;
+    assert!(
+        score.frame(&s, &v, &theme, [], []).1[0]
+            .name
+            .starts_with("stage_")
+    );
+}
+
+#[test]
+fn a_single_press_stroke_under_multiple_pieces_of_type() {
+    let (s, _, mut score) = board();
+    let theme = Theme::load("letterpress").unwrap();
+    let mut v = s.snapshot();
+    v.features.letterpress = Some(bomber_core::Letterpress {
+        rows: [3, 7],
+        columns: [3, 9],
+    });
+    let mut e = s.world.events[0].clone();
+    e.kind = EventKind::Place;
+    assert_eq!(score.frame(&s, &v, &theme, [&e], []).1[0].name, "typeset");
+    e.kind = EventKind::Break;
+    (e.x, e.y) = (1, 2);
+    let loose = score.frame(&s, &v, &theme, [&e], []).1;
+    assert_eq!(loose.len(), 1);
+    assert_eq!(loose[0].name, "type_loose");
+    for (x, y) in [(3, 2), (2, 3), (9, 7), (9, 4)] {
+        (e.x, e.y) = (x, y);
+        let mut gold = e.clone();
+        gold.egg = Some(true);
+        let h = score.frame(&s, &v, &theme, [&e, &gold], []).1;
+        let cues = h.iter().map(|a| a.name.as_str()).collect::<Vec<_>>();
+        assert_eq!(cues, ["platen", "type_loose", "type_gilt"]);
+    }
+    v.actors[0].travel = 1.;
+    assert!(
+        score.frame(&s, &v, &theme, [], []).1[0]
+            .name
+            .starts_with("proof_")
+    );
+}
+#[test]
 fn each_side_hisses_once_per_frame_and_the_duck_squeaks() {
     let (s, _, mut score) = board();
     let t = Theme::load("bathhouse").unwrap();

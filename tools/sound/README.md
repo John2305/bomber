@@ -30,6 +30,14 @@ Porcelain Baths adds a flute, porcelain bowls and drops on a triplet grid
 at 108 BPM. Wet steps accompany the moves, with separate cues for a
 splintering pail and a squeaking duck. A live charge at a water curtain
 makes a hiss. Pollen hits use two shorter sprays.
+Letterpress pairs a slightly detuned tack piano with damped chords and
+metal type at 120 BPM. The piano drops an octave in the third phrase.
+A second hand press fills the gaps in the last half minute. The sound
+of the platen follows the explosion by just over a tenth of a second.
+Shadow Theatre trades the same tune between a sliding fiddle and a short
+plucked lute. A rising gong opens each eight bars at 112 BPM. The extra
+drums fill in between the strokes of the stage band. Listen for the paper
+panel blocking the flame and the separate click when the hinge settles.
 Egg deliveries pan with the target. The whistle rises in level as the pitch falls. A dry crack or a soft hiss
 ends the descent, depending on the event reported by the simulation. Each instrument's
 decay wraps into the next cycle, including the room reflections. The urgent

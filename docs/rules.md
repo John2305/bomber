@@ -50,6 +50,10 @@ One press requests one charge in the current cell, before movement. A failed req
 
 **Water curtains.** Stop a blast just before it crosses the curtain, from either side. This also protects boxes, pickups and other charges across the gap. An arm running along the water keeps its full range. Players and sliding or airborne charges cross freely.
 
+**Type tracks.** Each track is a row or column of ordinary boxes. After a box burns away, its cell opens as usual. A gold line marks the cleared route. The normal slide, kick, throw and fire rules still apply. A red `!` takes precedence over a harmless `+` when the two fires overlap.
+
+**Hinged panels.** Each screen blocks a single gap in both directions. Players, kicks and throws pass through. A blocked ray, even from a quick charge, starts the preview. The screen stays in place through the last hot tick of every ray that reached it. Simultaneous or overlapping contacts produce just one quarter turn when that interval ends. The first tick after the turn uses the new gap.
+
 ## Fire and round resolution
 
 All charges due together trace full crosses against the same map. Walls, pillars and thorns exclude their cells. Boxes, exposed upgrades and grounded charges include their cell and stop the ray. An exposed upgrade burns. An ignited charge has at most three ticks left. Fire lasts 18 ticks including ignition. A burning box stays solid and reveals its contents after the last overlapping fire expires. Any ordinary fire kills at the center cell, including the owner's. Quick fire can start a lethal chain.

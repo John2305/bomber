@@ -56,6 +56,8 @@ impl Score {
         let post = theme.id == "post_office";
         let billiards = theme.id == "cue_hall";
         let baths = theme.id == "bathhouse";
+        let printing = theme.id == "letterpress";
+        let stage = theme.id == "shadow_theatre";
         let r = &s.world.rules;
         let left = r.limit().saturating_sub(s.world.tick);
         let last = r.minutes != 0 && left <= r.tick_rate * 30;
@@ -139,6 +141,8 @@ impl Score {
         let mut breaking = 0f32;
         let mut bursts = 0f32;
         let mut jets = [false; 2];
+        let mut screens = [[false; 2]; 2];
+        let mut impressed = false;
         for e in events {
             let at = v.cells(e.px, e.py);
             use EventKind::*;
@@ -156,6 +160,23 @@ impl Score {
                         ("rail", 1.01)
                     };
                     play(name, at, gain, 0.047);
+                }
+                Feature if matches!(e.feature.as_deref(), Some("screen" | "pivot")) => {
+                    // The paper catches the flame now. Only the later rule event moves
+                    // the hinge. Limit a chain to one of each cue on either side.
+                    let moving = e.feature.as_deref() == Some("pivot");
+                    let seen = &mut screens[usize::from(moving)][usize::from(at.x >= middle.x)];
+                    if !*seen {
+                        let (name, gain) = if moving {
+                            ("hinge", 0.76)
+                        } else if e.quick == Some(true) {
+                            ("paper_tap", 0.72)
+                        } else {
+                            ("paper_thump", 0.93)
+                        };
+                        play(name, at, gain, if moving { 0.026 } else { 0.063 });
+                        *seen = true;
+                    }
                 }
                 Feature if e.feature.as_deref() == Some("steam") => {
                     // Preserve both ends of the stereo field during a chain.
@@ -180,6 +201,7 @@ impl Score {
                 Feature | EggWarning => (),
                 EggLand => play("egg_crack", at, 0.59, 0.04),
                 EggFry => play("egg_fry", at, 0.67, 0.025),
+                Place if printing => play("typeset", at, 0.82, 0.077),
                 Place => play("place", at, 0.94, 0.085),
                 Kick => play("kick", at, 1.23, 0.055),
                 Throw => play("throw", at, 1., 0.065),
@@ -218,7 +240,28 @@ impl Score {
                     }
                 }
                 Break => {
-                    let name = if baths {
+                    let name = if printing {
+                        // Several loose letters can fall in the same press stroke.
+                        if !impressed
+                            && v.features
+                                .letterpress
+                                .is_some_and(|cases| cases.contains([e.x, e.y]))
+                        {
+                            play("platen", at, 0.68, 0.054);
+                            impressed = true;
+                        }
+                        if e.egg == Some(true) {
+                            "type_gilt"
+                        } else {
+                            "type_loose"
+                        }
+                    } else if stage {
+                        if e.egg == Some(true) {
+                            "lantern"
+                        } else {
+                            "lacquer"
+                        }
+                    } else if baths {
                         if e.egg == Some(true) { "duck" } else { "pail" }
                     } else if billiards {
                         if e.egg == Some(true) {
@@ -342,7 +385,11 @@ impl Score {
             let striking = matches!(a.deed, Some((bomber_core::Deed::Kick, age)) if age < 0.14);
             if step > *last && !striking {
                 let p = (a.at.floor().x + a.at.floor().y) as i32;
-                let mat = if baths {
+                let mat = if stage {
+                    "stage"
+                } else if printing {
+                    "proof"
+                } else if baths {
                     "wet"
                 } else if billiards {
                     "felt"

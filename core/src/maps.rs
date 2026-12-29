@@ -11,21 +11,41 @@ pub struct Features {
     pub grooves: Vec<Groove>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub curtains: Vec<Edge>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub letterpress: Option<Letterpress>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub screens: Vec<Screen>,
 }
 
 #[derive(Clone, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct FeatureState {}
+pub struct FeatureState {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub screens: Vec<ScreenPose>,
+}
 impl Features {
     pub fn occupies(&self, [x, y]: Point) -> bool {
         self.grooves.iter().any(|g| g.at == [x, y])
             || self.curtains.iter().any(|e| e.touches([x, y]))
+            || self.screens.iter().any(|s| s.touches([x, y]))
+            || self
+                .letterpress
+                .is_some_and(|tracks| tracks.contains([x, y]))
             || self
                 .sorting
                 .iter()
                 .any(|&[a, b]| b == y && (x - a).abs() <= 2)
     }
     pub fn state(&self) -> FeatureState {
-        FeatureState::default()
+        FeatureState {
+            screens: self
+                .screens
+                .iter()
+                .map(|s| ScreenPose {
+                    dir: s.dir,
+                    left: s.left,
+                })
+                .collect(),
+        }
     }
 }
 
@@ -93,6 +113,10 @@ impl Map {
         let cells: Vec<_> = self.layout.iter().flat_map(|s| s.bytes()).collect();
         self.features.validate_grooves(w, h, &cells)?;
         Edge::validate_all(&self.features.curtains, w, h, &cells)?;
+        self.features.validate_screens(w, h, &cells)?;
+        if let Some(tracks) = self.features.letterpress {
+            tracks.validate(w, h, &cells)?;
+        }
         for &[x, y] in &self.features.sorting {
             if !(2..w - 2).contains(&x)
                 || !(1..h - 1).contains(&y)

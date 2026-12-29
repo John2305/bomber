@@ -87,6 +87,12 @@ On `cue_hall`, `rules.map.features.grooves` is an array such as `[{"at":[2,2],"e
 
 On `bathhouse`, `rules.map.features.curtains` lists edges. For example, `{"at":[2,0],"dir":"right","len":7}` covers the gaps from column 2 to 3 in rows 0 through 6. A `down` edge extends to the right instead. Test both directions before entering the next cell. A `feature` event with `feature="steam"` reports the last burning cell in `x,y`, the outgoing direction in `dir`, the charge `id`, owner `seat` and `quick`.
 
+On `letterpress`, `rules.map.features.letterpress` supplies two `rows` and two `columns`, all zero-based. They contain only breakable boxes at the start. Use the usual grid and flame fields for decisions. `letters` is a display style, so the protocol still uses `#`, `+` and `E` for solid cells. The gold inlay does not generate events.
+
+On `shadow_theatre`, each entry in `rules.map.features.screens` describes a hinge. For `{"pillar":[1,1],"at":[2,0],"dir":"left"}` the initial gap is between (2,0) and (1,0). The other position is `down`, between (2,0) and (2,1). Both normals point from `at` toward the pillar. Each state's `features.screens` gives the matching poses in the same order, e.g. `{"dir":"left","left":17}`. Zero ticks left means idle. Hits reset the timer to `rules.flame` before the tick's cooldown. At expiry, change axes and take the sign toward the pillar on the new axis.
+
+A `screen` feature event identifies the incoming ray by `x,y` (last burning cell), `dir`, `id`, `seat` and `quick`. `ticks` includes the current tick. The `pivot` feature event reports `at` in `x,y` and the new normal in `dir`. Both use `land` for the pillar coordinates.
+
 ## Timing and results
 
 Live play advances without waiting. At the effective tick, a missing reply counts as late. The previous movement continues without a press. The late response is ignored, and new observations are withheld while the old one is outstanding. When only bots play on the display, the round waits for each decision until its deadline while rendering continues.

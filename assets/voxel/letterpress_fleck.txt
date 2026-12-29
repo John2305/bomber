@@ -1,0 +1,10 @@
+model letterpress_fleck
+part main
+joint 0 0 0
+pivot 1 0 2
+size 2 1 4
+layer 0
+GG
+GG
+GG
+GG

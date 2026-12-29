@@ -34,8 +34,13 @@ impl World {
                 let mut length = 0;
                 for n in 1..=b.fire {
                     let from = d.offset(origin, n - 1);
-                    if self.features.curtain(from, d) {
-                        blocked.push((from, d, b.owner, b.id, b.quick));
+                    let screen = self
+                        .features
+                        .screens
+                        .iter()
+                        .position(|s| s.crosses(from, d));
+                    if screen.is_some() || self.features.curtain(from, d) {
+                        blocked.push((from, d, b.owner, b.id, b.quick, screen));
                         break;
                     }
                     let p = d.offset(origin, n);
@@ -65,9 +70,20 @@ impl World {
             let e = self.emit(EventKind::Explode, pos);
             (e.seat, e.id, e.quick, e.arms) = (Some(owner), Some(id), Some(quick), Some(arms));
         }
-        for (from, dir, owner, id, quick) in blocked {
+        for (from, dir, owner, id, quick, screen) in blocked {
+            let duration = self.rules.flame;
+            let hinge = screen.map(|i| {
+                self.features.screens[i].left = duration;
+                self.features.screens[i].pillar
+            });
             let e = self.emit_cell(EventKind::Feature, from);
-            e.feature = Some("steam".into());
+            if let Some(pillar) = hinge {
+                e.feature = Some("screen".into());
+                e.land = Some(pillar);
+                e.ticks = Some(duration);
+            } else {
+                e.feature = Some("steam".into());
+            }
             (e.id, e.seat, e.quick, e.dir) = (Some(id), Some(owner), Some(quick), Some(dir));
         }
         self.bombs.retain(|b| b.fuse != 0 || !b.grounded());
@@ -95,6 +111,7 @@ impl World {
         }
     }
     pub(super) fn cool(&mut self) {
+        self.advance_screens();
         if self.flames.is_empty() {
             return;
         }

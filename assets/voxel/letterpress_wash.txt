@@ -1,0 +1,80 @@
+model letterpress_wash
+part main
+joint 0 0 0
+pivot 12 0 12
+size 24 4 24
+layer 0-1
+hhhhhhhhhhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhh
+layer 2
+hhhhhhhhhhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhh
+hhgggggggggggggggggggghh
+hhgggggggggggggggggggghh
+hhgggggggggggggggggggghh
+hhgggggggggggggggggggghh
+hhgggggggggggggggggggghh
+hhgggggggggggggggggggghh
+hhgggggggggggggggggggghh
+hhgggggggggggggggggggghh
+hhgggggggggggggggggggghh
+hhgggggggggggggggggggghh
+hhgggggggggggggggggggghh
+hhgggggggggggggggggggghh
+hhgggggggggggggggggggghh
+hhgggggggggggggggggggghh
+hhgggggggggggggggggggghh
+hhgggggggggggggggggggghh
+hhgggggggggggggggggggghh
+hhgggggggggggggggggggghh
+hhgggggggggggggggggggghh
+hhgggggggggggggggggggghh
+hhhhhhhhhhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhh
+layer 3
+........................
+........................
+..gggggggggggggggggggg..
+..gggggggggggggggggggg..
+..gggggggggggggggggggg..
+..gggggggggggggggggggg..
+..gggggggggggggggggggg..
+..gggggggggggggggggggg..
+..gggggggggggggggggggg..
+..gggggggggggggggggggg..
+..gggggggggggggggggggg..
+..gggggggggggggggggggg..
+..gggggggggggggggggggg..
+..gggggggggggggggggggg..
+..gggggggggggggggggggg..
+..gggggggggggggggggggg..
+..gggggggggggggggggggg..
+..gggggggggggggggggggg..
+..gggggggggggggggggggg..
+..gggggggggggggggggggg..
+..gggggggggggggggggggg..
+..gggggggggggggggggggg..
+........................
+........................

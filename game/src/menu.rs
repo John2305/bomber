@@ -179,6 +179,12 @@ impl Session {
             _ => (),
         }
     }
+    // A first ring due at tick zero takes both spawn corners before
+    // either player can move. Keep recorded games and their rules intact.
+    pub(crate) fn thorns_at_start(&self) -> bool {
+        let r = &self.world.rules;
+        r.shrink && r.minutes > 0 && r.rings.first().is_some_and(|sec| r.minutes * 60 <= *sec)
+    }
     fn confirm(&mut self) {
         let Some(row) = self.row() else { return };
         if row == Row::Map {
@@ -217,6 +223,10 @@ impl Session {
             Row::Defaults => self.reset_keys(),
             Row::Help => self.open(Page::Help),
             Row::Quit => self.quit = true,
+            Row::Begin if self.thorns_at_start() => {
+                self.point(Row::Shrink);
+                cue = Cue::Move;
+            }
             Row::Begin => self.begin(),
             Row::Again => self.again(),
             Row::Change | Row::Leave => self.home(Page::Setup),

@@ -272,6 +272,20 @@ impl Session {
     pub fn round(&self) -> usize {
         self.rotation
     }
+    /// Per-seat response counters for a recorded game.
+    pub fn driver_stats(&self) -> Vec<bomber_protocol::host::Stats> {
+        self.host
+            .as_ref()
+            .map(|m| {
+                m.lock()
+                    .unwrap()
+                    .seats
+                    .iter()
+                    .map(|seat| seat.stats)
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
     pub fn spectator(&self) -> bool {
         self.playback || self.input.iter().all(|&n| n > 0)
     }

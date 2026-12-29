@@ -1,0 +1,15 @@
+model letterpress_rule
+part main
+joint 0 0 0
+pivot 13 0 2
+size 26 2 4
+layer 0
+zzzzzzzzzzzzzzzzzzzzzzzzzz
+yyyyyyyyyyyyyyyyyyyyyyyyyy
+yyyyyyyyyyyyyyyyyyyyyyyyyy
+zzzzzzzzzzzzzzzzzzzzzzzzzz
+layer 1
+..........................
+yyyyyyyyyyyyyyyyyyyyyyyyyy
+yyyyyyyyyyyyyyyyyyyyyyyyyy
+..........................

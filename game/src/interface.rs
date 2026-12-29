@@ -680,6 +680,7 @@ fn value(s: &Session, row: Row) -> Option<Value> {
             let v = r.fuse as f32 / r.tick_rate as f32;
             plain(format!("{v} {}", t["seconds"]))
         }
+        Row::Shrink if r.shrink && r.minutes == 0 => plain(&t["shrink_untimed"]),
         Row::Shrink => switch(r.shrink),
         Row::Eggs => switch(r.eggs),
         // A map without a label goes by the name of its file.
@@ -711,6 +712,7 @@ fn label(s: &Session, row: Row) -> &str {
         Row::Shrink => "shrink",
         Row::Eggs => "eggs",
         Row::Map => "map",
+        Row::Begin if s.thorns_at_start() => "adjust_shrink",
         Row::Begin => "begin",
         Row::Volume => "volume",
         Row::Music => "music",
@@ -879,7 +881,10 @@ fn draw_page(draw: &mut Draw, sheet: Sheet, s: &Session, page: Page) {
             chosen == Some(row),
         );
     };
-    let hint = if matches!(page, Page::Title | Page::Pause | Page::Result) {
+    let warning = page == Page::Setup && s.thorns_at_start();
+    let hint = if warning {
+        "shrink_warning"
+    } else if matches!(page, Page::Title | Page::Pause | Page::Result) {
         "hinttitle"
     } else {
         "hint"
@@ -887,7 +892,8 @@ fn draw_page(draw: &mut Draw, sheet: Sheet, s: &Session, page: Page) {
     if !matches!(page, Page::Help | Page::Maps | Page::Bindings) {
         let w = (draw.letters.width(&t[hint]) * 7.2 + 18.).min(378.);
         draw.board(sheet, Board::Note, -w * 0.5, 125., w, 16.);
-        draw.text(sheet, &t[hint], 0., 133., 7.2, IVORY, Side::Middle);
+        let ink = if warning { GOLD } else { IVORY };
+        draw.text(sheet, &t[hint], 0., 133., 7.2, ink, Side::Middle);
     }
     match page {
         Page::Title => {
