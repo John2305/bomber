@@ -7,8 +7,9 @@
 //! `--every` keeps only each Nth picture. The names of the scenes stand in
 //! `scene` below, `replay --file REPLAY` shows a saved round.
 //!
-//! The real game runs on a clock of its own and with prepared key presses, so
+//! The real game runs on a clock of its own and with prepared inputs, so
 //! that every picture is the one a player would see at that moment.
+//! `visit --file inputs.txt` accepts keyboard and virtual gamepad controls.
 use bevy::{
     app::ScheduleRunnerPlugin,
     input::{ButtonState, keyboard::KeyboardInput},
@@ -403,7 +404,7 @@ fn scene(name: &str, option: &str, seed: u64) -> (Session, Script, f64) {
 }
 
 fn press(
-    s: Res<Session>,
+    mut s: ResMut<Session>,
     mut film: ResMut<Film>,
     mut step: ResMut<TimeUpdateStrategy>,
     mut keys: MessageWriter<KeyboardInput>,
@@ -427,7 +428,7 @@ fn press(
     let mut due: Vec<_> = film.script.iter().filter(|k| k.0 <= now).copied().collect();
     let frame = film.shown - WARM;
     if let Some(walk) = film.visit.as_mut() {
-        walk.visit(&s, frame, now, &mut due)
+        walk.visit(&mut s, frame, now, &mut due)
     }
     due.sort_by(|a, b| a.0.total_cmp(&b.0));
     film.script.retain(|k| k.0 > now);

@@ -20,9 +20,15 @@ use std::{
     time::SystemTime,
 };
 
+mod album;
 mod boards;
+mod bracket;
 mod chains;
+pub(crate) mod league;
+mod pads;
 mod preferences;
+
+pub use crate::input::pad_port::Sample as PadSample;
 
 pub type Labels = BTreeMap<String, String>;
 
@@ -130,12 +136,16 @@ pub struct Session {
     pub playback: bool,
     pub winner: Option<usize>,
     pub tally: Vec<Tally>,
+    // A reload discards actions from the current round, not earlier rounds.
+    prior_tally: Vec<Tally>,
     /// Label of the problem to show.
     pub error: Option<&'static str>,
     /// What happened since the last frame.
     pub events: Vec<Event>,
     pub cues: Vec<Cue>,
     pub keys: Keyboard,
+    pads: pads::Pads,
+    pub(crate) league: league::League,
     // Rules as last read from the file, to tell them from menu choices.
     base: Rules,
     seed: u64,
@@ -258,10 +268,13 @@ impl Session {
             playback: false,
             winner: None,
             tally: vec![Tally::default(); n],
+            prior_tally: vec![Tally::default(); n],
             error: None,
             events: vec![],
             cues: vec![],
             keys: Keyboard::default(),
+            pads: pads::Pads::default(),
+            league: league::League::default(),
             record: Replay::new(seed, &r),
             store: None,
             base: r,
@@ -340,6 +353,7 @@ impl Session {
         }
     }
     fn new_round(&mut self, r: Rules, reset: bool) {
+        self.prior_tally.clone_from(&self.tally);
         if reset {
             self.host = None;
             let drivers = self
@@ -389,6 +403,7 @@ impl Session {
     }
     /// Leave the match for the page where the next one is set up.
     pub(crate) fn to_menu(&mut self) {
+        self.pads.clear_notice();
         if let Some(host) = &mut self.host {
             host.get_mut().unwrap().close(&self.world.rules)
         }
@@ -452,7 +467,10 @@ impl Session {
             }
             // This round already counts.
             Phase::Break => self.next_round(r, true),
-            _ => self.new_round(r, true),
+            _ => {
+                self.tally.clone_from(&self.prior_tally);
+                self.new_round(r, true)
+            }
         }
     }
     /// Pass on what the latest tick brought.
@@ -534,17 +552,33 @@ impl Session {
         if self.world.result.is_some() {
             let host = self.host.as_mut().unwrap().get_mut().unwrap();
             let r = &self.world.rules;
-            if let Some(root) = &self.store
+            if self.league.active() {
+                self.league
+                    .save_round(&self.record, r, self.rotation, host.round);
+            } else if let Some(root) = &self.store
                 && let Err(e) = self.record.save(root, r, self.rotation, host.round)
             {
                 report(&format!("Replay not saved: {e}"))
             }
             let done = host.end_round(&self.world);
             self.score.clone_from(&host.score);
+            if self.league.active() && !done {
+                if self.world.result.as_ref().and_then(|v| v.winner).is_none() {
+                    self.league.draws += 1;
+                } else {
+                    self.league.draws = 0;
+                }
+                if self.league.draws >= 8 {
+                    self.error = Some("cup_draws");
+                    self.return_league();
+                    return;
+                }
+            }
             if done {
                 self.phase = Phase::Over;
                 self.winner = host.winner(r);
                 host.close(r);
+                self.finish_bout();
             } else {
                 self.phase = Phase::Break;
                 self.winner = self.world.result.as_ref().and_then(|v| v.winner);
@@ -581,6 +615,9 @@ impl Session {
     pub fn advance(&mut self, seconds: f64) {
         if self.phase == Phase::Menu || self.paused {
             return;
+        }
+        if self.league.skipping {
+            return self.fast_bout();
         }
         let pace = self.pace(seconds);
         let rate = self.world.rules.tick_rate as f64 * self.speed as f64 * pace;
@@ -626,7 +663,7 @@ impl Session {
                 if self.phase == Phase::Break && shown >= BREAK {
                     self.next_round(self.world.rules.clone(), false)
                 } else if self.phase == Phase::Over && shown >= CHEER && self.pages.is_empty() {
-                    self.open(Page::Result)
+                    self.end_screen()
                 }
                 return;
             }
@@ -685,21 +722,32 @@ impl Session {
             self.key(key, pressed, repeat)
         }
     }
-    pub fn key(&mut self, key: KeyCode, pressed: bool, repeat: bool) {
-        use KeyCode::*;
+    fn live_input(&self) -> bool {
         // Give a short tap just ahead of "Go" the same grace as a placement.
         let r = &self.world.rules;
         let near_start = self.phase == Phase::Ready
             && LEAD - self.lead <= self.tempo() * r.buffer as f64 / r.tick_rate as f64;
-        let live = (self.phase == Phase::Play || near_start) && !self.paused && !self.spectator();
-        self.keys.event(key, pressed, repeat, live);
+        (self.phase == Phase::Play || near_start) && !self.paused && !self.spectator()
+    }
+    pub fn key(&mut self, key: KeyCode, pressed: bool, repeat: bool) {
+        self.keys.event(key, pressed, repeat, self.live_input());
         if !pressed || repeat {
             return;
         }
+        self.keyboard_hint(key);
+        self.command(key)
+    }
+    fn command(&mut self, key: KeyCode) {
+        use KeyCode::*;
         if self.binding.is_some() {
             return self.capture_key(key);
         }
-        if key == F5 && !self.playback && self.phase != Phase::Over {
+        if key == F5
+            && !self.playback
+            && self.phase != Phase::Over
+            && !self.league.active()
+            && self.page() != Some(Page::League)
+        {
             match Rules::load() {
                 Ok(r) if r.spawns.len() == self.input.len() => self.reload(r),
                 Ok(_) => self.error = Some("error"),
@@ -719,6 +767,10 @@ impl Session {
         }
         match key {
             KeyP | Escape if self.pausable() => self.pause(),
+            KeyJ if self.league.active() => {
+                self.league.skipping = !self.league.skipping;
+                self.cues.push(Cue::Change);
+            }
             Enter | NumpadEnter | Space if self.phase == Phase::Break => {
                 self.next_round(self.world.rules.clone(), false);
                 // Still wait for the drivers before announcing the start.
@@ -727,7 +779,7 @@ impl Session {
             // Enter is also a charge key. Let the end be seen first.
             Enter | NumpadEnter | Space | Escape if self.phase == Phase::Over => {
                 if self.after >= SHOWN * self.world.rules.tick_rate as f64 {
-                    self.open(Page::Result)
+                    self.end_screen()
                 }
             }
             F3 => self.debug = !self.debug,
@@ -746,7 +798,11 @@ pub fn update(
     mut happenings: MessageWriter<Happening>,
     mut cues: MessageWriter<Cue>,
     mut even: Local<Even>,
+    window: Query<&Window, With<bevy::window::PrimaryWindow>>,
 ) {
+    if let Ok(w) = window.single() {
+        s.poll_pads(w.focused, time.elapsed_secs_f64());
+    }
     s.input_frame(
         focus.read().last().map(|e| e.focused),
         physically_down,

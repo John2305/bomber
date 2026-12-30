@@ -1,6 +1,7 @@
 //! The same stereo bus is used for replay prints and the device.
 use std::{collections::HashMap, io, path::Path, sync::Arc};
 pub const RATE: usize = 24000;
+pub(super) const RESERVED_PUSH: &str = "reserved_push";
 type Clip = Arc<Vec<f32>>;
 #[derive(Default, Clone)]
 pub struct Bank(HashMap<String, Clip>);
@@ -53,6 +54,8 @@ impl Bank {
         [menu, play, urgent]
     }
     pub fn clip(&self, key: &str) -> Clip {
+        // The reserved-key warning reuses the actor's push sample.
+        let key = if key == RESERVED_PUSH { "push" } else { key };
         self.0.get(key).cloned().unwrap_or_default()
     }
 }
@@ -132,7 +135,10 @@ impl Mixer {
             if clip.is_empty() {
                 continue;
             }
-            let menu = matches!(hit.name.as_str(), "menu" | "change" | "confirm" | "back");
+            let menu = matches!(
+                hit.name.as_str(),
+                "menu" | "change" | "confirm" | "back" | RESERVED_PUSH
+            );
             // Rapid adjustment can overlap the previous tap. Leave the
             // confirmation and back cues at their normal levels.
             if matches!(hit.name.as_str(), "menu" | "change")
@@ -253,6 +259,44 @@ impl Mixer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn paused_warnings_finish_without_restarting_the_actor_push() {
+        let mut bank = Bank::default();
+        bank.0.insert("push".into(), Arc::new(vec![0.25; 1024]));
+        let mut mixer = Mixer::new(bank, [""; 3]);
+        let hit = |name: &str| Hit {
+            name: name.into(),
+            pan: 0.,
+            gain: 1.,
+            rate: 1.,
+        };
+        let active = Bed {
+            effects: 1.,
+            ..Default::default()
+        };
+        let paused = Bed {
+            pause: true,
+            ..active
+        };
+        mixer.push(active, [hit("push")]);
+        mixer.push(paused, []);
+        for _ in 0..1024 {
+            mixer.next_frame();
+        }
+        let frozen = mixer.voices[0].index;
+        for _ in 0..12 {
+            mixer.push(paused, [hit(RESERVED_PUSH)]);
+            assert!(mixer.next_frame()[0] > 0.1);
+            for _ in 1..1024 {
+                mixer.next_frame();
+            }
+            assert_eq!(mixer.voices.len(), 1);
+            assert_eq!(mixer.voices[0].index, frozen);
+        }
+        mixer.push(active, []);
+        assert!(mixer.next_frame()[0] > 0.);
+        assert_eq!(mixer.voices[0].index, frozen + 1.);
+    }
     #[test]
     fn switching_boards_keeps_the_same_menu_playhead() {
         let bank = Bank::load(&crate::voxel::assets().join("sound")).unwrap();

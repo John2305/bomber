@@ -1,9 +1,18 @@
-//! Keyboard state between two ticks. No press is lost and none waits longer
+//! Local input between two ticks. No press is lost and none waits longer
 //! than the next tick. Held keys are tracked at all times, also in menus.
 use crate::bindings::DEFAULTS;
 pub use crate::bindings::physically_down;
 use bevy::prelude::KeyCode;
 use bomber_core::{Action, Dir};
+
+pub(crate) mod pad_port;
+
+// An unplug or a keyboard release must not cancel the other device.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Switch {
+    Key(KeyCode),
+    Pad(usize, usize),
+}
 
 /// Each layout has four directions and a charge key.
 const ACTIONS: [Dir; 5] = [Dir::Up, Dir::Left, Dir::Down, Dir::Right, Dir::Stay];
@@ -11,9 +20,9 @@ const ACTIONS: [Dir; 5] = [Dir::Up, Dir::Left, Dir::Down, Dir::Right, Dir::Stay]
 pub struct Keyboard {
     bindings: [KeyCode; 10],
     /// Keys that are down, oldest press first.
-    held: Vec<KeyCode>,
+    held: Vec<Switch>,
     /// Presses since the last tick in order, including released ones.
-    fresh: Vec<KeyCode>,
+    fresh: Vec<Switch>,
 }
 impl Default for Keyboard {
     fn default() -> Self {
@@ -27,10 +36,14 @@ impl Default for Keyboard {
 impl Keyboard {
     pub fn bind(&mut self, keys: [KeyCode; 10]) {
         self.bindings = keys;
-        self.held.clear();
-        self.fresh.clear();
+        self.held.retain(|k| matches!(k, Switch::Pad(..)));
+        self.flush();
     }
-    fn meaning(&self, key: KeyCode) -> Option<(usize, Dir)> {
+    fn meaning(&self, button: Switch) -> Option<(usize, Dir)> {
+        let key = match button {
+            Switch::Pad(player, index) => return Some((player, ACTIONS[index])),
+            Switch::Key(key) => key,
+        };
         self.bindings
             .iter()
             .position(|k| *k == key)
@@ -38,6 +51,20 @@ impl Keyboard {
     }
     /// Follow one key. Presses count as input only while `live`.
     pub fn event(&mut self, key: KeyCode, pressed: bool, repeat: bool, live: bool) {
+        self.track(Switch::Key(key), pressed, repeat, live)
+    }
+    pub fn layout(&self, key: KeyCode) -> Option<usize> {
+        self.meaning(Switch::Key(key)).map(|(i, _)| i)
+    }
+    pub fn pad(&mut self, player: usize, index: usize, pressed: bool, live: bool) {
+        self.track(Switch::Pad(player, index), pressed, false, live)
+    }
+    pub fn release_pad(&mut self, player: usize) {
+        let keep = |k: &Switch| !matches!(*k, Switch::Pad(p, _) if p == player);
+        self.held.retain(keep);
+        self.fresh.retain(keep);
+    }
+    fn track(&mut self, key: Switch, pressed: bool, repeat: bool, live: bool) {
         if self.meaning(key).is_none() || pressed && self.held.contains(&key) {
             return;
         }
@@ -52,15 +79,18 @@ impl Keyboard {
     }
     /// Adopt the physical state, for example when the window regains focus.
     pub fn sync(&mut self, down: impl Fn(KeyCode) -> bool) {
-        self.held.retain(|&k| down(k));
+        self.held.retain(|&k| match k {
+            Switch::Key(key) => down(key),
+            Switch::Pad(..) => true,
+        });
         for key in self.bindings {
-            if down(key) && !self.held.contains(&key) {
-                self.held.push(key)
+            if down(key) && !self.held(key) {
+                self.held.push(Switch::Key(key))
             }
         }
     }
     pub fn held(&self, key: KeyCode) -> bool {
-        self.held.contains(&key)
+        self.held.contains(&Switch::Key(key))
     }
     /// Visual intent before the next simulation step. Reading it consumes nothing.
     pub fn intent(&self, layouts: [usize; 2], seat: usize) -> (Dir, bool) {
@@ -87,12 +117,12 @@ impl Keyboard {
         let mut later = vec![];
         let actions = (0..seats)
             .map(|seat| {
-                let mine = |key: &KeyCode| {
+                let mine = |key: &Switch| {
                     self.meaning(*key)
                         .filter(|v| owner[v.0] == seat)
                         .map(|v| (*key, v.1))
                 };
-                let steer = |key: &KeyCode| mine(key).filter(|v| v.1 != Dir::Stay);
+                let steer = |key: &Switch| mine(key).filter(|v| v.1 != Dir::Stay);
                 // Newest press first. A key tapped between two ticks still
                 // steers for one tick, ahead of the keys held before it.
                 let recent = self.fresh.iter().rev().filter_map(steer);

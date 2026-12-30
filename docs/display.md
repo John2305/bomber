@@ -1,6 +1,6 @@
 # Display interface
 
-The display reads the simulation and never changes it. Every module in `game/src/` that draws or sounds gets the same two things each frame and nothing else:
+The display reads the simulation without changing it. Two inputs describe the field each frame. The interface, sound and some scenery also read `Session` for settings, match state and menu actions.
 
 - [`Snapshot`](../game/src/view.rs), a resource with everything that exists at this moment.
 - [`Happening`](../game/src/view.rs), a message for each thing that just took place. Each reader receives each one exactly once, regardless of frame rate, playback speed or a hitch.
@@ -11,7 +11,9 @@ Both are complete before any system of the `Present` set runs. New modules are r
 
 | File in `game/src` | What it does |
 | --- | --- |
-| session, input | Rounds, countdown, slow motion after the deciding hit, keys. Runs without a window |
+| session, input | Rounds, countdown, slow motion after the deciding hit, keyboard and controllers. Runs without a window |
+| session/league, session/bracket, session/album | Live bot matches, pairings and versioned standings with references to round replays |
+| interface/arena | League setup, results, replay browser and standings beside the board or above it on narrow screens |
 | menu, bindings, language, settings | Pages, gameplay keys and dictionaries. Choices kept in `settings.toml` |
 | view | Snapshot and Happening |
 | theme | One map from `assets/themes`: models, light, music and what stands on the stage |
@@ -62,6 +64,14 @@ The Windows user locale selects Simplified Chinese, Japanese or English on first
 Choose Settings → Controls from either the main menu or pause. Arrows or WASD navigate, Enter starts capture and Escape cancels. If another action has the new key, the two swap. The on-screen keyboard in How to play reads the same bindings as live input. Buttons for navigation, playback and pause retain their usual meanings. Match options use board IDs and bot registration names so adding another bot leaves previous selections intact. Watching a replay leaves the saved choices alone.
 
 The offscreen scenes `customize`, `bindings` and `paused` use a temporary session. Use `--lang en`, `--lang ja` or `--lang zh` with any scene to check a specific dictionary. The ignored test `profile_survives_a_full_restart` requires a clean installation with no existing settings file.
+
+### Controllers
+
+The live Windows window reads at most two active controllers from four XInput ports. Empty ports are checked in turn. Focus recovery and hot plugging adopt the current stick position without creating a button press. Each pad has its own held and queued switches independent of keyboard bindings. New presses reach the same action buffer as keyboard presses. The setup screen and the match panels show the active device. A single local player can use either controller.
+
+In a `visit` input sheet use `launch 10 Pad1.A 3` to open setup, `play 4 Pad2.LLeft 16` for a stick and `play 45 Pad2.Off 30` to disconnect for half a second at 60 Hz. Mentioned ports start connected unless an Off interval starts at frame zero. Reconnecting samples all buttons still held. See [the reader](../game/examples/fixture/visit.rs) for the full list. The recorder never polls physical pads.
+
+The [two-pad visit](../game/examples/fixture/two-pads.txt) uses one registered Basic bot in a fresh installation. Run `bomber-frames visit --file game/examples/fixture/two-pads.txt --rate 60 --frames 1400 --size 1280x720 --out films --raw --wave films/two.wav`. It switches the second seat to local input, browses boards, disconnects the second pad during play, reconnects it while A is held and resumes the match. The generated RGB stream needs about 3.9 GB.
 
 ## Round timing
 

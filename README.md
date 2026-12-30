@@ -20,6 +20,8 @@ What makes it its own game:
   ahead, about as far from you as from the other player. Stand there and what is inside is yours, unless there is fire.
 - **Computer players are separate programs.** They get what a person sees on the screen and answer with key presses,
   over a small text protocol. Write one in any language.
+- **An arena for them.** Three to eight seats, round robin or knockout, one map after another, the standings beside the
+  board. Every round is kept and can be watched again.
 
 There are ten maps, each with a trick of its own. In the night post office two bombs
 thrown over the same counter carry the second one a whole row further. In the billiard hall a kicked bomb follows the
@@ -48,10 +50,12 @@ BOMBER is a working title.
 | Low Tide Docks: two ponds and a narrow way between | Kite Hill: the cords stop a bomb that rolls |
 | ![Rainy Rooftops, the street](docs/images/rooftops_wide.jpg) | ![Rainy Rooftops, the court](docs/images/rooftops.jpg) |
 | Rainy Rooftops: the long street | And the small court |
+| ![A tournament](docs/images/arena.jpg) | ![The standings](docs/images/standings.jpg) |
+| The arena: four computer players, six matches | The standings after three of them |
 
 ## Running it (Windows)
 
-Download `BOMBER-v0.7.0-windows.zip` from the [Releases page](../../releases), unzip it and double-click
+Download `BOMBER-v0.8.0-windows.zip` from the [Releases page](../../releases), unzip it and double-click
 `bomber-game.exe`. On the title press Enter twice to start a match against the computer. To play with a friend, change
 the right player from Basic bot to Keyboard in the match setup. The game speaks English, Chinese and Japanese and starts in
 the language of your Windows.
@@ -79,7 +83,10 @@ Alone at the keyboard you may use either set. All of them can be changed under S
 - Boxes hide pickups: a small coconut for one more bomb, a chili for longer fire, a feather for quicker feet. The big
   painted eggs in the middle always hold something.
 - To kick, walk into a bomb. To throw, push squarely against a pillar and press the bomb key.
-- P or Escape pauses, F11 switches full screen. While two computer players fight, 1, 2 and 4 set the speed.
+- P or Escape pauses, F11 switches full screen. While two computer players fight, 1, 2 and 4 set the speed. In the arena
+  J jumps to the result.
+- Gamepads work too, two at once: D-pad or stick to walk, A or the right trigger for a bomb, Start to pause. X in the
+  match setup adds the second player.
 
 The number of rounds, the time, the fuse, a shrinking field and the falling eggs can be changed before a match. All other numbers are in
 [config/rules.toml](config/rules.toml), F5 reads the file again during a match.

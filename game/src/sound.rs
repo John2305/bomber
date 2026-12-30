@@ -113,6 +113,9 @@ impl Score {
             });
         };
         for c in cues {
+            if s.league.skipping && matches!(c, Cue::Count(_)) {
+                continue;
+            }
             match c {
                 Cue::Move => play("menu", middle, 0.55, 0.04),
                 Cue::Change => play("change", middle, 0.6, 0.04),
@@ -120,7 +123,7 @@ impl Score {
                 Cue::Back => play("back", middle, 0.81, 0.),
                 Cue::Reserved => {
                     play("back", middle, 0.43, 0.);
-                    play("push", middle, 0.78, 0.);
+                    play(mix::RESERVED_PUSH, middle, 0.78, 0.);
                 }
                 Cue::Count(0) => play("start", middle, 0.97, 0.),
                 Cue::Count(n) => {
@@ -131,7 +134,7 @@ impl Score {
                 }
             }
         }
-        if in_menu || s.paused {
+        if in_menu || s.paused || s.league.skipping {
             return (bed, hits);
         }
         if last && !self.urgent && s.phase == Phase::Play {

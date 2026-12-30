@@ -9,6 +9,7 @@ use bevy::prelude::KeyCode;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
     Title,
+    League,
     Setup,
     Maps,
     Options,
@@ -20,6 +21,7 @@ pub enum Page {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Row {
     Start,
+    League,
     Options,
     Help,
     Quit,
@@ -93,7 +95,8 @@ impl Session {
     pub fn rows(&self, page: Page) -> Vec<Row> {
         use Row::*;
         match page {
-            Page::Title => vec![Start, Options, Help, Quit],
+            Page::Title => vec![Start, Options, Help, League, Quit],
+            Page::League => vec![League],
             Page::Setup => (0..self.input.len())
                 .flat_map(|i| [Control(i), Role(i)])
                 .chain([Wins, Minutes, Fuse, Shrink, Eggs, Map, Begin, Back])
@@ -157,6 +160,9 @@ impl Session {
         let Some(&(page, at)) = self.pages.last() else {
             return;
         };
+        if page == Page::League {
+            return self.league_key(key);
+        }
         let n = self.rows(page).len();
         if page == Page::Maps
             && matches!(key, ArrowUp | KeyW | ArrowDown | KeyS)
@@ -224,6 +230,7 @@ impl Session {
                 self.point(Row::Begin);
             }
             Row::Options => self.open(Page::Options),
+            Row::League => self.enter_league(),
             Row::Bindings => self.open(Page::Bindings),
             Row::Bind(i) => {
                 self.binding = Some(i);
@@ -310,6 +317,9 @@ impl Session {
     }
     /// Leave whatever is going on for a page of the menu.
     fn home(&mut self, page: Page) {
+        if self.league.active() {
+            return self.return_league();
+        }
         self.to_menu();
         if page == Page::Title {
             self.pages.truncate(1)

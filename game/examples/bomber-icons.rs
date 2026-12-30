@@ -207,7 +207,32 @@ fn on_card() -> bool {
     std::env::args().any(|a| a == "--gpu")
 }
 
+fn valid(args: impl Iterator<Item = String>) -> bool {
+    let mut folder = false;
+    for arg in args {
+        match arg.as_str() {
+            "--gpu" | "--gallery" => (),
+            s if s.starts_with('-') || s.is_empty() || folder => return false,
+            _ => folder = true,
+        }
+    }
+    true
+}
+
+#[test]
+fn reject_bad_options_before_initializing_or_writing() {
+    let ok = |a: &[&str]| valid(a.iter().map(|s| s.to_string()));
+    assert!(ok(&[]) && ok(&["icons", "--gpu", "--gallery"]));
+    assert!(!ok(&["--dry-run"]));
+    assert!(!ok(&["icons", "--gup"]));
+    assert!(!ok(&["a", "b"]));
+}
+
 fn main() {
+    if !valid(std::env::args().skip(1)) {
+        eprintln!("Usage: bomber-icons [FOLDER] [--gpu] [--gallery]");
+        std::process::exit(2)
+    }
     let settings = WgpuSettings {
         backends: Some(Backends::DX12),
         force_fallback_adapter: !on_card(),

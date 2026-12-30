@@ -115,6 +115,21 @@ pub struct Cloud {
     owed: f32,
 }
 impl Cloud {
+    fn update_grains(
+        &mut self,
+        paused: bool,
+        update: impl FnMut(&mut (Option<Entity>, Grain)) -> bool,
+    ) {
+        // Fuses and drifting leaves can emit on every render frame. Freeze
+        // existing grains and discard those emissions while round time stops.
+        if paused {
+            self.fresh.clear();
+            return;
+        }
+        let fresh = std::mem::take(&mut self.fresh);
+        self.live.extend(fresh.into_iter().map(|g| (None, g)));
+        self.live.retain_mut(update);
+    }
     fn count(&self, n: usize) -> usize {
         ((n as f32 * self.density).round() as usize).max(1)
     }
@@ -428,9 +443,7 @@ pub fn draw(
         *age += dt;
         *age < 0.16
     });
-    let fresh = std::mem::take(&mut cloud.fresh);
-    cloud.live.extend(fresh.into_iter().map(|g| (None, g)));
-    cloud.live.retain_mut(|(e, g)| {
+    cloud.update_grains(s.paused, |(e, g)| {
         if g.delay > 0. {
             g.delay -= dt;
             return true;
@@ -464,4 +477,27 @@ pub fn draw(
         }
         true
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn paused_frames_neither_spawn_nor_queue_grains() {
+        let mut cloud = Cloud::default();
+        cloud.wave("wave", Vec3::ZERO, 1., 0.2);
+        cloud.update_grains(false, |_| true);
+        for _ in 0..1800 {
+            cloud.sparks("ember", Vec3::ZERO, 1, 0.7, 2.);
+            cloud.update_grains(true, |_| panic!("paused grain advanced"));
+        }
+        assert!(cloud.fresh.is_empty());
+        assert_eq!(cloud.live.len(), 1);
+        cloud.sparks("ember", Vec3::ZERO, 1, 0.7, 2.);
+        cloud.update_grains(false, |_| true);
+        assert_eq!(cloud.live.len(), 2);
+        assert_eq!(cloud.live[0].1.model, "wave");
+        assert_eq!(cloud.live[1].1.model, "ember");
+    }
 }

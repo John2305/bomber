@@ -12,6 +12,36 @@ fn board() -> (Session, Theme, Score) {
     (s, Theme::load("jungle").unwrap(), Score::default())
 }
 #[test]
+fn arena_skip_keeps_keys_and_music_but_not_skipped_actions() {
+    let (mut s, t, mut score) = board();
+    let mut v = s.snapshot();
+    v.actors[0].stance = Stance::Push;
+    s.league.skipping = true;
+    let (bed, hits) = score.frame(&s, &v, &t, [], [Cue::Change, Cue::Count(0)]);
+    assert!(bed.battle > 0. && !bed.pause);
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].name, "change");
+    s.league.skipping = false;
+    let hits = score.frame(&s, &v, &t, [], []).1;
+    assert!(hits.iter().any(|h| h.name == "push"));
+}
+
+#[test]
+fn reserved_keys_and_actor_pushes_use_separate_cues() {
+    let (mut s, t, mut score) = board();
+    let mut v = s.snapshot();
+    s.paused = true;
+    let (bed, hits) = score.frame(&s, &v, &t, [], [Cue::Reserved]);
+    assert!(bed.pause);
+    assert_eq!(hits.len(), 2);
+    assert_eq!(hits[0].name, "back");
+    assert_eq!(hits[1].name, mix::RESERVED_PUSH);
+    s.paused = false;
+    v.actors[0].stance = Stance::Push;
+    let hits = score.frame(&s, &v, &t, [], []).1;
+    assert!(hits.iter().any(|h| h.name == "push"));
+}
+#[test]
 fn quiet_visitors_follow_the_jungle_clock_and_yield_to_action() {
     let (s, t, mut score) = board();
     let mut v = s.snapshot();

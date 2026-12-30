@@ -3,12 +3,16 @@ use crate::view::{Flight, Pose};
 use bevy::prelude::KeyCode::*;
 use bomber_core::{Action, Dir, EventKind, Motion, Stance};
 
+#[path = "arena_tests.rs"]
+mod arena_tests;
 #[path = "controls.rs"]
 mod controls;
 #[path = "custom.rs"]
 mod custom;
 #[path = "../../examples/fixture/handling.rs"]
 mod handling;
+#[path = "pad_tests.rs"]
+mod pad_tests;
 #[path = "rhythm.rs"]
 mod rhythm;
 
@@ -230,6 +234,36 @@ fn a_hitch_skips_time_instead_of_rushing() {
     s.speed = 4;
     s.advance(1.);
     assert_eq!(s.world.tick, 26);
+}
+#[test]
+fn reload_discards_only_unfinished_round_statistics() {
+    let mut s = open(80);
+    s.world.rules.wins = 2;
+    let r = s.world.rules.clone();
+    for _ in 0..3 {
+        tap(&mut s, Space);
+        s.advance(TICK);
+        assert_eq!(s.tally[0].charges, 1);
+        s.reload(r.clone());
+        s.advance(0.);
+        assert_eq!(s.tally[0], Tally::default());
+    }
+    tap(&mut s, Space);
+    while s.phase == Phase::Play {
+        s.advance(TICK)
+    }
+    assert_eq!(s.phase, Phase::Break);
+    assert_eq!(s.tally[0].charges, 1);
+    let previous = s.tally.clone();
+    s.reload(r.clone());
+    s.advance(0.);
+    assert_eq!(s.phase, Phase::Play);
+    assert_eq!(s.tally, previous);
+    tap(&mut s, Space);
+    s.advance(TICK);
+    assert_eq!(s.tally[0].charges, 2);
+    s.reload(r);
+    assert_eq!(s.tally, previous);
 }
 #[test]
 fn reloading_keeps_menu_choices_and_takes_new_values() {

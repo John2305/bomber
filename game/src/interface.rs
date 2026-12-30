@@ -20,15 +20,31 @@ use bevy::{
 pub(crate) mod gifts;
 
 fn seat_number(s: &Session, seat: usize) -> String {
+    if let Some((_, id)) = s.league.entrant(seat) {
+        return format!("#{}", id + 1);
+    }
     s.language["player"].replace("{}", &(seat + 1).to_string())
 }
+mod arena;
+
 fn controller(s: &Session, seat: usize) -> &str {
+    if let Some((name, _)) = s.league.entrant(seat) {
+        return if name == "Basic" {
+            &s.language["basic"]
+        } else {
+            name
+        };
+    }
     if s.playback {
         return &s.language["replay"];
     }
     match s.input[seat].checked_sub(1).and_then(|idx| s.bots.get(idx)) {
         Some(bot) if bot.name == "Basic" => &s.language["basic"],
         Some(bot) => &bot.name,
+        None if s.pad_lost() == Some(seat) => &s.language["pad_missing"],
+        None if let Some(port) = s.pad_for(seat) => {
+            &s.language[["pad1", "pad2", "pad3", "pad4"][port]]
+        }
         None => &s.language["keyboard"],
     }
 }
@@ -36,6 +52,12 @@ fn operator(s: &Session, seat: usize) -> String {
     format!("{} {}", seat_number(s, seat), controller(s, seat))
 }
 fn key_strip(s: &Session, seat: usize) -> String {
+    if s.pad_for(seat).is_some() {
+        return format!(
+            "{}   +   {}",
+            s.language["pad_stick"], s.language["pad_shot"]
+        );
+    }
     let mut keys = (0..4)
         .map(|i| s.key_name(5 * seat + i))
         .collect::<Vec<_>>()
@@ -466,7 +488,7 @@ pub fn draw(
     time: Res<Time<Real>>,
     camera: Query<(&Camera, &GlobalTransform)>,
     mut lens: ResMut<Lens>,
-    mut layers: Local<[Layer; 10]>,
+    mut layers: Local<[Layer; 11]>,
     mut fade: Local<Option<(u64, bool)>>,
     mut charges: Local<Vec<Entity>>,
     mut strikes: Local<[Option<Strike>; 2]>,
@@ -519,7 +541,7 @@ pub fn draw(
     // Both sides.
     for seat in 0..2.min(s.input.len()) {
         let b = bag(&s, seat);
-        let wanted = if board {
+        let wanted = if board && !s.league.active() {
             format!(
                 "{b:?}{}{dots}{aspect}{:?}",
                 s.world.rules.wins,
@@ -527,6 +549,7 @@ pub fn draw(
                     snapshot.size,
                     s.settings.language,
                     s.input[seat],
+                    (s.pad_for(seat), s.pad_lost() == Some(seat)),
                     s.playback,
                     s.world.rules.fuse,
                     s.world.rules.tick_rate
@@ -551,6 +574,14 @@ pub fn draw(
         }
     }
 
+    arena::sides(
+        &mut draw,
+        &s,
+        &mut layers[10],
+        dots,
+        aspect,
+        snapshot.size[0],
+    );
     // The time.
     let r = &s.world.rules;
     let secs = r.limit().saturating_sub(s.world.tick).div_ceil(r.tick_rate);
@@ -635,14 +666,23 @@ pub fn draw(
             }
         }
         Phase::Break if page.is_none() => {
-            format!("{} : {}     {}", s.score[0], s.score[1], s.language["skip"])
+            format!(
+                "{} : {}     {}",
+                s.score[0],
+                s.score[1],
+                s.pad_hint("skip", "pad_skip")
+            )
         }
         _ => String::new(),
     };
     let wanted = if line.is_empty() {
         line.clone()
     } else {
-        format!("{line}{dots}{}{:?}", s.map, s.settings.language)
+        format!(
+            "{line}{dots}{}{:?}",
+            s.map,
+            (s.settings.language, s.using_pad())
+        )
     };
     if layers[3].stale(&mut draw, wanted) {
         let sheet = draw.sheet(100. / dots, 2);
@@ -671,7 +711,7 @@ pub fn draw(
             map_blurb(&mut draw, sheet, &s, &s.map, Vec2::new(0., 10.), 208., 10.);
             draw.text(
                 sheet,
-                &s.language["loading_pause"],
+                s.pad_hint("loading_pause", "pad_pause"),
                 0.,
                 40.,
                 8.,
@@ -738,7 +778,12 @@ pub fn draw(
                 || (s.phase == Phase::Play && s.now() < 0.78 * r.tick_rate as f64))
             && s.world.players[seat].alive;
         let wanted = if shown {
-            format!("{}{dots}{:?}", s.roles[seat], s.settings.language)
+            format!(
+                "{}{dots}{:?}{}",
+                s.roles[seat],
+                s.settings.language,
+                seat_number(&s, seat)
+            )
         } else {
             String::new()
         };
@@ -829,9 +874,20 @@ pub fn draw(
                 s.rejected,
                 &s.map,
                 s.playback,
-                s.preview_wide
+                s.preview_wide,
+                s.using_pad(),
+                s.pad_for(0),
+                s.pad_for(1),
+                s.pad_lost()
             ),
-            (r.wins, r.minutes, r.fuse, r.shrink, r.eggs),
+            (
+                r.wins,
+                r.minutes,
+                r.fuse,
+                r.shrink,
+                r.eggs,
+                s.league.revision
+            ),
             s.score,
             s.chosen_map(),
         ),
@@ -843,7 +899,18 @@ pub fn draw(
             draw_page(&mut draw, sheet, &s, page)
         }
         if let Some(problem) = s.error {
-            draw.text(sheet, &s.language[problem], 0., 134., 7., RED, Side::Middle);
+            let label = &s.language[problem];
+            let w = (draw.letters.width(label) * 8. + 26.).clamp(143., 414.);
+            draw.board(sheet, Board::Gauge, -w / 2., 122., w, 19.);
+            draw.text(
+                sheet,
+                label,
+                0.,
+                131.5,
+                draw.letters.fit(label, 8., w - 18.),
+                RED,
+                Side::Middle,
+            );
         }
     }
     if s.debug && board {
@@ -1042,6 +1109,7 @@ fn value(s: &Session, row: Row) -> Option<Value> {
 fn label(s: &Session, row: Row) -> &str {
     let key = match row {
         Row::Start => "play",
+        Row::League => "cup",
         Row::Options => "options",
         Row::Help => "help",
         Row::Quit => "quit",
@@ -1066,6 +1134,7 @@ fn label(s: &Session, row: Row) -> &str {
         Row::Defaults => "defaults",
         Row::Back => "back",
         Row::Resume => "resume",
+        Row::Leave if s.league.active() => "cup_out",
         Row::Leave => "leave",
         Row::Again if s.playback => "watchagain",
         Row::Again => "again",
@@ -1246,9 +1315,9 @@ fn gallery(draw: &mut Draw, sheet: Sheet, s: &Session) {
     }
     draw.board(sheet, Board::Note, -24., 100., 48., 16.);
     let hint = if matches!(s.sizes(at), Some((_, Some(_)))) {
-        &s.language["browse_sizes"]
+        s.pad_hint("browse_sizes", "pad_sizes")
     } else {
-        &s.language["browse_maps"]
+        s.pad_hint("browse_maps", "pad_browse")
     };
     let width = (draw.letters.width(hint) * 7. + 20.).min(376.);
     draw.board(sheet, Board::Note, -width / 2., 119., width, 18.);
@@ -1272,6 +1341,9 @@ fn gallery(draw: &mut Draw, sheet: Sheet, s: &Session) {
     );
 }
 fn draw_page(draw: &mut Draw, sheet: Sheet, s: &Session, page: Page) {
+    if page == Page::League {
+        return arena::menu(draw, sheet, s);
+    }
     let t = &s.language;
     let chosen = s.row();
     let rows = s.rows(page);
@@ -1289,24 +1361,44 @@ fn draw_page(draw: &mut Draw, sheet: Sheet, s: &Session, page: Page) {
     let warning = page == Page::Setup && s.thorns_at_start();
     let hint = if warning {
         "shrink_warning"
+    } else if s.using_pad() && page == Page::Setup {
+        if s.input.iter().all(|&i| i == 0) {
+            "pad_turn"
+        } else {
+            "pad_join"
+        }
+    } else if s.using_pad() && matches!(page, Page::Title | Page::Pause | Page::Result) {
+        "pad_title"
+    } else if s.using_pad() {
+        "pad_hint"
     } else if matches!(page, Page::Title | Page::Pause | Page::Result) {
         "hinttitle"
     } else {
         "hint"
     };
-    if !matches!(page, Page::Help | Page::Maps | Page::Bindings) {
+    if s.error.is_none() && !matches!(page, Page::Help | Page::Maps | Page::Bindings) {
         let w = (draw.letters.width(&t[hint]) * 7.2 + 18.).min(378.);
         draw.board(sheet, Board::Note, -w * 0.5, 125., w, 16.);
         let ink = if warning { GOLD } else { IVORY };
-        draw.text(sheet, &t[hint], 0., 133., 7.2, ink, Side::Middle);
+        draw.text(
+            sheet,
+            &t[hint],
+            0.,
+            133.,
+            draw.letters.fit(&t[hint], 7.2, w - 15.),
+            ink,
+            Side::Middle,
+        );
     }
     match page {
         Page::Title => {
-            draw.board(sheet, Board::Slate, -64., 30., 128., 92.);
+            let y = 122. - (rows.len() as f32 * 20. + 12.);
+            draw.board(sheet, Board::Slate, -68., y, 136., 122. - y);
             for (i, &row) in rows.iter().enumerate() {
-                place(draw, row, 0., 46. + 20. * i as f32, 112.);
+                place(draw, row, 0., y + 16. + 20. * i as f32, 120.);
             }
         }
+        Page::League => unreachable!(),
         Page::Setup => {
             draw.board(sheet, Board::Wood, -56., -132., 112., 26.);
             draw.text(sheet, &t["setup"], 0., -118.5, 13., CREAM, Side::Middle);
@@ -1315,7 +1407,8 @@ fn draw_page(draw: &mut Draw, sheet: Sheet, s: &Session, page: Page) {
                 let x = if seat % 2 == 0 { -168. } else { 168. };
                 let keyboard = s.input[seat] == 0;
                 let single = keyboard && s.input.iter().filter(|&&v| v == 0).count() == 1;
-                let height = if single {
+                let pad = s.pad_for(seat).is_some();
+                let height = if single || pad {
                     104.
                 } else if keyboard {
                     88.
@@ -1338,13 +1431,20 @@ fn draw_page(draw: &mut Draw, sheet: Sheet, s: &Session, page: Page) {
                         CREAM,
                         Side::Middle,
                     );
-                    if single {
+                    if single || pad {
+                        let line = if pad && !single {
+                            "pad_switch"
+                        } else if pad {
+                            "pad_pause"
+                        } else {
+                            "keysone"
+                        };
                         draw.text(
                             sheet,
-                            &t["keysone"],
+                            &t[line],
                             x,
                             27.,
-                            draw.letters.fit(&t["keysone"], 7.2, 132.),
+                            draw.letters.fit(&t[line], 7.2, 132.),
                             GOLD,
                             Side::Middle,
                         );
@@ -1371,6 +1471,7 @@ fn draw_page(draw: &mut Draw, sheet: Sheet, s: &Session, page: Page) {
             map_picture(draw, sheet, s, id, -47., 40., 62.);
             map_blurb(draw, sheet, s, id, Vec2::new(35., 33.), 86., 6.6);
             let key = match chosen {
+                Some(Row::Map) if s.using_pad() => Some("pad_map"),
                 Some(Row::Map) => Some("see_maps"),
                 Some(Row::Begin) => Some("ready_map"),
                 _ => None,
@@ -1429,13 +1530,23 @@ fn draw_page(draw: &mut Draw, sheet: Sheet, s: &Session, page: Page) {
                 IVORY,
                 Side::Middle,
             );
+            let lost = s
+                .pad_lost()
+                .map(|seat| t["pad_lost"].replace("{}", &seat_number(s, seat)));
+            let prompt = lost.as_deref().unwrap_or_else(|| {
+                if s.using_pad() || (0..2).any(|i| s.pad_for(i).is_some()) {
+                    &t["pad_resume"]
+                } else {
+                    &t["returning"]
+                }
+            });
             draw.text(
                 sheet,
-                &t["returning"],
+                prompt,
                 0.,
                 82.,
-                draw.letters.fit(&t["returning"], 7.4, 174.),
-                IVORY,
+                draw.letters.fit(prompt, 7.4, 174.),
+                if lost.is_some() { GOLD } else { IVORY },
                 Side::Middle,
             );
             let round = t["round"].replace("{}", &(s.round() + 1).to_string());
@@ -1591,7 +1702,11 @@ fn bindings_page(draw: &mut Draw, sheet: Sheet, s: &Session) {
     for (row, key, y) in [(Row::Defaults, "defaults", 72.), (Row::Back, "back", 94.)] {
         draw.row(sheet, &t[key], None, 0., y, 190., s.row() == Some(row));
     }
-    let hint = if s.rejected {
+    let hint = if s.using_pad() && s.binding.is_some() {
+        "pad_capture"
+    } else if s.using_pad() {
+        "pad_binding"
+    } else if s.rejected {
         "bind_invalid"
     } else if s.binding.is_some() {
         "bind_prompt"
@@ -1615,41 +1730,69 @@ fn help(draw: &mut Draw, sheet: Sheet, s: &Session) {
     draw.board(sheet, Board::Slate, -196., -126., 392., 260.);
     draw.board(sheet, Board::Wood, -58., -138., 116., 26.);
     draw.text(sheet, &t["help"], 0., -124.5, 13., CREAM, Side::Middle);
-    for (index, (x, title)) in [(-104., "keysleft"), (104., "keysright")]
-        .into_iter()
-        .enumerate()
-    {
-        let ink = ROLES[s.roles[index] % 2];
-        draw.text(sheet, &t[title], x, -98., 9., ink, Side::Middle);
-        let spots = [(0., 0.), (-34., 19.), (0., 19.), (34., 19.)];
-        for (action, (i, j)) in spots.into_iter().enumerate() {
-            let (a, b) = (x - 34. + i, -85. + j);
-            let key = s.key_name(5 * index + action);
-            draw.board(sheet, Board::Cap, a - 16., b, 32., 18.);
+    if s.using_pad() {
+        for (i, (x, action, button)) in [(-94., "move", "pad_stick"), (94., "bomb", "pad_shot")]
+            .into_iter()
+            .enumerate()
+        {
+            draw.text(sheet, &t[action], x, -96., 10., ROLES[i], Side::Middle);
+            draw.board(sheet, Board::Cap, x - 68., -82., 136., 32.);
             draw.text(
                 sheet,
-                key,
-                a,
-                b + 7.5,
-                draw.letters.fit(key, 8.5, 28.),
+                &t[button],
+                x,
+                -68.,
+                draw.letters.fit(&t[button], 11., 123.),
                 DARK,
                 Side::Middle,
             );
         }
-        draw.text(sheet, &t["move"], x - 34., -40., 7., IVORY, Side::Middle);
-        draw.board(sheet, Board::Cap, x + 26., -75., 56., 18.);
-        draw.text(
-            sheet,
-            s.key_name(index * 5 + 4),
-            x + 54.,
-            -67.5,
-            8.,
-            DARK,
-            Side::Middle,
-        );
-        draw.text(sheet, &t["bomb"], x + 54., -48., 7., IVORY, Side::Middle);
+    } else {
+        for (index, (x, title)) in [(-104., "keysleft"), (104., "keysright")]
+            .into_iter()
+            .enumerate()
+        {
+            let ink = ROLES[s.roles[index] % 2];
+            draw.text(sheet, &t[title], x, -98., 9., ink, Side::Middle);
+            let spots = [(0., 0.), (-34., 19.), (0., 19.), (34., 19.)];
+            for (action, (i, j)) in spots.into_iter().enumerate() {
+                let (a, b) = (x - 34. + i, -85. + j);
+                let key = s.key_name(5 * index + action);
+                draw.board(sheet, Board::Cap, a - 16., b, 32., 18.);
+                draw.text(
+                    sheet,
+                    key,
+                    a,
+                    b + 7.5,
+                    draw.letters.fit(key, 8.5, 28.),
+                    DARK,
+                    Side::Middle,
+                );
+            }
+            draw.text(sheet, &t["move"], x - 34., -40., 7., IVORY, Side::Middle);
+            draw.board(sheet, Board::Cap, x + 26., -75., 56., 18.);
+            draw.text(
+                sheet,
+                s.key_name(index * 5 + 4),
+                x + 54.,
+                -67.5,
+                8.,
+                DARK,
+                Side::Middle,
+            );
+            draw.text(sheet, &t["bomb"], x + 54., -48., 7., IVORY, Side::Middle);
+        }
     }
-    draw.text(sheet, &t["keysone"], 0., -27., 7.2, IVORY, Side::Middle);
+    let one = s.pad_hint("keysone", "pad_help");
+    draw.text(
+        sheet,
+        one,
+        0.,
+        -27.,
+        draw.letters.fit(one, 7.6, 367.),
+        IVORY,
+        Side::Middle,
+    );
     let lines = [
         ("bomb", "helpplace"),
         ("pod", "helpquick"),
@@ -1682,10 +1825,11 @@ fn help(draw: &mut Draw, sheet: Sheet, s: &Session) {
     }
     draw.text(
         sheet,
-        &t["other"],
+        s.pad_hint("other", "pad_other"),
         0.,
         105.,
-        draw.letters.fit(&t["other"], 7.5, 370.),
+        draw.letters
+            .fit(s.pad_hint("other", "pad_other"), 7.5, 370.),
         IVORY,
         Side::Middle,
     );
