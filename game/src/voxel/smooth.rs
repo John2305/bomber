@@ -51,7 +51,7 @@ pub fn smooth_meshes(m: &Model, palette: &Palette, cut: Cut) -> Vec<Mesh> {
                     "bomb_3" => 3,
                     "pot_a" => 4,
                     "pot_b" => 5,
-                    "egg_a" | "egg_b" | "egg_c" => 6,
+                    name if name.starts_with("egg_") => 6,
                     "pillar_a" | "pillar_b" | "pillar_c" => 7,
                     "pod_1" | "pod_2" => 8,
                     _ => 0,

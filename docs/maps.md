@@ -4,9 +4,9 @@ Start at [jungle.toml](../config/maps/jungle.toml). A map has one file in `confi
 
 From the game directory, run `bomber-runner --map jungle --seed 1 --rounds 2` with Basic installed. Each round changes starting corners. Add `--wide` for a second layout when available. Use `bomber-runner --verify PATH` to restore a replay. Additional boards store tapes under their map ID (with a `_wide` suffix for a second layout) and include the ID in the JSON. Keep the original filename, which encodes rotation, time, fuse and shrinking. The checksum includes board data. Replaying requires the same board.
 
-## Classic and Duel
+## Classic and Deathmatch
 
-Both modes use the same board list. In [Duel](rules.md#duel) the opening is capped at 60 paired boxes where the layout permits it. Fixed placements, the extra center egg and pickup counts are preserved.
+Both modes use the same board list. In [Deathmatch](rules.md#deathmatch) the opening is capped at 60 boxes in pairs where the layout permits it. Fixed placements, the extra center egg and pickup counts are preserved. The command-line switch remains `--duel`.
 
 ```text
 bomber-runner --map jungle --duel --minutes 3 --matches 2
@@ -86,11 +86,15 @@ The theme name precedes one or two `[[boards]]` tables. The first is the default
 | `.` | Candidate for a random box |
 | `#` | Pillar |
 | `~` | Water, a permanent wall inside the field |
-| `+` | Always an ordinary box |
+| `+` | Fixed box that can receive a guaranteed marker |
 | `G` | A guaranteed starting box drawn from the half's capacity quota |
 | `E` | Extra guaranteed box at the center, which can also be left open with `_` |
 
-`boxes` counts both halves together, including fixed boxes and special pairs but excluding the center. Coordinates start at (0,0) at top left and increase right and down. The first half is all cells before the center in row-major order. Choose `egg_pairs` first-half dots inside the inclusive `egg_zone` rectangle [left, top, right, bottom]. Reflect them through the center. All these boxes appear as E in the live grid, just like the center box. Fill remaining pairs by shuffling the other dots. Each half has its own shuffled bag of `per_half` pickups in the order of `drops` in [rules.toml](../config/rules.toml), with guaranteed boxes filled first. In the default order, [4, 4, 3] gives four capacity, four range and three speed upgrades. The original field values in that file also serve as the embedded defaults. At load time the map supplies field values.
+`boxes` counts both halves together, including fixed boxes and marked pairs but excluding the center. Coordinates start at (0,0) at top left and increase right and down. The first half is all cells before the center in row-major order.
+
+`egg_pairs` sets a target for marked pairs, including any `G` pairs. The deal looks for two prizes three to six steps from each start and places roughly two thirds of the markers in the inclusive `egg_zone` rectangle [left, top, right, bottom]. At least a third of the playable cells there remain unmarked. Mirrored sites avoid spray, prism and wind markers, the mouths of bends and both sides of cords. Workshop drawings use only existing crates, so a sparse drawing may offer fewer marked pairs. A gameplay seed can change which crates are marked on the same drawing.
+
+Each half has a shuffled bag of `per_half` pickups in the order of `drops` in [rules.toml](../config/rules.toml). In the default order, [4, 4, 3] gives four capacity, four range and three speed upgrades. Marked boxes receive upgrades first. The contents of marked pairs within six steps of the starts match. The remaining upgrades go into ordinary crates. The live grid identifies guaranteed boxes with `E` and keeps the contents hidden.
 
 ## Night shift
 
@@ -112,7 +116,7 @@ Rebuild the scenery with `sculpt bathhouse`. To remove this board, move the two 
 
 ## The type case
 
-On [letterpress](../config/maps/letterpress.toml), the four tracks begin completely packed with type. Read the ivory `I` as a pillar and the tied `X` as a breakable bundle. A gilded `X` always holds a pickup. Clear the rows and columns to uncover a gold grid and make long kicks possible. The inlay has no effect on movement, blasts or damage.
+On [letterpress](../config/maps/letterpress.toml), the four tracks begin completely packed with type. Read the ivory `I` as a pillar and the tied `X` as a breakable bundle. A gilded `X` always holds a pickup. The first bundle three steps along each starting edge, at (3,0) or (9,10), gives extra capacity. Clear the rows and columns to uncover a gold grid and make long kicks possible. The inlay has no effect on movement, blasts or damage.
 
 The `letters` style uses a fused `O` for a charge. Watch the wick shorten. An ordinary charge turns from ivory to amber to red as the fuse runs down, even while stationary. Mint plus signs identify quick charges and harmless blasts. Red `!` stamps mark lethal cells. A floating `B`, `F` or `S` over a gold ring upgrades capacity, range or speed respectively.
 
@@ -126,13 +130,13 @@ Rebuild the scenery with `sculpt shadow_theatre`. To remove this board, move the
 
 ## Low tide
 
-Four inlets occupy sixteen cells on [Low Tide](../config/maps/dockyard.toml). Three straight bridges on columns 2, 6 and 10 connect the upper and lower sections after the central buoy breaks. Use the outer walks for a long kick. Gold buoys always hold upgrades.
+Four inlets occupy sixteen cells on [Low Tide](../config/maps/dockyard.toml). Three straight bridges on columns 2, 6 and 10 connect the upper and lower sections. Each side bridge has a crate at either end. Break the central buoy to open the middle bridge, or use the outer walks for a long kick. Gold buoys always hold upgrades.
 
 Rebuild the scenery with `sculpt dockyard`. To remove this board, move the two `dockyard.toml` files described below. Its exclusive models start with `dockyard_` or `break_dockyard_` and its music tracks are `dockyard_battle` and `dockyard_tense`.
 
 ## Kite hill
 
-Two white cords stretch across [Kite Hill](../config/maps/kite_hill.toml) between columns 3 and 4 and between columns 8 and 9. Roll a charge along the top row toward the first cord. The charge stops in column 3. An eastward gust carries it to column 4 if the way is clear. Paper swallows mark the ends. Gold spools always reveal an upgrade.
+Two white cords stretch across [Kite Hill](../config/maps/kite_hill.toml) between columns 3 and 4 and between columns 8 and 9. Roll a charge along the top row toward the first cord. The charge stops in column 3. An eastward gust carries it to column 4 if the way is clear. Paper swallows mark the ends. Gold spools always reveal an upgrade. The two starting spools at (5,0) and (7,10) guarantee extra capacity. Aim a starter charge down either opening lane to reach a marked spool beyond the cord.
 
 Rebuild the scenery with `sculpt kite_hill`. To remove this board, move the two `kite_hill.toml` files described below. Its exclusive models start with `kite_hill_` or `break_kite_hill_` and its music tracks are `kite_hill_battle` and `kite_hill_tense`.
 
@@ -148,7 +152,7 @@ Rebuild the scenery with `sculpt rooftops`. To remove this board, move the two `
 
 For Mosaic, move `assets/themes/mosaic.toml` to hide the entry. Keep that theme for drawings that use the workshop. The mixed mechanisms in [shared.rs](../game/src/features/shared.rs) also have built-in models in a compiled game, so moving an older board out of an installation leaves its mechanisms available. If rebuilding from source, keep the listed shared models in the source tree.
 
-Close the game, move the corresponding `config/maps/ID.toml` and `assets/themes/ID.toml` out of the installation and restart. Keep a copy to watch recordings of that version. Only remove models and music exclusive to the board. Keep the shared Jungle files. The two rooftop sizes travel together. Use v1.1.0 for older recordings of changed maps.
+Close the game, move the corresponding `config/maps/ID.toml` and `assets/themes/ID.toml` out of the installation and restart. Keep a copy to watch recordings of that version. Only remove models and music exclusive to the board. Keep the shared Jungle files. The two rooftop sizes travel together. The [replay rules](rules.md) explain which release can play an earlier opening.
 
 For the post office, the exclusive models start with `post_office_` or `break_post_office_` in `assets/voxel`. The exclusive music names are `post_office_battle` and `post_office_tense`.
 

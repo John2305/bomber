@@ -43,8 +43,8 @@ pub const BREAK: f64 = 0.82;
 const SHOWN: f64 = 0.8;
 const CHEER: f64 = 2.6;
 /// Seconds of the countdown, and of each number in it.
-pub const LEAD: f64 = 2.4;
-pub const BEAT: f64 = 0.72;
+pub const BEAT: f64 = 1.;
+pub const LEAD: f64 = 3. * BEAT;
 /// How long time runs slower after the deciding hit, in real seconds, and how
 /// slow it gets.
 const SLOW: f64 = 0.4;
@@ -160,6 +160,16 @@ pub struct Session {
     host: Option<Mutex<Match>>,
     clock: f64,
 }
+/// Both a file opened directly and an arena round use the same compatibility
+/// check. Preserve each screen's own message for other read errors.
+fn replay_error(e: &std::io::Error, fallback: &'static str) -> &'static str {
+    match e.to_string().as_str() {
+        bomber_protocol::replay::OLD_MAP => "old_map",
+        bomber_protocol::replay::OLD_MAP_V2 => "old_map_v2",
+        _ => fallback,
+    }
+}
+
 impl Session {
     pub fn new(path: Option<&Path>) -> Self {
         let text = std::fs::read_to_string("config/zh.toml")
@@ -181,11 +191,7 @@ impl Session {
             Replay::read(p, &mut settings)
                 .map_err(|e| {
                     report(&format!("{}: {e}", p.display()));
-                    error = Some(if e.to_string() == bomber_protocol::replay::OLD_MAP {
-                        "old_map"
-                    } else {
-                        "replay_error"
-                    });
+                    error = Some(replay_error(&e, "replay_error"));
                 })
                 .ok()
         });
@@ -330,6 +336,19 @@ impl Session {
     pub fn now(&self) -> f64 {
         (self.world.tick as f64 - 1. + self.alpha as f64).max(0.) + self.after
     }
+    /// Number and age of the same beat used for the sound cue. Snap the
+    /// boundaries so that e.g. 180 steps at 60 Hz do not need a 181st.
+    pub(crate) fn count(&self) -> (u8, f32) {
+        let left = LEAD - self.lead;
+        let n = (left / BEAT - 1e-9).ceil() as u8;
+        (n, (f64::from(n) * BEAT - left).max(0.) as f32)
+    }
+    pub(crate) fn start_signal(&self) -> bool {
+        self.phase == Phase::Ready
+            || (self.phase == Phase::Play
+                && self.staged
+                && self.now() < 0.48 * self.world.rules.tick_rate as f64)
+    }
     /// Start a match with the choices of the menu.
     pub(crate) fn begin(&mut self) {
         if self.store.is_some() {
@@ -355,6 +374,13 @@ impl Session {
         self.score.fill(0);
         self.tally.fill(Tally::default());
         self.new_round(r, true);
+    }
+    /// Replay restores the seed, while the display serial is local to a session.
+    pub(crate) fn scenery_seed(&self) -> u64 {
+        match self.theme_id() {
+            "jungle" | "jungle_pixel" => self.seed,
+            _ => self.serial,
+        }
     }
     /// The same match, or the same replay, once more.
     pub(crate) fn again(&mut self) {
@@ -642,14 +668,6 @@ impl Session {
             }
         }
     }
-    /// Countdown runs in full for the entrance, at double time on a rematch.
-    fn tempo(&self) -> f64 {
-        if self.rotation == 0 || self.playback {
-            1.
-        } else {
-            2.
-        }
-    }
     /// A single eased push, shared by both casualties in a draw.
     pub(crate) fn close_up(&self) -> Option<(Vec2, f32)> {
         let t = self.decided?;
@@ -698,19 +716,19 @@ impl Session {
                     self.go();
                 } else if !self.staged {
                     self.play()
+                } else {
+                    self.cues.push(Cue::Count(self.count().0));
                 }
                 return;
             }
             Phase::Ready => {
-                let number = |lead: f64| ((LEAD - lead) / BEAT).ceil();
-                let before = number(self.lead);
-                self.lead += seconds * self.speed as f64 * self.tempo();
-                let now = number(self.lead);
-                if now < before && (1. ..=3.).contains(&now) {
-                    self.cues.push(Cue::Count(now as u8))
-                }
-                if self.lead >= LEAD {
+                let before = self.count().0;
+                self.lead += seconds * self.speed as f64;
+                let now = self.count().0;
+                if now == 0 {
                     self.go()
+                } else if now < before {
+                    self.cues.push(Cue::Count(now))
                 }
                 return;
             }
@@ -782,8 +800,8 @@ impl Session {
     fn live_input(&self) -> bool {
         // Give a short tap just ahead of "Go" the same grace as a placement.
         let r = &self.world.rules;
-        let near_start = self.phase == Phase::Ready
-            && LEAD - self.lead <= self.tempo() * r.buffer as f64 / r.tick_rate as f64;
+        let near_start =
+            self.phase == Phase::Ready && LEAD - self.lead <= r.buffer as f64 / r.tick_rate as f64;
         (self.phase == Phase::Play || near_start) && !self.paused && !self.spectator()
     }
     pub fn key(&mut self, key: KeyCode, pressed: bool, repeat: bool) {

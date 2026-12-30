@@ -200,7 +200,10 @@ fn arena_installed_one_duel_reopens_with_the_same_clock_and_score() {
     let (rec, rot) = Replay::read(&path, &mut r).unwrap();
     let end = rec.run(&r, rot);
     assert_eq!(end.duel.unwrap().score, score);
-    println!("Duel ended at {} with {:?}, one replay", end.tick, score);
+    println!(
+        "Deathmatch ended at {} with {:?}, one replay",
+        end.tick, score
+    );
     let mut viewer = Session::for_recording();
     viewer.bots.clear();
     viewer.store = Some(root);
@@ -211,9 +214,37 @@ fn arena_installed_one_duel_reopens_with_the_same_clock_and_score() {
     let stored = viewer.league.season.as_ref().unwrap();
     assert_eq!(stored.album.duel_minutes, Some(2));
     assert_eq!(stored.bout().unwrap().score, score);
-    for key in [ArrowDown, ArrowDown, Enter] {
+    for key in [ArrowDown, ArrowDown] {
         tap(&mut viewer, key);
     }
+
+    // Exercise each reader with old headers, without changing the saved
+    // round. The same archive must still play when we select the real file.
+    let original = bout.rounds[0].clone();
+    let shelf = season.shelf.as_ref().unwrap();
+    for (revision, map, message) in [
+        (0, None, "old_map_v2"),
+        (0, Some("windsock"), "old_map"),
+        (1, Some("windsock"), "old_map_v2"),
+    ] {
+        let mut old = Replay::new(365, &r);
+        old.board_revision = revision;
+        old.map = map.map(str::to_owned);
+        let copy = old
+            .save(&shelf.root(), &r, rot, 20 + u32::from(revision))
+            .unwrap();
+        let direct = Session::new(Some(&copy));
+        assert_eq!(direct.error, Some(message));
+        assert!(!direct.playback && direct.host.is_none());
+        viewer.league.season.as_mut().unwrap().album.bouts[0].rounds[0] =
+            shelf.relative(&copy).unwrap();
+        tap(&mut viewer, Enter);
+        assert_eq!(viewer.error, Some(message));
+        assert!(!viewer.playback && viewer.host.is_none());
+        assert_eq!(viewer.page(), Some(Page::League));
+    }
+    viewer.league.season.as_mut().unwrap().album.bouts[0].rounds[0] = original;
+    tap(&mut viewer, Enter);
     assert!(viewer.playback && viewer.host.is_none() && viewer.world.rules.duel);
     assert_eq!(viewer.world.rules.minutes, 2);
     tap(&mut viewer, KeyJ);

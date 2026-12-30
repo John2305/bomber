@@ -99,7 +99,7 @@ impl Default for Map {
 }
 
 impl Map {
-    // Preserve protocol 1 and the original replay checksum byte for byte.
+    // The default field still uses the compact protocol 1 representation.
     pub(crate) fn is_original(&self) -> bool {
         self == &*JUNGLE
     }
@@ -146,13 +146,10 @@ impl Map {
         }
         water::check_shores(w, h, &cells)?;
         self.features.validate_breeze(w, h, &cells)?;
-        let [l, t, right, b] = r.egg_zone;
         let mut forced = 0;
         let mut candidates = 0;
-        let mut special = 0;
         let mut starters = 0;
-        for (i, &c) in cells[..mid].iter().enumerate() {
-            let (x, y) = (i as i32 % w, i as i32 / w);
+        for &c in &cells[..mid] {
             if c == b'G' {
                 starters += 1;
                 forced += 1;
@@ -160,7 +157,6 @@ impl Map {
                 forced += 1;
             } else if c == b'.' {
                 candidates += 1;
-                special += usize::from((l..=right).contains(&x) && (t..=b).contains(&y));
             }
         }
         let pairs = r.boxes / 2;
@@ -175,12 +171,12 @@ impl Map {
         }
         if r.boxes % 2 != 0
             || pairs > candidates + forced
-            || r.egg_pairs > special
-            || forced + r.egg_pairs > pairs
+            || forced > pairs
+            || r.egg_pairs < starters
             || r.per_half
                 .iter()
                 .try_fold(0usize, |a, &n| a.checked_add(n))
-                .is_none_or(|n| n < r.egg_pairs + starters || n > pairs)
+                .is_none_or(|n| n < r.egg_pairs || n > pairs)
         {
             return Err("Box, guaranteed pair or pickup count does not fit the layout".into());
         }
@@ -260,6 +256,10 @@ mod tests {
         r.select_map("jungle_pixel", true).unwrap();
         assert_eq!(r, Rules::default());
         r.eggs = false;
+        assert_eq!(r.digest(), 0x0f3e5d6b8eb2bb26);
+        // The former Jungle header keeps its checksum, but uses a different deal.
+        r.egg_pairs = 2;
+        r.egg_zone = [4, 3, 8, 7];
         assert_eq!(r.digest(), 0xf68e9bf9d7ffbf87);
         assert!(!toml::to_string(&r).unwrap().contains("layout"));
         assert!(r.select_map("../rules", false).is_err());

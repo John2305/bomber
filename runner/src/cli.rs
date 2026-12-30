@@ -6,7 +6,7 @@ Usage: bomber-runner [OPTIONS]
 
   --left NAME --right NAME    Bots in seat order (default: Basic for both)
   --map ID [--wide]           Select a map and optionally its second layout
-  --duel [--minutes 2|3|5]   One timed match per round, without shrinking
+  --duel [--minutes 2|3|5]   Play Deathmatch for a fixed time without shrinking
   --eggs on|off               Override the egg schedule switch
   --rounds N                  Play N rounds, overriding --matches
   --matches N                 Play N matches (default: 1)

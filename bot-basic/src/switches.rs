@@ -116,15 +116,21 @@ impl Pilot<'_> {
         {
             order.bomb = false;
         }
+        // In a narrow lane a stationary rival sharing our cell can make
+        // both exits look mined forever. During a duel standoff trust the
+        // planned escape, but still check every real charge on that route.
+        let stalled = r.duel && self.bold && cell([me.px, me.py], r.unit) == here;
         let risk = |d: Dir| {
             let q = d.offset(here, 1);
             s.bombs
                 .iter()
                 .any(|b| !b.quick && b.land.is_none() && [b.x, b.y] == q && pinned(q, d, b.fire))
                 || foes().any(|v| {
+                    let other = cell([v.px, v.py], r.unit);
                     v.bombs_free > 0
                         && v.quick_left == 0
-                        && distance(q, cell([v.px, v.py], r.unit)) <= 1
+                        && !(stalled && !v.moving && other == here)
+                        && distance(q, other) <= 1
                         && pinned(q, d, v.fire)
                 })
         };
@@ -242,6 +248,56 @@ mod tests {
         s.players[1].quick_left = 0;
         s.players[1].bombs_free = 0;
         assert_eq!(run(&s).dir, Dir::Right);
+    }
+
+    #[test]
+    fn a_duel_standoff_still_respects_a_real_charge_or_an_approaching_rival() {
+        let (mut r, mut s) = board();
+        r.duel = true;
+        r.map.features.prisms.push([4, 2]);
+        s.grid[2].replace_range(4..5, "#");
+        for p in &mut s.players {
+            [p.px, p.py] = center([2, 2], r.unit);
+            p.quick_left = 0;
+            p.moving = false;
+        }
+        let step = |s: &State| {
+            Pilot {
+                r: &r,
+                s,
+                last: Dir::Stay,
+                active: Dir::Stay,
+                bold: true,
+            }
+            .guard_contact(Choice {
+                dir: Dir::Right,
+                bomb: false,
+            })
+            .dir
+        };
+        assert_eq!(step(&s), Dir::Right);
+        s.players[1].moving = true;
+        assert_ne!(step(&s), Dir::Right);
+        s.players[1].moving = false;
+        s.players[1].px += r.unit;
+        assert_ne!(step(&s), Dir::Right);
+        s.players[1].px -= r.unit;
+        let [px, py] = center([3, 2], r.unit);
+        s.bombs.push(bomber_protocol::BombView {
+            id: 1,
+            x: 3,
+            y: 2,
+            px,
+            py,
+            owner: 1,
+            fire: 2,
+            fuse: r.fuse,
+            quick: false,
+            state: "rest".into(),
+            dir: None,
+            land: None,
+        });
+        assert_ne!(step(&s), Dir::Right);
     }
 
     #[test]

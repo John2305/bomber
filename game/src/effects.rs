@@ -331,7 +331,8 @@ pub fn draw(
                 let p = [e.x, e.y];
                 let high = crate::eggs::catch_height(&view, p);
                 let at = at.with_y(high);
-                cloud.shells(&props.kit, &theme.field.eggs[0], at);
+                let name = crate::arena::egg(&theme, view.scenery_seed, p);
+                cloud.shells(&props.kit, name, at);
                 cloud.sparks("mote_cream", at + Vec3::Y * 0.3, 7, 1.15, 2.6);
             }
             EventKind::EggFry => {

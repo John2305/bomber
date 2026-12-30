@@ -20,6 +20,7 @@ pub use maps::{FeatureState, Features, Map};
 mod duel;
 pub mod mosaic;
 mod motion;
+mod opening;
 pub use duel::Duel;
 pub mod paint;
 mod rooftops;

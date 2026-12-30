@@ -243,7 +243,11 @@ fn diverse_fixed_geometry_is_playable_and_repeatable() {
             assert_eq!(r, replay);
         }
         let other = World::new(r.clone(), seed.wrapping_add(1), 1);
-        assert_eq!(a.tiles, other.tiles);
+        // A repeated drawing keeps every crate. A different gameplay seed
+        // can move the guarantees and the contents between those crates.
+        let shape = |t: &Tile| if *t == Tile::Egg { Tile::Box } else { *t };
+        assert!(a.tiles.iter().map(shape).eq(other.tiles.iter().map(shape)));
+        assert_eq!(a.tiles, World::new(r.clone(), seed, 1).tiles);
         assert!(a.tiles.iter().eq(a.tiles.iter().rev()));
         assert_eq!(a.at(a.players[0].pos), other.at(other.players[1].pos));
         assert_eq!(a.at(a.players[1].pos), other.at(other.players[0].pos));

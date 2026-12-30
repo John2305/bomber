@@ -86,15 +86,11 @@ fn inlay(p: vec4<f32>, base: vec3<f32>) -> vec3<f32> {
         let y=p.y-select(9.0,10.0,kind==5);
         let band=abs(abs(y)-1.34);
         let rope=abs(y)+abs(fract(p.x*0.22+p.z*0.15)*2.0-1.0)*1.46;
-        return mix(base,ivory,1.0-smoothstep(0.23,0.38,min(band,rope-0.56)));
+        return mix(base,ivory * 0.47,1.0-smoothstep(0.23,0.38,min(band,rope-0.56)));
     }
-    if kind==6 && p.y>9.0 {
-        let r=length(p.xz);
-        let a=atan2(p.x,p.z);
-        let flower=abs(r-3.2-0.82*cos(8.0*a));
-        let stripe=min(abs(p.y-13.3),abs(p.y-14.5));
-        let ornament=select(stripe,min(flower,r-1.48),p.y>17.0);
-        return mix(base,gold,1.0-smoothstep(0.25,0.44,ornament));
+    if kind==6 {
+        // The whole pattern, including the crown, is painted into the shell.
+        return base;
     }
     if kind==7 && p.y>11.0 {
         let q=abs(p.xz);

@@ -28,6 +28,8 @@ fn hint(key: &str, f: &bomber_core::Features, theme: &str) -> &'static str {
         "prism" if f.spray.is_some() => "hint_prism_spray",
         "prism" => "hint_prism",
         "spray" if theme == "cloudstep" => "hint_cloud",
+        // With prisms, the water card also needs to explain the wet exception.
+        "spray" if !f.prisms.is_empty() => "hint_wet",
         "spray" => "hint_spray",
         "line" if f.breeze.is_some() => "hint_lift",
         "line"
@@ -43,34 +45,105 @@ fn hint(key: &str, f: &bomber_core::Features, theme: &str) -> &'static str {
     }
 }
 
-pub(super) fn hints(draw: &mut Draw, sheet: Sheet, s: &Session, f: &bomber_core::Features) {
-    let active: Vec<_> = present(f)
-        .map(|key| (key, &s.language[hint(key, f, s.theme_id())]))
-        .collect();
-    let cols = if active.len() > 3 { 3 } else { 2 };
-    for (r, row) in active.chunks(cols).enumerate() {
-        let max = if row.len() == 3 { 101. } else { 126. };
-        let w = row
-            .iter()
-            .map(|(_, label)| draw.letters.width(label) * 9. + 33.)
-            .fold(0., f32::max)
-            .clamp(90., max);
-        for (i, &(key, label)) in row.iter().enumerate() {
-            let x = (i as f32 - row.len() as f32 * 0.5) * (w + 3.) + 1.5;
-            let y = 35. + r as f32 * 26.;
-            draw.board(sheet, Board::Gauge, x, y, w, 24.);
-            draw.icon(sheet, &format!("sign_{key}"), x + 2., y + 2., 20.);
+/// Reserve the outer border for the two captions. Keep the centre of the
+/// clock free, even on small fields and when a map has a long custom name.
+pub(super) fn opening(
+    draw: &mut Draw,
+    sheet: Sheet,
+    s: &Session,
+    snapshot: &Snapshot,
+    round: &str,
+    dots: f32,
+    aspect: f32,
+) {
+    let name = map_name(s, &s.map);
+    let top = -dots * 0.5;
+    if beside(aspect) {
+        let limit = snapshot.size[0] as f32 * 12. - 46.;
+        for (label, side, ink) in [(name, -1., GOLD), (round, 1., CREAM)] {
+            let w = (draw.letters.width(label) * 11. + 17.).clamp(64., limit.max(64.));
+            let x = side * (34. + w * 0.5);
+            let y = top + signal_y(aspect);
+            draw.board(sheet, Board::Gauge, x - w * 0.5, y - 11., w, 22.);
             draw.text(
                 sheet,
                 label,
-                x + 24.,
-                y + 11.8,
-                draw.letters.fit(label, 9., w - 28.),
-                CREAM,
-                Side::Left,
+                x,
+                y,
+                draw.letters.fit(label, 11., w - 12.),
+                ink,
+                Side::Middle,
             );
         }
+    } else {
+        // On a narrow window the two player panels flank the number.
+        let label = format!("{name} · {round}");
+        let w = (draw.letters.width(&label) * 10. + 20.).clamp(85., 248.);
+        let y = top + 70.;
+        draw.board(sheet, Board::Gauge, -w * 0.5, y - 10., w, 20.);
+        draw.text(
+            sheet,
+            &label,
+            0.,
+            y,
+            draw.letters.fit(&label, 10., w - 12.),
+            GOLD,
+            Side::Middle,
+        );
     }
+
+    // Keep one strip below the last row. A drawing can have all five
+    // devices. Fold those captions at a phrase boundary inside each card.
+    let f = &snapshot.features;
+    let compact = present(f).count() > 2;
+    let (icon, em, minimum) = if compact {
+        (14., 8.25, 65.)
+    } else {
+        (19., 9.5, 86.)
+    };
+    let active: Vec<_> = present(f)
+        .map(|key| {
+            let label = &s.language[hint(key, f, s.theme_id())];
+            let lines = caption(label, compact);
+            let width = lines
+                .iter()
+                .map(|line| draw.letters.width(line))
+                .fold(0., f32::max);
+            (key, lines, width, (width * em + icon + 11.).max(minimum))
+        })
+        .collect();
+    let sum = active.iter().map(|entry| entry.3 + 3.).sum::<f32>();
+    let scale = ((dots * aspect - 16.) / sum.max(1.)).min(1.);
+    let mut x = (3. - sum * scale) * 0.5;
+    let y = dots * 0.5 - 25.;
+    for (key, lines, width, wanted) in active {
+        let w = wanted * scale - 3.;
+        draw.board(sheet, Board::Gauge, x, y, w, 23.);
+        draw.icon(
+            sheet,
+            &format!("sign_{key}"),
+            x + 3.,
+            y + (23. - icon) / 2.,
+            icon,
+        );
+        let size = em.min((w - icon - 10.) / width.max(1.));
+        let mut centre = y + 11.5 - (lines.len() - 1) as f32 * 4.8;
+        for line in lines {
+            draw.text(sheet, &line, x + icon + 5., centre, size, CREAM, Side::Left);
+            centre += 9.6;
+        }
+        x += w + 3.;
+    }
+}
+
+fn caption(label: &str, compact: bool) -> Vec<String> {
+    if compact && let Some((a, b)) = label.split_once('|') {
+        return vec![
+            a.trim_end_matches(['·', '、', '，']).trim().to_owned(),
+            b.trim().to_owned(),
+        ];
+    }
+    vec![label.replace('|', "")]
 }
 
 #[derive(Component)]
@@ -267,6 +340,27 @@ pub(crate) fn animate(
 mod tests {
     use super::*;
     #[test]
+    fn busy_drawings_fold_hints_without_adding_a_row_of_cards() {
+        let english = "Cords stop bombs ·| Gusts lift them over";
+        assert_eq!(
+            caption(english, false),
+            ["Cords stop bombs · Gusts lift them over"]
+        );
+        assert_eq!(
+            caption(english, true),
+            ["Cords stop bombs", "Gusts lift them over"]
+        );
+        assert_eq!(
+            caption("弯轨　|踢进开口拐弯", true),
+            ["弯轨", "踢进开口拐弯"]
+        );
+        assert_eq!(
+            caption("笛の1秒後、|風で人と爆弾が動く", true),
+            ["笛の1秒後", "風で人と爆弾が動く"]
+        );
+        assert_eq!(caption("No break", true), ["No break"]);
+    }
+    #[test]
     fn countdown_uses_only_mechanisms_on_the_current_board() {
         let mut f = bomber_core::Features::default();
         assert!(present(&f).next().is_none());
@@ -275,7 +369,10 @@ mod tests {
             vec![[3, 2], [9, 8]],
             vec![[3, 4], [9, 6]],
         ]));
-        assert_eq!(present(&f).collect::<Vec<_>>(), ["prism", "spray"]);
+        for (theme, water) in [("cloudstep", "hint_cloud"), ("mosaic", "hint_wet")] {
+            let cards: Vec<_> = present(&f).map(|key| (key, hint(key, &f, theme))).collect();
+            assert_eq!(cards, [("prism", "hint_prism_spray"), ("spray", water)]);
+        }
     }
     #[test]
     fn all_mosaic_sizes_use_the_icons_for_the_current_seed() {
@@ -332,6 +429,8 @@ mod tests {
         f.spray = Some(Spray::new(vec![vec![[3, 2], [7, 5]], vec![[3, 4], [7, 3]]]));
         assert_eq!(hint("prism", &f, "mosaic"), "hint_prism_spray");
         assert_eq!(hint("spray", &f, "cloudstep"), "hint_cloud");
+        assert_eq!(hint("spray", &f, "mosaic"), "hint_wet");
+        f.prisms.clear();
         assert_eq!(hint("spray", &f, "mosaic"), "hint_spray");
     }
 

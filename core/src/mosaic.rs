@@ -133,12 +133,12 @@ impl Rules {
             .flat_map(|s| s.bytes())
             .filter(|&b| matches!(b, b'+' | b'G'))
             .count();
-        r.egg_pairs = 0;
-        r.egg_zone = [0, 0, w - 1, h - 1];
+        r.egg_zone = opening::drawing_zone(w, h, &board.features);
         if r.drops.is_empty() {
             return Err("Empty pickup list".into());
         }
         let count = ((recipe()?.pickups * (w * h) as usize + 71) / 143).min(r.boxes / 2);
+        r.egg_pairs = opening::drawing_pairs(count, w);
         r.per_half = (0..r.drops.len())
             .map(|i| count / r.drops.len() + usize::from(i < count % r.drops.len()))
             .collect();

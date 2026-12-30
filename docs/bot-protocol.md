@@ -24,6 +24,8 @@ Reply ready within `rules.ready_ms` (30 seconds by default). Other lines before 
 
 Read `rules.width`, `rules.height` and `rules.spawns` on every `hello`. Additional boards include `rules.map` with the string `id`, string `theme`, boolean `wide`, public [layout rows](maps.md) and static `features`. The layout omits hidden contents. `rules.boxes` gives the effective paired crate count for the selected mode. Use the live grid for actual obstacles. Both Jungle styles omit `rules.map` and state `features`.
 
+Plan the opening from the live `grid`. A fixed crate in a drawing may appear as either `+` or `E` in a round. Each `E` reveals an upgrade after the flames clear. The two starts have matching contents in mirrored marked crates within six steps. The marked positions can change between rounds even when the layout stays the same. The `eggs` switch controls later falling deliveries only.
+
 ## Observations
 
 For example, here are the map-related fields from a minimal test board with a central guaranteed box, no random boxes and one pillar pair. Coordinates start at (0,0) at top left and increase right and down. Other fields are omitted for clarity.
@@ -41,7 +43,7 @@ The host sends a state before tick zero and normally every four ticks. The game 
 | type, tick, time_left, you | `state`, current tick, remaining ticks or null, seat index |
 | grid | One string per row, one character per column. Floor `.`, pillar `#`, box `+`, guaranteed box `E`, burning box `x`, thorns `^`, water `~` |
 | features | Optional map state. May be an empty object on static boards. |
-| duel | Present only during a timed [duel](#duel). Contains public scores and clocks. |
+| duel | Present only in [Deathmatch](#deathmatch). Contains public scores and clocks. |
 | burning | Objects with x, y and left in ticks |
 | items | Objects with x, y and kind (`bomb`, `fire` or `speed`) |
 | eggs | When enabled, pending neutral deliveries with x, y and left in ticks. An empty array means no marker is active |
@@ -114,9 +116,9 @@ On `rooftops`, the same ID covers 11 by 9 and 17 by 9. On [Mosaic](maps.md#mosai
 
 If the rules or geometry change between rounds, the host starts a fresh process and sends another `hello`. An unchanged board can reuse the process. Always accept a first `round` with an existing score or a round number greater than one. The host owns the score and the starting rotation.
 
-## Duel
+## Deathmatch
 
-`rules.duel` is true for a single timed round. Omission means classic. The usual action and observation cadence continues while a player is down. Keep replying. An idle action avoids carrying an unwanted press into the return tick.
+`rules.duel` is true for a single timed round of Deathmatch. Omission means Classic. The usual action and observation cadence continues while a player is down. Keep replying. An idle action avoids carrying an unwanted press into the return tick.
 
 | Field in `state.duel` | Meaning |
 | --- | --- |
@@ -126,7 +128,7 @@ If the rules or geometry change between rounds, the host starts a fresh process 
 | `self_kills`, `streak`, `best` | Self-inflicted deaths, current run and longest run per seat. Only earned knockouts count toward a run. |
 | `left`, `overtime` | Remaining ticks in the current period, also exposed as `time_left`, and whether the period is overtime. |
 
-On a `death`, check `players[seat].alive` before pursuing. A return after two seconds produces a `respawn` feature event with `seat`, the cell in `x,y` and the shield time in `ticks`. The player retains upgrades and gains a 90-tick shield. Successful placement, a kick or a throw cancels it. The first lead during a one-minute overtime wins. An equal trade lets play continue. At match end the series score still counts round wins. See [duel rules](rules.md#duel).
+On a `death`, check `players[seat].alive` before pursuing. A return after two seconds produces a `respawn` feature event with `seat`, the cell in `x,y` and the shield time in `ticks`. The player retains upgrades and gains a 90-tick shield. Successful placement, a kick or a throw cancels it. The first lead during a one-minute overtime wins. An equal trade lets play continue. At match end the series score still counts round wins. See [Deathmatch rules](rules.md#deathmatch).
 
 ## Timing and results
 

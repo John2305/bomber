@@ -2,7 +2,7 @@
 use crate::{
     menu::Page,
     scene::{Frame, View},
-    session::{BEAT, LEAD, Phase, Session},
+    session::{BEAT, Phase, Session},
     stage,
     view::Snapshot,
     voxel::{self, TILE},
@@ -283,13 +283,11 @@ fn word(s: &Session) -> Option<(String, Style, f32, f32)> {
     let after = (s.after / rate) as f32;
     match s.phase {
         Phase::Ready => {
-            let left = LEAD - s.lead;
-            let n = (left / BEAT).ceil();
-            let age = (n * BEAT - left) as f32;
-            (n <= 3.).then(|| (format!("{n}"), Style::Bright, 60., age))
+            let (n, age) = s.count();
+            Some((n.to_string(), Style::Bright, 18., age))
         }
-        Phase::Play if s.staged && s.now() < 0.48 * rate => {
-            Some((t["go"].clone(), Style::Bright, 35., (s.now() / rate) as f32))
+        Phase::Play if s.start_signal() => {
+            Some((t["go"].clone(), Style::Bright, 14., (s.now() / rate) as f32))
         }
         Phase::Break | Phase::Over if !s.playback || s.world.result.is_some() => {
             let (text, style) = match s.winner {
@@ -365,7 +363,12 @@ pub fn draw(
     let height = dots / TILE * unit * if stage { 1. } else { 1.25 };
     // Render at the screen's pixel density, with headroom for the bounce.
     // A long custom title shrinks to fit before it is rasterized.
-    let limit = frame.width * unit * if stage { 0.84 } else { 0.62 };
+    let signal = !stage && s.start_signal();
+    let limit = if signal {
+        54. * unit / TILE
+    } else {
+        frame.width * unit * if stage { 0.84 } else { 0.62 }
+    };
     let width: f32 = text
         .chars()
         .map(|c| if c.is_ascii() { 0.73 } else { 1.04 })
@@ -411,7 +414,7 @@ pub fn draw(
                         ..default()
                     },
                     UiTargetCamera(view.camera),
-                    GlobalZIndex(1),
+                    GlobalZIndex(if signal { 3 } else { 1 }),
                 ))
                 .id();
             shown.displayed = Some((key, e));
@@ -433,11 +436,12 @@ pub fn draw(
         let number = s.phase == Phase::Ready;
         let land = (age / 0.16).min(1.);
         let ring = ((age - 0.16).max(0.) * 24.).sin() * (-(age - 0.16).max(0.) * 9.).exp();
-        let mut grow = 1. + 0.36 * (1. - land) * (1. - land) + 0.09 * ring;
+        let bounce = if signal { 0.1 } else { 0.36 };
+        let mut grow = 1. + bounce * (1. - land) * (1. - land) + 0.09 * ring;
         let end = if number { BEAT as f32 } else { 0.48 };
-        let up = if matches!(s.phase, Phase::Ready | Phase::Play) {
-            grow *= ((end - age) / 0.1).clamp(0.001, 1.);
-            if number { 0.4 } else { 2.25 + 0.36 * age }
+        let up = if signal {
+            grow *= ((end - age) / 0.08).clamp(0.001, 1.);
+            50. / unit - crate::interface::signal_y(aspect) / TILE
         } else {
             grow *= 1. + 0.015 * (age * 2.6).sin();
             1.7

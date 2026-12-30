@@ -36,7 +36,7 @@ impl Pilot<'_> {
             let target = across.offset(foot, 5);
             if !r.map.features.line(end, across)
                 || (0..=4).any(|n| tile(s, across.offset(foot, n)) != b'.')
-                || tile(s, target) != b'+'
+                || !b"+E".contains(&tile(s, target))
                 || (1..=3).any(|n| {
                     let p = across.offset(foot, n);
                     r.map.features.exit(p, across) != across

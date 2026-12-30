@@ -91,8 +91,9 @@ pub fn draw(
         .filter(|(_, left)| *left < 0.72)
         .map(|(p, _)| (view.round, *p))
         .collect();
-    falling.sync(&mut props, &air, |p, _| {
-        p.rig(&theme.field.eggs[0], Look::LIGHT, Transform::default())
+    falling.sync(&mut props, &air, |props, (_, cell)| {
+        let name = crate::arena::egg(&theme, view.scenery_seed, cell);
+        props.rig(name, Look::LIGHT, Transform::default())
     });
     for &(p, left) in eggs {
         let k = (view.round, p);

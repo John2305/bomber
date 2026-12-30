@@ -113,7 +113,7 @@ fn duel_shortens_the_opening_without_erasing_fixed_crates_or_pickups() {
     r.per_half = vec![12, 11, 10];
     assert_eq!(r.opening_boxes(), 66);
     r.map.layout = vec!["+".repeat(68)];
-    assert_eq!(r.opening_boxes(), 72);
+    assert_eq!(r.opening_boxes(), 68);
 }
 
 #[test]

@@ -479,11 +479,7 @@ impl Session {
         rules.wins = season.album.target;
         let (record, rotation) = Replay::read(&path, &mut rules).map_err(|e| {
             report(&e.to_string());
-            if e.to_string() == bomber_protocol::replay::OLD_MAP {
-                "old_map"
-            } else {
-                "cup_damaged"
-            }
+            replay_error(&e, "cup_damaged")
         })?;
         if rules.duel != season.album.duel_minutes.is_some()
             || season

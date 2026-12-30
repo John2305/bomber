@@ -291,12 +291,22 @@ impl Canvas {
 
     fn finish(mut self, rng: &mut Deck, range: [usize; 2]) -> Blueprint {
         let count = self.target(rng, range);
-        let mut spots: Vec<_> = (0..self.cells.len() / 2)
-            .filter(|&i| self.cells[i] == b'?')
-            .collect();
-        rng.shuffle(&mut spots);
-        for (n, i) in spots.into_iter().enumerate() {
-            self.pair(self.xy(i), if n < count { b'+' } else { b'_' });
+        let layout = opening::plan(
+            &self.cells,
+            self.w,
+            &self.f,
+            opening::drawing_zone(self.w, self.h, &self.f),
+            count,
+            opening::drawing_pairs(count, self.w),
+            rng,
+        );
+        for i in layout.eggs.into_iter().chain(layout.plain) {
+            self.pair(self.xy(i), b'+');
+        }
+        for cell in &mut self.cells {
+            if *cell == b'?' {
+                *cell = b'_';
+            }
         }
         Blueprint {
             layout: self

@@ -101,7 +101,7 @@ Which of these a map uses stands in its file in `assets/themes`.
 | `hedge_a/b/c`, `border_rock` | | border; the rock stands in the four corners |
 | `pillar_a/b/c` | | never break |
 | `tree_a/b/c`, `log_a/b`, `pot_a/b` | `burn` while on fire | ordinary boxes, choose by tile |
-| `egg_a/b/c` | `egg`, `burn` | always hold something |
+| `egg_d` through `egg_m` | `egg`, `burn` | ten painted jungle shells, always hold something |
 | `break_*` | | the same box in 9 to 15 chunks, for the moment after `burn`; at rest they stand together as the whole box, so the swap does not show. Throw every chunk outwards from the middle, up, spinning, and shrink it away within 35 ticks |
 | `bomb_1/2/3` | `swell` at speed 1, 1.6, 3 | first, second and last third of the fuse; `drop` when it lands or stops, `roll` when kicked |
 | `pod_1/2` | same | the quick bomb that hurts nobody; change to 2 half-way |

@@ -3,8 +3,8 @@ height = 11
 spawns = [[0, 0], [12, 10]]
 teams = [0, 1]
 boxes = 80
-egg_pairs = 2
-egg_zone = [4, 3, 8, 7]
+egg_pairs = 9
+egg_zone = [3, 2, 9, 8]
 drops = ["bomb", "fire", "speed"]
 per_half = [4, 4, 3]
 

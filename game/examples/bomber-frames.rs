@@ -113,7 +113,7 @@ fn board(r: Rules, seed: u64) -> Session {
     s
 }
 /// Seconds until the round starts, a little more than the countdown.
-const GO: f64 = 2.6;
+const GO: f64 = bomber_game::session::LEAD + 0.2;
 
 fn scene(name: &str, option: &str, seed: u64) -> (Session, Script, f64) {
     use KeyCode::*;
@@ -237,7 +237,7 @@ fn scene(name: &str, option: &str, seed: u64) -> (Session, Script, f64) {
         "series" | "skip" => {
             let mut script = Vec::new();
             for i in 0..10 {
-                let t = GO + i as f64 * 4.95;
+                let t = GO + i as f64 * (bomber_game::session::LEAD + 3.75);
                 for key in [Space, Enter] {
                     if i == 0 || (key == Space) == (i % 2 == 0) {
                         script.push((t, key, t + 0.05));
@@ -262,7 +262,7 @@ fn scene(name: &str, option: &str, seed: u64) -> (Session, Script, f64) {
             (
                 board(r, 5),
                 vec![],
-                if name == "thirty" { 31.8 } else { 61.85 },
+                GO + if name == "thirty" { 29.2 } else { 59.25 },
             )
         }
         // All four directions around a pillar, both characters.

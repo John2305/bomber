@@ -195,10 +195,16 @@ impl Pilot<'_> {
                 }
             }
             let cells = reach(s, r, at, me.fire, time);
+            // A guaranteed drop is worth a detour past ordinary crates. Use
+            // only the public marker, including for throws across a post.
             let boxes = cells
                 .iter()
-                .filter(|&&p| b"+E".contains(&tile(s, p)))
-                .count() as i32;
+                .map(|&p| match tile(s, p) {
+                    b'E' => 3,
+                    b'+' => 1,
+                    _ => 0,
+                })
+                .sum::<i32>();
             (boxes, self.shot_at(&cells, &enemies, time))
         };
         // Opponents may drop a charge at any moment, where they are or one cell on.
@@ -256,6 +262,15 @@ impl Pilot<'_> {
                 }
             }
         }
+        // Chasing a distant rival with starter pods cannot score. Keep the
+        // route around walls, but let a reachable prize decide the first turn.
+        let opening_race = pursuit.is_some()
+            && free > 0
+            && me.quick_left > 0
+            && distance(here, enemy) > r.stride + me.fire
+            && near.iter().any(|&p| {
+                distance(here, p) < 6 && DIRS.iter().any(|d| tile(s, d.offset(p, 1)) == b'E')
+            });
         // Only places with a way out afterwards are any good.
         let escapable = |p: Point| {
             let time = delay + (distance(here, p) * r.unit / me.speed) as u32;
@@ -269,7 +284,7 @@ impl Pilot<'_> {
                 let p = [i % r.width, i / r.width];
                 let mut basic = pursuit.as_ref().map_or_else(
                     || -distance(p, enemy).max(CLOSE),
-                    |duel| -duel.cost[i as usize],
+                    |duel| -duel.cost[i as usize] / if opening_race { 3 } else { 1 },
                 );
                 if s.items.iter().any(|v| [v.x, v.y] == p) {
                     basic += PICKUP
@@ -445,6 +460,31 @@ mod tests {
             active: Dir::Stay,
             last: Dir::Stay,
             bold: false,
+        }
+    }
+
+    #[test]
+    fn the_visible_prize_decides_the_opening_route_from_either_corner() {
+        let mut r = Rules::default();
+        for duel in [false, true] {
+            r.duel = duel;
+            r.apply_duel_settings();
+            let world = World::new(r.clone(), 7, 0);
+            for (seat, horizontal, vertical) in
+                [(0, Dir::Right, Dir::Down), (1, Dir::Left, Dir::Up)]
+            {
+                let mut s = State::read(&world, seat, vec![], vec![]);
+                for (prize, plain) in [(horizontal, vertical), (vertical, horizontal)] {
+                    s.grid = vec![".".repeat(r.width as usize); r.height as usize];
+                    for (dir, glyph) in [(prize, "E"), (plain, "+")] {
+                        let [x, y] = dir.offset(r.spawns[seat], 3);
+                        s.grid[y as usize].replace_range(x as usize..=x as usize, glyph);
+                    }
+                    let choice = opening(&r, &s).choose(false);
+                    assert_eq!(choice.dir, prize, "duel={duel} seat={seat}");
+                    assert!(!choice.bomb);
+                }
+            }
         }
     }
 

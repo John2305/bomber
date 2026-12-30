@@ -35,7 +35,7 @@ Light of fires, glowing things and thorns does not use lights of the engine. A m
 
 Labels follow the seat when the characters change sides. The on-field panels, setup, starting corners and result use the same seat numbers. Replays identify both seats as playback. The countdown and pause panel show the board actually drawn for a random match. The gallery keeps the saved choice marked as the cursor moves. During startup a moving light and a board tip stay on screen until the last bot signals readiness.
 
-The lower row of each panel shows pods while any remain, then switches to fuse seconds from the active rules. The brief start signal moves above the central lane and clears within 0.48 seconds. Launch and victory captions expand in view.
+The lower row of each panel shows pods while any remain, then switches to fuse seconds from the active rules. The clock gives its place to the countdown and a start signal lasting 0.48 seconds. Map and round captions sit alongside the number or under the top panels in a narrow window. Mechanism hints share one strip below the last row. The camera stays fixed as the clock takes over. Launch and victory captions expand in view.
 
 ## Small reactions
 
@@ -50,6 +50,18 @@ the menu offers a choice of shrinking or time. Confirm moves the cursor
 to the switch. The player can disable shrinking or choose more time.
 Without a timer shrinking is dormant. The switch still remembers the
 preference for a timed game. Recorded matches play their original rules.
+
+## Recognizing guaranteed items
+
+The display uses the visible egg tile for every guaranteed opening crate.
+Both jungle styles use the same ten painted eggs. The round seed and cell
+select a pattern for the intact egg, its fall and the pieces of its shell.
+Even diagonally adjacent eggs differ. A replay shows the same patterns.
+[Local palettes](../game/src/voxel/rewards.rs) bring out the gold ribbon
+on a registered parcel or the pale tip of a gold lamp.
+The little flower clasps use the same enamel as the rest of their board.
+The same finish carries over to fragments. Neither the model nor the
+colors reveal the upgrade inside.
 
 ## Falling eggs and pickup indicators
 
@@ -77,11 +89,11 @@ The [two-pad visit](../game/examples/fixture/two-pads.txt) uses one registered B
 
 ## Round timing
 
-An opening runs for 2.4 seconds. After the deciding hit the first 0.4 seconds run in slow motion. The camera eases in and out during that interval if camera motion is enabled. Casualties and remaining hazards still settle in the simulation. Between rounds, allow 0.82 seconds for the verdict and 1.2 seconds for the next entrance, plus any wait for a driver. Space or Enter at the verdict skips to play as soon as the drivers are ready. A match point changes both the banner and the music. The timer pulses each second during the last half minute.
+Each round opens with three one-second beats at normal speed. After the deciding hit the first 0.4 seconds run in slow motion. The camera eases in and out during that interval if camera motion is enabled. Casualties and remaining hazards still settle in the simulation. Between rounds, allow 0.82 seconds for the verdict and three seconds for the next entrance, plus any wait for a driver. Space or Enter at the verdict skips to play as soon as the drivers are ready. A match point changes both the banner and the music. The timer pulses each second during the last half minute.
 
 The result shows the longest chain per player. Credit goes to the owner of the initial charge, counting it and all descendants that actually detonated. A single charge scores zero. First contact in simulation order resolves overlapping fire. Standalone replays show a single round (1–0, 0–1 or 0–0), including after a restart.
 
-- `series` at 60 Hz plays a ten-round first-to-five with one draw. Allow 54 seconds to reach the podium. `skip` skips the first break using Enter.
+- `series` at 60 Hz plays a ten-round first-to-five with one draw. Allow 71 seconds to reach the podium. `skip` skips the first break using Enter.
 - `thirty` and `timeout` show the clock transition and a time draw.
 - `eggs --rate 60 --frames 1200 --at 0` cuts together four five-second fixtures in a sparse clearing. Individual scenes are `egg_floor`, `egg_catch`, `egg_race` and `egg_fry`. The fixture seeks to just before the first warning and places the two players on either side. The simulation chooses the destination, applies the keyboard actions and decides what lands.
 
@@ -100,9 +112,13 @@ Five animated examples cover bends, prisms, spray, wind and kite cords.
 Custom map cards show spray outlets, bends, fixed prisms, cords and the
 initial wind direction. During the countdown the field displays one hint
 for each device present in that round. Plain boards have no device strip.
+Drawings with three or more devices split each caption at the `|` in the
+translation. Shorter sets omit the marker and use one line per caption.
 Use `count --map mosaic --seed 5` for a plain board, seed 52 for wind
 and cords, or seed 28 for spray and prisms. The opening scene accepts
-the same seed. Both default to 5.
+the same seed. Both default to 5. For a full countdown without moving
+anyone, record `count --map jungle --at 0 --rate 60 --frames 180`.
+Replace `jungle` with a board ID and use `--wide` for the longer rooftop.
 
 A `breeze_warning` plays a whistle on the upwind side one second before
 `breeze` crosses the board. A `wind_over_line` event plays an upward
@@ -120,10 +136,10 @@ disappears and the valve clicks shut. Drains in Porcelain Baths and
 blades in Paper Pinwheel use the same two openings and rotation as a curved
 billiard rail.
 
-Duel panels use the simulation's current points, return timer, shield
+Deathmatch panels use the simulation's current points, return timer, shield
 and remaining time. The clock sound follows the displayed second, including
 during replay. A three-note cue marks overtime. In the tournament, archives
-without a duel length retain the classic round-based score.
+without a Deathmatch time limit retain the classic round-based score.
 
 To record a prism impact and a gust, save a drawing and try it against another local
 seat, run the following example in a disposable installation. Start with

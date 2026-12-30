@@ -414,7 +414,7 @@ impl Score {
                     } else if e.egg == Some(true) {
                         "egg"
                     } else {
-                        let prop = arena::dress(theme, v.round, [e.x, e.y], Tile::Box).0;
+                        let prop = arena::dress(theme, v.scenery_seed, [e.x, e.y], Tile::Box).0;
                         match prop.split('_').next() {
                             Some("tree") => "tree",
                             Some("pot") => "pot",

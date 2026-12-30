@@ -13,8 +13,8 @@ layout = [
   "++++++++_+++++___",
 ]
 boxes = 58
-egg_pairs = 0
-egg_zone = [0, 0, 16, 8]
+egg_pairs = 10
+egg_zone = [2, 1, 14, 7]
 per_half = [4, 4, 4]
 
 [boards.features]

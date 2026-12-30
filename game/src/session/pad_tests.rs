@@ -118,7 +118,8 @@ fn one_pad_from_title_to_result_rematch_and_back() {
     single(&mut s, sample(A));
     s.advance(0.);
     assert_eq!(s.phase, Phase::Ready);
-    for _ in 0..160 {
+    // Hold through the full countdown and sixteen live ticks.
+    for _ in 0..(LEAD / TICK).round() as usize + 16 {
         single(&mut s, sample(A));
         s.advance(TICK);
     }

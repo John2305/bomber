@@ -15,6 +15,6 @@ layout = [
   "...........__",
 ]
 boxes = 80
-egg_pairs = 2
-egg_zone = [4, 3, 8, 7]
+egg_pairs = 9
+egg_zone = [3, 2, 9, 8]
 per_half = [4, 4, 3]

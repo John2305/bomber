@@ -126,6 +126,8 @@ pub struct FlameView {
 pub struct Snapshot {
     /// Changes with every board. Entities of an older round are obsolete.
     pub round: u64,
+    /// Selects the appearance of breakable props independently of entity lifetime.
+    pub(crate) scenery_seed: u64,
     /// Menu also while the result of a match is shown: there is no board.
     pub phase: Phase,
     /// Round time. Goes on after the decision until the board is replaced.
@@ -357,6 +359,7 @@ impl Session {
             .collect();
         Snapshot {
             round: self.serial,
+            scenery_seed: self.scenery_seed(),
             // The result has a stage of its own.
             phase: if self.page() == Some(Page::Result) {
                 Phase::Menu

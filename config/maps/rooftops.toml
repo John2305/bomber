@@ -13,8 +13,8 @@ layout = [
   "........G__",
 ]
 boxes = 44
-egg_pairs = 2
-egg_zone = [3, 3, 7, 5]
+egg_pairs = 6
+egg_zone = [2, 2, 8, 6]
 per_half = [3, 3, 2]
 
 [[boards]]
@@ -30,6 +30,6 @@ layout = [
   "..............___",
 ]
 boxes = 56
-egg_pairs = 3
-egg_zone = [5, 3, 11, 5]
+egg_pairs = 10
+egg_zone = [3, 2, 13, 6]
 per_half = [5, 4, 3]

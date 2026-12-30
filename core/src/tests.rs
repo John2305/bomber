@@ -1,6 +1,7 @@
 use super::*;
 use Dir::*;
 mod layouts;
+mod openings;
 mod pairs;
 mod switches;
 mod targets;
@@ -269,7 +270,7 @@ fn all_four_type_tracks_start_full_and_clear_to_straight_floor() {
         for y in 0..r.height {
             let p = [x, y];
             if tracks.contains(p) {
-                assert_eq!(world.tile(p), Tile::Box);
+                assert!(matches!(world.tile(p), Tile::Box | Tile::Egg));
                 assert!(world.features.occupies(p));
                 let k = world.index(p);
                 world.tiles[k] = Tile::Floor;
@@ -463,7 +464,7 @@ fn strings_allow_people_fire_throws_and_bounces_to_cross() {
 }
 
 #[test]
-fn dockyard_has_three_clear_bridges_and_shallow_bays() {
+fn dockyard_has_crates_at_side_landings_and_clear_outer_walks() {
     let Some(mut r) = board_rules("dockyard", false) else {
         return;
     };
@@ -472,10 +473,12 @@ fn dockyard_has_three_clear_bridges_and_shallow_bays() {
         let mut w = World::new(r.clone(), seed, 0);
         for x in [2, 6, 10] {
             for y in 0..11 {
-                if x == 6 && y == 5 {
-                    continue;
+                let tile = w.tile([x, y]);
+                match (x, y) {
+                    (6, 5) => assert_eq!(tile, Tile::Egg),
+                    (2 | 10, 4 | 6) => assert!(matches!(tile, Tile::Box | Tile::Egg)),
+                    _ => assert_eq!(tile, Tile::Floor),
                 }
-                assert_eq!(w.tile([x, y]), Tile::Floor)
             }
         }
         for &(y, refuge) in &[(0, 1), (10, 9)] {
@@ -686,8 +689,8 @@ fn move_to(w: &mut World, i: usize, at: Point) {
 fn symmetric_board_independent_loot_and_rotation() {
     let w = World::new(Rules::default(), 7, 0);
     assert_eq!(w.tiles.iter().filter(|t| **t == Tile::Pillar).count(), 30);
-    assert_eq!(w.tiles.iter().filter(|t| **t == Tile::Egg).count(), 5);
-    assert_eq!(w.tiles.iter().filter(|t| **t == Tile::Box).count(), 76);
+    assert_eq!(w.tiles.iter().filter(|t| **t == Tile::Egg).count(), 19);
+    assert_eq!(w.tiles.iter().filter(|t| **t == Tile::Box).count(), 62);
     assert!(w.tiles.iter().eq(w.tiles.iter().rev()));
     assert!(!w.hidden.iter().eq(w.hidden.iter().rev()));
     for side in [&w.hidden[..71], &w.hidden[72..]] {

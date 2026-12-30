@@ -24,11 +24,13 @@ fn focus_last_hit_then_race_the_countdown_at_five_rates() {
         let mut zoom = 0.;
         let mut elapsed = 0.;
         let mut ended = None;
+        let mut ready = 0;
         while s.round() == 0 || s.phase != Phase::Play {
             if let Some((_, v)) = s.close_up() {
                 peak = peak.max(v);
                 zoom = elapsed;
             }
+            ready += usize::from(s.phase == Phase::Ready);
             s.cues.clear();
             s.advance(1. / hz);
             elapsed += 1. / hz;
@@ -40,8 +42,9 @@ fn focus_last_hit_then_race_the_countdown_at_five_rates() {
             if s.phase == Phase::Break {
                 ended.get_or_insert(elapsed);
             }
-            assert!(elapsed < 3.);
+            assert!(elapsed < 1.8 + LEAD);
         }
+        assert_eq!(ready, (3. * hz) as usize);
         assert_eq!(beats, [3, 2, 1, 0]);
         assert_eq!(s.score, [0, 1]);
         assert!(crate::sound::point(&s));
@@ -50,6 +53,28 @@ fn focus_last_hit_then_race_the_countdown_at_five_rates() {
             "{hz} Hz: hit to Go {elapsed:.4} s, decision to Go {:.4} s, last zoom sample {zoom:.4}",
             elapsed - ended.unwrap()
         );
+    }
+}
+
+#[test]
+fn a_fresh_round_gives_three_whole_seconds_to_read_the_field() {
+    for hz in [30, 60, 90, 143, 240] {
+        let mut s = open(80);
+        s.staged = true;
+        s.to_menu();
+        tap(&mut s, Escape);
+        start(&mut s);
+        s.cues.clear();
+        s.advance(0.);
+        for i in 0..3 * hz {
+            let n = (3 - i / hz) as u8;
+            assert_eq!((s.phase, s.world.tick, s.count().0), (Phase::Ready, 0, n));
+            assert_eq!(s.cues.contains(&Cue::Count(n)), i % hz == 0);
+            s.cues.clear();
+            s.advance(1. / hz as f64);
+        }
+        assert_eq!(s.phase, Phase::Play);
+        assert_eq!(s.cues, [Cue::Count(0)]);
     }
 }
 

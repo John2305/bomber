@@ -24,12 +24,31 @@ fn pick(round: u64, [x, y]: Point, salt: u32) -> u32 {
 fn one(of: &[String], h: u32) -> &str {
     &of[h as usize % of.len()]
 }
-/// Name of the model a box is shown with, and its quarter turns.
-pub(crate) fn dress(theme: &Theme, round: u64, p: Point, tile: Tile) -> (&str, i32) {
-    let h = pick(round, p, 1);
-    if tile == Tile::Egg {
-        return (one(&theme.field.eggs, h), 0);
+/// Shuffle ten shells into five pairs by seed. Each step to a neighbour
+/// changes x + 2y by 1, 2 or 3 in either direction, even on a diagonal.
+/// Thus adjacent cells use disjoint pairs. Only the cell and seed pick a shell.
+pub(crate) fn egg(theme: &Theme, seed: u64, p: Point) -> &str {
+    let eggs = &theme.field.eggs;
+    let high = (seed >> 32) as u32;
+    if eggs.len() != 10 {
+        return one(eggs, pick(seed, p, 1));
     }
+    let mut order = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+    for i in (1..order.len()).rev() {
+        let draw = pick(seed, [i as i32, 0], high ^ 0x4547_4753);
+        order.swap(i, draw as usize % (i + 1));
+    }
+    let pair = (p[0] + 2 * p[1]).rem_euclid(5) as usize;
+    let side = (pick(seed, p, high ^ 0x5041_494e) & 1) as usize;
+    &eggs[order[2 * pair + side]]
+}
+
+/// Name of the model a box is shown with, and its quarter turns.
+pub(crate) fn dress(theme: &Theme, seed: u64, p: Point, tile: Tile) -> (&str, i32) {
+    if tile == Tile::Egg {
+        return (egg(theme, seed, p), 0);
+    }
+    let h = pick(seed, p, 1);
     let name = one(&theme.field.boxes, h);
     let turn = (h >> 8) as i32 % 4;
     // Some hide their best side when they point away from the camera.
@@ -174,7 +193,11 @@ pub fn draw(
             burning.push((view.round, p, egg));
         }
     }
-    let eggs: Vec<Point> = burning.iter().filter(|b| b.2).map(|b| b.1).collect();
+    let eggs: Vec<Point> = burning
+        .iter()
+        .filter(|b| b.0 == view.round && b.2)
+        .map(|b| b.1)
+        .collect();
     let kind = |p: Point| {
         if eggs.contains(&p) {
             Tile::Egg
@@ -190,15 +213,15 @@ pub fn draw(
                 Crate::Still(props.thing(name, 0, Look::STILL, place))
             }
             Tile::Burning => {
-                let (name, _) = dress(&theme, view.round, p, kind(p));
+                let (name, _) = dress(&theme, view.scenery_seed, p, kind(p));
                 Crate::Alive(props.rig(name, Look::LIVE, place))
             }
             Tile::Egg => {
-                let (name, _) = dress(&theme, view.round, p, tile);
+                let (name, _) = dress(&theme, view.scenery_seed, p, tile);
                 Crate::Alive(props.rig(name, Look::LIVE, place))
             }
             _ => {
-                let (name, turn) = dress(&theme, view.round, p, tile);
+                let (name, turn) = dress(&theme, view.scenery_seed, p, tile);
                 Crate::Still(props.thing(name, turn, Look::STILL, place))
             }
         }
@@ -244,7 +267,7 @@ pub fn draw(
             && let Some(&(_, left)) = view.burning.iter().find(|b| b.0 == p)
         {
             // Special bricks share the flame timer but animate separately.
-            let turn = dress(&theme, view.round, p, kind(p)).1 as f32 * 90.;
+            let turn = dress(&theme, view.scenery_seed, p, kind(p)).1 as f32 * 90.;
             let mut pose = props.kit.clip("burn").sample(18. - left * 60.);
             pose.turn(0, Vec3::Y * turn);
             props.pose(rig, &pose);
@@ -269,7 +292,7 @@ pub fn draw(
             return true;
         }
         if view.tiles.iter().any(|t| *t == (p, Tile::Floor)) {
-            let (name, turn) = dress(&theme, round, p, kind(p));
+            let (name, turn) = dress(&theme, view.scenery_seed, p, kind(p));
             cloud.shatter(&props.kit, name, turn, view.tile(p, 0.));
         }
         false
@@ -349,5 +372,65 @@ fn draw_thorns(
     if view.phase == Phase::Play {
         // Leaves fall now and then, only for the eye.
         cloud.drift(&theme.air.drift, view.size, chance());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::session::Session;
+    use std::collections::HashSet;
+
+    #[test]
+    fn jungle_eggs_vary_by_seed_and_never_repeat_on_touching_cells() {
+        let t = Theme::load("jungle").unwrap();
+        let pixel = Theme::load("jungle_pixel").unwrap();
+        assert_eq!(t.field.eggs, pixel.field.eggs);
+        assert_eq!(t.field.eggs.len(), 10);
+        for stage in [&t.stage.menu, &t.stage.podium] {
+            let props: Vec<_> = stage.iter().filter(|p| p.clip == "egg").collect();
+            assert_eq!(props.len(), 2);
+            assert!(props.iter().all(|p| t.field.eggs.contains(&p.model)));
+        }
+        let mut choices = HashSet::new();
+        for seed in 0..256 {
+            choices.insert(egg(&t, seed, [2, 1]));
+            for x in 0..13 {
+                for y in 0..11 {
+                    let name = egg(&t, seed, [x, y]);
+                    for q in [[x + 1, y], [x, y + 1], [x + 1, y + 1], [x - 1, y + 1]] {
+                        assert_ne!(name, egg(&t, seed, q));
+                    }
+                }
+            }
+        }
+        assert_eq!(choices.len(), 10);
+    }
+
+    #[test]
+    fn replay_keeps_jungle_scenery_when_the_display_serial_changes() {
+        let seed = 96201;
+        let labels = toml::from_str(include_str!("../../config/zh.toml")).unwrap();
+        let mut s = Session::with(bomber_core::Rules::default(), labels, vec![], seed);
+        let live = s.snapshot();
+        s.playback = true;
+        s.again();
+        let replay = s.snapshot();
+        assert_ne!(live.round, replay.round);
+        assert!(live.tiles.contains(&([2, 1], Tile::Egg)));
+        assert!(live.tiles.contains(&([2, 0], Tile::Box)));
+        assert_eq!(live.scenery_seed, seed);
+        assert_eq!(replay.scenery_seed, seed);
+        let t = Theme::load("jungle").unwrap();
+        let pixel = Theme::load("jungle_pixel").unwrap();
+        for &(p, tile) in &live.tiles {
+            if matches!(tile, Tile::Egg | Tile::Box) {
+                let shown = dress(&t, live.scenery_seed, p, tile);
+                assert_eq!(shown, dress(&pixel, replay.scenery_seed, p, tile));
+                if tile == Tile::Egg {
+                    assert_eq!(shown.0, egg(&t, seed, p));
+                }
+            }
+        }
     }
 }

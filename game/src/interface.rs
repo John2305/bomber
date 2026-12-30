@@ -515,6 +515,12 @@ fn bag(s: &Session, seat: usize) -> Bag {
     }
 }
 
+/// Distance from the top in 24ths of a tile. The clock hands this spot to
+/// the countdown and the start signal without moving the camera.
+pub(crate) fn signal_y(aspect: f32) -> f32 {
+    if beside(aspect) { 13. } else { 30. }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn draw(
     mut draw: Draw,
@@ -539,10 +545,13 @@ pub fn draw(
     let page = s.page();
     let board = snapshot.phase != Phase::Menu;
 
-    // A cut between pictures is hidden by a short fade.
+    // Keep the entire first beat visible, even on a rematch.
     let scene = (snapshot.round, page == Some(Page::Result));
     if fade.replace(scene).is_some_and(|last| last != scene) {
-        lens.dark = 1.;
+        lens.dark = match snapshot.phase {
+            Phase::Loading | Phase::Ready => 0.,
+            _ => 1.,
+        };
     }
     let dt = time.delta_secs().min(0.05);
     let (dark, gray) = if s.paused { (0.5, 0.75) } else { (0., 0.) };
@@ -629,7 +638,10 @@ pub fn draw(
         format!("{}:{:02}", secs / 60, secs % 60)
     };
     let hurry = r.minutes > 0 && secs <= 30;
-    let wanted = if board {
+    let signal = board && s.start_signal() && page.is_none();
+    let wanted = if signal {
+        format!("signal{dots}{}", beside(aspect))
+    } else if board {
         format!(
             "{clock}{dots}{overtime}{}{}{}{:?}",
             s.speed,
@@ -640,7 +652,19 @@ pub fn draw(
     } else {
         String::new()
     };
-    if layers[2].stale(&mut draw, wanted) {
+    let redraw = layers[2].stale(&mut draw, wanted);
+    if redraw && signal {
+        let sheet = draw.sheet(100. / dots, 1);
+        layers[2].root = Some(sheet.root);
+        draw.board(
+            sheet,
+            Board::Wood,
+            -32.,
+            -dots / 2. + signal_y(aspect) - 12.,
+            64.,
+            24.,
+        );
+    } else if redraw {
         let sheet = draw.sheet(100. / dots, 1);
         layers[2].root = Some(sheet.root);
         let top = -dots / 2. + if beside(aspect) { 1. } else { 8. };
@@ -715,11 +739,10 @@ pub fn draw(
             } else {
                 s.language["round"].replace("{}", &(s.round() + 1).to_string())
             };
-            let board = map_name(&s, &s.map);
             if crate::sound::point(&s) {
-                format!("{board} · {} · {round}", s.language["matchpoint"])
+                format!("{} · {round}", s.language["matchpoint"])
             } else {
-                format!("{board} · {round}")
+                round
             }
         }
         Phase::Break if page.is_none() => {
@@ -736,7 +759,8 @@ pub fn draw(
         line.clone()
     } else {
         format!(
-            "{line}{dots}{}{:?}",
+            "{line}{dots}{aspect}{}{}{:?}",
+            s.serial,
             s.map,
             (s.settings.language, s.using_pad())
         )
@@ -787,17 +811,7 @@ pub fn draw(
                 Side::Middle,
             );
         } else {
-            draw.board(sheet, Board::Slate, -w / 2., -82., w, 25.);
-            guide::hints(&mut draw, sheet, &s, &snapshot.features);
-            draw.text(
-                sheet,
-                &line,
-                0.,
-                -69.5,
-                draw.letters.fit(&line, 11.5, w - 8.),
-                GOLD,
-                Side::Middle,
-            );
+            guide::opening(&mut draw, sheet, &s, &snapshot, &line, dots, aspect);
         }
     }
 

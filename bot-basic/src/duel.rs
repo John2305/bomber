@@ -197,6 +197,38 @@ mod tests {
     }
 
     #[test]
+    fn a_shared_lane_between_prisms_does_not_cancel_every_escape() {
+        let (mut r, mut s) = board();
+        r.map.features.prisms = vec![[3, 5], [9, 5]];
+        s.grid[5] = "...#.....#...".into();
+        for row in [4, 6] {
+            s.grid[row] = ".....~.~.....".into();
+        }
+        for (x, seat) in [(5, 0), (7, 1)] {
+            s.you = seat;
+            // Give the selected seat the next placement turn. A small
+            // offset makes the route start walking as it drops the charge.
+            s.tick = (2 + seat as u32) * 2 * r.act_delay;
+            for p in &mut s.players {
+                [p.px, p.py] = center([x, 5], r.unit);
+                p.px -= r.unit / 8;
+                p.speed = r.speed + 2 * r.speed_gain;
+                p.fire = 6;
+                p.moving = false;
+            }
+            let mut bot = pilot(&r, &s);
+            bot.bold = true;
+            let plan = bot.choose(true);
+            assert!(plan.bomb);
+            assert_ne!(plan.dir, Dir::Stay);
+            assert!(!pilot(&r, &s).guard_contact(plan).bomb);
+            let action = bot.guard_contact(plan);
+            assert!(action.bomb);
+            assert_eq!(action.dir, plan.dir);
+        }
+    }
+
+    #[test]
     fn pacing_without_a_charge_gives_only_one_seat_the_initiative() {
         let (r, mut s) = board();
         let mut watch = [None; 2];

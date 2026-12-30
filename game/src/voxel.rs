@@ -15,6 +15,7 @@ use std::{
 };
 
 pub(crate) mod ornament;
+pub(crate) mod rewards;
 mod smooth;
 pub use smooth::smooth_meshes;
 
@@ -63,6 +64,7 @@ const SIDES: [[i32; 3]; 6] = [
     [0, 0, 1],
 ];
 
+#[derive(Clone)]
 pub struct Palette {
     ink: [[u8; 3]; 128],
     glow: [f32; 128],

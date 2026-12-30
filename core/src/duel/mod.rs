@@ -36,7 +36,8 @@ impl Rules {
             .flat_map(|row| row.bytes())
             .filter(|&c| matches!(c, b'+' | b'G'))
             .count();
-        let minimum = fixed + 2 * self.egg_pairs;
+        // Guaranteed pickups can use the fixed crates themselves.
+        let minimum = fixed.max(2 * self.egg_pairs);
         let drops = 2 * self.per_half.iter().sum::<usize>();
         self.boxes.min(DUEL_LIMIT.max(minimum).max(drops))
     }

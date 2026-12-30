@@ -17,7 +17,7 @@ pub struct Replay {
     pub eggs: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub duel: bool,
-    #[serde(default, skip_serializing_if = "original")]
+    #[serde(default)]
     pub board_revision: u8,
     pub seed: u64,
     /// Older recordings carry the rotation only in the filename.
@@ -29,13 +29,22 @@ pub struct Replay {
     pub actions: Vec<Vec<Action>>,
 }
 pub const OLD_MAP: &str = "This replay uses an older map. Open it with v1.1.0.";
+pub const OLD_MAP_V2: &str = "This replay uses an older map. Open it with v2.0.0.";
+const BOARD_REVISION: u8 = 2;
 
-fn original(version: &u8) -> bool {
-    *version == 0
-}
-
-fn unchanged(id: &str, wide: bool) -> bool {
-    matches!(id, "jungle" | "jungle_pixel" | "letterpress") || id == "rooftops" && !wide
+// Revision zero was also used in 2.0 for the four unchanged boards.
+// Check this before trying to load a possibly removed map or drawing.
+fn older_player(revision: u8, id: &str, wide: bool) -> Option<&'static str> {
+    match revision {
+        0 if matches!(id, "jungle" | "jungle_pixel" | "letterpress")
+            || id == "rooftops" && !wide =>
+        {
+            Some(OLD_MAP_V2)
+        }
+        0 => Some(OLD_MAP),
+        1 => Some(OLD_MAP_V2),
+        _ => None,
+    }
 }
 
 fn checksum(r: &Rules) -> String {
@@ -49,7 +58,7 @@ impl Replay {
             wide: r.wide(),
             eggs: r.eggs,
             duel: r.duel,
-            board_revision: u8::from(!unchanged(r.map_id(), r.wide())),
+            board_revision: BOARD_REVISION,
             seed,
             rotation: None,
             rules: checksum(r),
@@ -145,19 +154,19 @@ impl Replay {
                     board_revision: u8,
                 }
                 if let Ok(meta) = serde_json::from_slice::<Envelope>(&bytes)
-                    && meta.board_revision == 0
                     && (meta.map == "mosaic" || mosaic::custom_id(&meta.map))
+                    && let Some(player) = older_player(meta.board_revision, &meta.map, false)
                 {
-                    return Err(io::Error::other(OLD_MAP));
+                    return Err(io::Error::other(player));
                 }
                 return Err(error.into());
             }
         };
         let id = replay.map.as_deref().unwrap_or("jungle");
-        if replay.board_revision == 0 && !unchanged(id, replay.wide) {
-            return Err(io::Error::other(OLD_MAP));
+        if let Some(player) = older_player(replay.board_revision, id, replay.wide) {
+            return Err(io::Error::other(player));
         }
-        if replay.board_revision > 1 {
+        if replay.board_revision != BOARD_REVISION {
             return Err(invalid("map revision"));
         }
         if replay.seed != seed {
@@ -268,24 +277,55 @@ mod tests {
             assert_eq!(decoded.duel, w.duel);
             assert_eq!(decoded.time_left, Some(w.duel.unwrap().left));
         }
-        for (id, wide) in [
-            ("post_office", false),
-            ("rooftops", true),
-            ("mosaic", false),
+        fs::remove_file(path).unwrap();
+        fs::remove_dir(root).unwrap();
+    }
+
+    #[test]
+    fn every_old_opening_names_the_last_compatible_player() {
+        let root = PathBuf::from(format!("logs/replay-revision-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        let path = root.join("1-15-0-3-150-0.json");
+        let rules = Rules::default();
+        let mut loaded = rules.clone();
+        let fresh = serde_json::to_value(Replay::new(15, &rules)).unwrap();
+        assert_eq!(fresh["board_revision"], 2);
+        for (id, wide, oldest) in [
+            ("jungle", false, OLD_MAP_V2),
+            ("jungle_pixel", false, OLD_MAP_V2),
+            ("letterpress", false, OLD_MAP_V2),
+            ("rooftops", false, OLD_MAP_V2),
+            ("rooftops", true, OLD_MAP),
+            ("post_office", false, OLD_MAP),
+            ("mosaic", false, OLD_MAP),
+            ("custom_sketch", false, OLD_MAP),
         ] {
-            let mut json = serde_json::to_value(&tape).unwrap();
-            json["map"] = serde_json::json!(id);
-            json["wide"] = serde_json::json!(wide);
-            if id == "mosaic" {
-                json["board"] = serde_json::json!({"layout":[],"features":{"obsolete":[]}});
+            for (revision, message) in [(0, oldest), (1, OLD_MAP_V2)] {
+                let mut json = fresh.clone();
+                if revision == 0 {
+                    json.as_object_mut().unwrap().remove("board_revision");
+                } else {
+                    json["board_revision"] = revision.into();
+                }
+                if id != "jungle" {
+                    json["map"] = id.into();
+                }
+                json["wide"] = wide.into();
+                if id == "mosaic" || mosaic::custom_id(id) {
+                    json["board"] = serde_json::json!({"layout":[],"features":{"obsolete":[]}});
+                }
+                fs::write(&path, serde_json::to_vec(&json).unwrap()).unwrap();
+                let error = Replay::read(&path, &mut loaded).err().unwrap();
+                assert_eq!(error.to_string(), message, "{id} {revision}");
+                assert_eq!(loaded, rules);
             }
-            fs::write(&path, serde_json::to_vec(&json).unwrap()).unwrap();
-            assert_eq!(
-                Replay::read(&path, &mut loaded).err().unwrap().to_string(),
-                OLD_MAP
-            );
-            assert_eq!(loaded, r);
         }
+        let mut future = fresh;
+        future["board_revision"] = (BOARD_REVISION + 1).into();
+        fs::write(&path, serde_json::to_vec(&future).unwrap()).unwrap();
+        let error = Replay::read(&path, &mut loaded).err().unwrap();
+        assert!(error.to_string().contains("revision"));
+        assert_eq!(loaded, rules);
         fs::remove_file(path).unwrap();
         fs::remove_dir(root).unwrap();
     }

@@ -1,9 +1,13 @@
-"""Breaks every box model into chunks. Put together they are exactly the whole model, so the swap cannot be seen."""
+"""Break box models into chunks. Pass model names to rebuild just those boxes."""
+import sys
+
 from clay import *
 
-BREAKS = {"tree_a": 12, "tree_b": 11, "tree_c": 12, "log_a": 11, "log_b": 11, "pot_a": 13, "pot_b": 13, "egg_a": 15, "egg_b": 15, "egg_c": 15}
+BREAKS = {"tree_a": 12, "tree_b": 11, "tree_c": 12, "log_a": 11, "log_b": 11, "pot_a": 13, "pot_b": 13}
+BREAKS.update({"egg_" + letter: 15 for letter in "defghijklm"})
 
-for name, count in BREAKS.items():
+for name in sys.argv[1:] or BREAKS:
+    count = BREAKS[name]
     whole = load_model(name, PAL).parts["main"]
     cubes = np.argwhere(whole.grid)
     at = cubes + 0.5 - np.array(whole.pivot)

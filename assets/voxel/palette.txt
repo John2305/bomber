@@ -61,3 +61,15 @@ Y flame_orange  #FF7F1A 1.0
 Z flame_red     #E03A1A 0.85
 Q pollen        #D2F2A0 0.5
 R pollen_deep   #8FD27A 0.3
+
+# painted jungle eggs
+e egg_pink #F47FA8
+f egg_red #E2433F
+i egg_orange #F6893A
+j egg_yellow #FFD23F
+l egg_mint #6FD6BD
+o egg_sky #62B6F0
+q egg_blue #3459C6
+u egg_violet #8F55CE
+x egg_white #FFF8EC
+0 egg_lilac #CDAAF2

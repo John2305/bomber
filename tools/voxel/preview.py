@@ -121,7 +121,7 @@ def scene(path):
             elif c == "p":
                 out += thing("pot_" + rng.choice("ab"), at, rng.choice((0, 90, 180, 270)))
             elif c in "abc":
-                out += thing("egg_" + c, at)
+                out += thing({"a": "egg_k", "b": "egg_h", "c": "egg_m"}[c], at)
     # the border and the jungle outside
     for x in range(-1, w + 1):
         for y in (-1, h):
@@ -322,8 +322,8 @@ def sheet_reel(who, labels, spp=9, wide=12):
 
 PROPS = (
     ("row_ground", ["ground_grass_a", "ground_grass_b", "ground_soil_a", "ground_soil_b", "hedge_a", "hedge_b", "hedge_c", "border_rock", "pillar_a", "pillar_b", "pillar_c"]),
-    ("row_boxes", ["tree_a", "tree_b", "tree_c", "log_a", "log_b", "pot_a", "pot_b", "egg_a", "egg_b", "egg_c"]),
-    ("row_breaks", ["break:tree_a", "break:tree_b", "break:tree_c", "break:log_a", "break:log_b", "break:pot_a", "break:pot_b", "break:egg_a", "break:egg_b", "break:egg_c"]),
+    ("row_boxes", ["tree_a", "tree_b", "tree_c", "log_a", "log_b", "pot_a", "pot_b", "egg_k", "egg_h", "egg_m"]),
+    ("row_breaks", ["break:tree_a", "break:tree_b", "break:tree_c", "break:log_a", "break:log_b", "break:pot_a", "break:pot_b", "break:egg_k", "break:egg_h", "break:egg_m"]),
     ("row_bombs", ["bomb:bomb_1", "bomb:bomb_2", "bomb:bomb_3", "bomb:pod_1", "bomb:pod_2", "item:bomb", "item:fire", "item:speed", "thorn_1", "thorn_2", "thorn_3"]),
     ("row_fire", ["fire_core_a", "fire_arm_a", "fire_end_a", "flame_l", "flame_m", "flame_s", "pollen_core_a", "pollen_arm_a", "pollen_end_a", "puff_l", "puff_m"]),
     ("row_wild", ["fern", "broadleaf", "tall_palm", "wild_a"]),

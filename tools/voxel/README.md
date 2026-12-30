@@ -4,7 +4,7 @@ Pictures of the models without starting the game. Python 3.10 or newer with nump
 processor with at most four threads.
 
 ```
-python preview.py model pillar_a egg_c -o out.png     game camera above, eye level below
+python preview.py model pillar_a egg_h -o out.png     game camera above, eye level below
 python preview.py clip star walk -o out.png           eight moments of a clip
 python preview.py reel tide -o out.png               walking, turning and every clip in a row, 12 frames a second
 python preview.py cast -o cast.png                    both characters, every clip
@@ -23,3 +23,4 @@ Set `NUMBA_CACHE_DIR` to keep the compiled code out of this folder.
   flat areas still look built from cubes.
 - `sculpt/`: scripts that shaped the first version of every model. `python sculpt/tide.py` writes `tide.txt` again and
   throws away changes made by hand. Run `shatter.py` after changing a box, it cuts the `break_` models from it.
+  For one painted egg, run `python sculpt/shatter.py egg_h` to cut just its shell.

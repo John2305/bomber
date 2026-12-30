@@ -6,9 +6,11 @@ The authoritative entry point is [World::step](../core/src/lib.rs). All distance
 
 [Map files](maps.md) set the size, symmetric terrain, box quota and distribution of upgrades. The following description is for the original jungle board.
 
-The 13 by 11 interior has an impassable boundary and a pillar at every odd-column, odd-row intersection. The two starts are (0,0) and (12,10), with their two neighbors reserved. Starts rotate every round, including draws. A seeded shuffle selects 40 opposite pairs of boxes. Two pairs within columns 4 through 8 and rows 3 through 7 are special. A fifth special box occupies (6,5).
+The 13 by 11 interior has an impassable boundary and a pillar at every odd-column, odd-row intersection. The two starts are (0,0) and (12,10), with their two neighbors reserved. Starts rotate every round, including draws. Classic places 40 opposite pairs of boxes and one extra box at (6,5).
 
-Each row-major half excluding the center gets four capacity, four range and three speed upgrades, shuffled independently. Special boxes are filled first. The center gets a separate random upgrade. Players collect in the cell of their center. Simultaneous collectors all gain the upgrade. Even a capped player consumes it.
+Look for 19 marked boxes in either mode. Thirteen sit in columns 3 through 9 and rows 2 through 8. The rest lie farther out, including two on the opening routes from each corner. Each marked box holds an upgrade. On opposite opening routes the prizes match. Each half gets four capacity, four range and three speed upgrades, leaving only two for ordinary boxes. The center gets a separate random upgrade.
+
+Players collect in the cell of their center. Simultaneous collectors all gain the upgrade. Even a capped player consumes it. You can kick or throw a charge to burn a rival's exposed upgrade before they reach it.
 
 ## Falling eggs
 
@@ -22,7 +24,7 @@ Three seconds before impact, a marker shows the landing cell. Select it in the f
 
 The egg cracks after charges land and before pickup collection. A player on the target immediately collects the upgrade. If both are there, both collect it. The egg cannot hurt or displace a player or move a charge. An existing flame fries it. A now-solid cell wastes it. A charge parked there after the warning can sit over the upgrade and burn it when it explodes.
 
-At impact, choose uniformly among capacity, range and speed upgrades that at least one player can still use. If both players reach every cap, deliveries stop. A classic knockout or the end of a round cancels pending deliveries. In a duel a pending delivery still lands while a player is down. New targets require both players on the board.
+At impact, choose uniformly among capacity, range and speed upgrades that at least one player can still use. If both players reach every cap, deliveries stop. A knockout in Classic or the end of a round cancels pending deliveries. In Deathmatch a pending delivery still lands while a player is down. New targets require both players on the board.
 
 ## Movement and turning
 
@@ -60,7 +62,7 @@ An active jet removes existing fire on its cell. Incoming rays stop just short. 
 
 **Wind.** A one-second warning precedes each gust. Every eight seconds a gust moves players and grounded charges one cell in the indicated direction. The dials then reverse. A contiguous line moves together if there is room at the front. Airborne charges follow their flights. Wind can carry a charge across a cord. Blowing a charge into fire or against a prism detonates it immediately, subject to spray at the detonation cell.
 
-**Layouts.** Type tracks are straight runs of ordinary boxes. A cleared track follows normal walking and blast rules. Both rooftop sizes have two clear lanes and ordinary chimney pillars. A [seeded drawing](maps.md#mosaic-workshop) fixes the crate positions before the round. The gameplay seed still selects pickups and deliveries.
+**Layouts.** Type tracks are straight runs of breakable boxes. Look for the gold marks along them. A cleared track follows normal walking and blast rules. Both rooftop sizes have two clear lanes and ordinary chimney pillars. A [seeded drawing](maps.md#mosaic-workshop) fixes the crate positions before the round. The gameplay seed selects marked crates, pickups and deliveries.
 
 ## Fire and round resolution
 
@@ -70,11 +72,11 @@ In a classic round, a death stops new placements. Untriggered charges disappear,
 
 Optional shrinking is off by default and requires a finite clock. With 60, 45, 30 and 15 seconds left, each successive ring grows clockwise from the upper left and lower right. Each pair takes 16 ticks. Pillars are skipped. A warning appears up to 60 ticks before growth. Growth kills occupants and removes boxes, pickups and grounded charges. The last open region is five by three. Each axis stops closing when it reaches that size. Extra columns or rows keep closing at the same cadence during the final wave.
 
-Each tick applies growth, spray changes, returns, placement or throwing, movement and kicks, wind, slides and landings, falling eggs, pickups, fuses and explosions, deaths, duel scoring, cooling and victory. The display forecast assumes no more inputs and ignores concealed drops. See [display events](display.md).
+Each tick applies growth, spray changes, returns, placement or throwing, movement and kicks, wind, slides and landings, falling eggs, pickups, fuses and explosions, deaths, Deathmatch scoring, cooling and victory. The display forecast assumes no more inputs and ignores concealed drops. See [display events](display.md).
 
-## Duel
+## Deathmatch
 
-A duel lasts one round on any map. Choose two, three or five minutes. The default is three. Shrinking stays off and the falling egg setting carries over. Dense maps have a limit of 60 boxes in opposite pairs, plus any center egg. Fixed drawings, guaranteed boxes and the full upgrade supply take precedence over that limit.
+Deathmatch lasts one round on any map. Choose two, three or five minutes. The default is three. Shrinking stays off and the falling egg setting carries over. Dense maps have a limit of 60 boxes in opposite pairs, plus any center egg. Fixed drawings, guaranteed boxes and the full upgrade supply take precedence over that limit.
 
 Every knockout awards the opponent one point, including self-inflicted deaths. A simultaneous trade gives one to each side. The longest streak counts opponents knocked out by the player, excluding points awarded for enemy self-destruction. Resolve both attacks before ending either streak. Forfeits end play directly.
 
@@ -86,4 +88,4 @@ At the buzzer the higher score wins. A tie extends the same board for up to one 
 
 Rules, seed, spawn rotation and inputs determine the round and its events. [Rules::digest](../core/src/lib.rs) includes the effective opening quota. Terrain has half-turn symmetry. A single neutral delivery can break the symmetry of a mirrored round.
 
-Replays from v1.1.0 still run on both Jungle skins, Letterpress and the small rooftop courtyard. Recordings from changed boards, retired modes and previous generated or workshop drawings require v1.1.0. Keep their original filenames and files intact.
+Watch older recordings of either Jungle skin, Letterpress and the small rooftop courtyard in v2.0.0. For every other board, including the long rooftop street and workshop drawings, use v2.0.0 for recordings made in that release and v1.1.0 for earlier ones. Keep the original filenames and files intact. The player checks the opening revision before starting a replay.

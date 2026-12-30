@@ -77,8 +77,8 @@ impl Look {
         shadow: true,
     };
 }
-type Key = (String, i32, Faces, bool, bool, Style);
-fn key(style: Style, name: &str, quarters: i32, cut: Cut) -> Key {
+type Key = (String, i32, Faces, bool, bool, Style, [u8; 3]);
+fn key(kit: &Kit, name: &str, quarters: i32, cut: Cut) -> Key {
     let still = cut.faces != Faces::All;
     (
         name.into(),
@@ -86,7 +86,12 @@ fn key(style: Style, name: &str, quarters: i32, cut: Cut) -> Key {
         cut.faces,
         cut.grounded,
         cut.sway > 0.,
-        style.for_model(name),
+        kit.style.for_model(name),
+        if matches!(name, "mosaic_flower" | "break_mosaic_flower") {
+            kit.enamel
+        } else {
+            [0; 3]
+        },
     )
 }
 
@@ -100,6 +105,7 @@ const COMMON: [&str; 17] = [
 pub struct Kit {
     pub library: Library,
     pub style: Style,
+    enamel: [u8; 3],
     /// Movements of things. Their parts are called main and nut.
     clips: Clips,
     meshes: HashMap<Key, Arc<Vec<Handle<Mesh>>>>,
@@ -111,6 +117,7 @@ impl Kit {
         Ok(Self {
             library: Library::load(&root)?,
             style: Style::default(),
+            enamel: voxel::rewards::enamel(""),
             clips: Clips::load(&root, "props.txt", &["main", "nut"])?,
             meshes: HashMap::new(),
             cubes: default(),
@@ -125,15 +132,18 @@ impl Kit {
             Style::Smooth | Style::Letters => voxel::smooth_meshes,
             Style::Pixel => voxel::meshes,
         };
+        let finish = self.library.palette.on_board(name, self.enamel);
+        let palette = finish.as_ref().unwrap_or(&self.library.palette);
         if cut.faces == Faces::All {
-            build(model, &self.library.palette, cut)
+            build(model, palette, cut)
         } else {
-            build(&model.turned(quarters), &self.library.palette, cut)
+            build(&model.turned(quarters), palette, cut)
         }
     }
     /// Build everything a round on this map needs before it starts, on several
     /// threads.
     pub fn warm(&mut self, meshes: &mut Assets<Mesh>, theme: &Theme) {
+        self.enamel = voxel::rewards::enamel(&theme.id);
         let pieces = theme.field.boxes.iter().chain(&theme.field.eggs);
         let pieces: Vec<_> = pieces.map(|b| format!("break_{b}")).collect();
         let common = self
@@ -150,7 +160,7 @@ impl Kit {
         }
         let mut needed = std::collections::HashSet::new();
         jobs.retain(|(n, t, cut)| {
-            let k = key(self.style, n, *t, *cut);
+            let k = key(self, n, *t, *cut);
             !self.meshes.contains_key(&k) && needed.insert(k)
         });
         if jobs.is_empty() {
@@ -169,7 +179,7 @@ impl Kit {
                             let Some((name, t, cut)) = jobs.get(i) else {
                                 return out;
                             };
-                            out.push((key(kit.style, name, *t, *cut), kit.make(name, *t, *cut)));
+                            out.push((key(kit, name, *t, *cut), kit.make(name, *t, *cut)));
                         }
                     })
                 })
@@ -191,7 +201,7 @@ impl Kit {
         cut: Cut,
         meshes: &mut Assets<Mesh>,
     ) -> Arc<Vec<Handle<Mesh>>> {
-        let key = key(self.style, name, quarters, cut);
+        let key = key(self, name, quarters, cut);
         if let Some(m) = self.meshes.get(&key) {
             return m.clone();
         }
