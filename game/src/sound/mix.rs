@@ -135,10 +135,11 @@ impl Mixer {
             if clip.is_empty() {
                 continue;
             }
-            let menu = matches!(
-                hit.name.as_str(),
-                "menu" | "change" | "confirm" | "back" | RESERVED_PUSH
-            );
+            let menu = hit.name.starts_with("editor_")
+                || matches!(
+                    hit.name.as_str(),
+                    "menu" | "change" | "confirm" | "back" | RESERVED_PUSH
+                );
             // Rapid adjustment can overlap the previous tap. Leave the
             // confirmation and back cues at their normal levels.
             if matches!(hit.name.as_str(), "menu" | "change")

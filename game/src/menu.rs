@@ -9,6 +9,7 @@ use bevy::prelude::KeyCode;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
     Title,
+    Editor,
     League,
     Setup,
     Maps,
@@ -21,6 +22,7 @@ pub enum Page {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Row {
     Start,
+    Editor,
     League,
     Options,
     Help,
@@ -95,7 +97,8 @@ impl Session {
     pub fn rows(&self, page: Page) -> Vec<Row> {
         use Row::*;
         match page {
-            Page::Title => vec![Start, Options, Help, League, Quit],
+            Page::Title => vec![Start, Options, Help, Editor, League, Quit],
+            Page::Editor => vec![Editor],
             Page::League => vec![League],
             Page::Setup => (0..self.input.len())
                 .flat_map(|i| [Control(i), Role(i)])
@@ -162,6 +165,9 @@ impl Session {
         };
         if page == Page::League {
             return self.league_key(key);
+        }
+        if page == Page::Editor {
+            return self.editor_key(key);
         }
         let n = self.rows(page).len();
         if page == Page::Maps
@@ -231,6 +237,10 @@ impl Session {
             }
             Row::Options => self.open(Page::Options),
             Row::League => self.enter_league(),
+            Row::Editor => {
+                self.error = None;
+                self.open(Page::Editor);
+            }
             Row::Bindings => self.open(Page::Bindings),
             Row::Bind(i) => {
                 self.binding = Some(i);

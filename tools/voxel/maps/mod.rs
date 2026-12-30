@@ -2,11 +2,13 @@
 //! model units. Bounds include the low corner and exclude the high corner.
 use std::{collections::BTreeMap, fmt::Write, fs, path::Path};
 
+mod atelier;
 mod bathhouse;
 mod cue_hall;
 mod dockyard;
 mod kite_hill;
 mod letterpress;
+mod mosaic;
 mod post_office;
 mod rooftops;
 mod shadow_theatre;
@@ -17,7 +19,9 @@ pub fn build(id: &str) {
         "Run from the game directory"
     );
     match id {
+        "atelier" => atelier::build(),
         "post_office" => post_office::build(),
+        "mosaic" => mosaic::build(),
         "rooftops" => rooftops::build(),
         "kite_hill" => kite_hill::build(),
         "dockyard" => dockyard::build(),

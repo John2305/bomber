@@ -1,0 +1,41 @@
+theme = "shuttle"
+
+[[boards]]
+layout = [
+  "___++_+~+~__+_++_",
+  "_#_#_#+___+#_#+#_",
+  "+_++_+_~~~+__+__+",
+  "+#_+_+__~__+_+_#+",
+  "_+_#_#_+E+_#_#_+_",
+  "+#_+_+__~__+_+_#+",
+  "+__+__+~~~_+_++_+",
+  "_#+#_#+___+#_#_#_",
+  "_++_+__~+~+_++___",
+]
+boxes = 50
+egg_pairs = 0
+egg_zone = [0, 0, 16, 8]
+per_half = [4, 4, 4]
+
+[boards.features]
+sorting = [[4, 4], [12, 4]]
+
+[[boards.features.curtains]]
+at = [12, 1]
+dir = "down"
+len = 1
+
+[[boards.features.curtains]]
+at = [4, 6]
+dir = "down"
+len = 1
+
+[[boards.features.lines]]
+at = [7, 1]
+dir = "right"
+len = 1
+
+[[boards.features.lines]]
+at = [8, 7]
+dir = "right"
+len = 1

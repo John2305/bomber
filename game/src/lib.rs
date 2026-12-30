@@ -40,6 +40,9 @@ impl Plugin for DisplayPlugin {
     fn build(&self, app: &mut App) {
         sound::register(app);
         features::install(app);
+        features::editor::mount(app, |s| {
+            (s.page() == Some(menu::Page::Editor)).then_some((&s.editor, s.using_pad()))
+        });
 
         let kit = scene::Kit::load().unwrap_or_else(|e| {
             bomber_protocol::report(&format!("Models: {e}"));
@@ -49,6 +52,11 @@ impl Plugin for DisplayPlugin {
         let mut s = app.world_mut().resource_mut::<session::Session>();
         s.maps.retain(|name| {
             let id = name.strip_suffix("_wide").unwrap_or(name);
+            let id = if bomber_core::mosaic::custom_id(id) {
+                "mosaic"
+            } else {
+                id
+            };
             theme::Theme::load(id).is_ok_and(|t| t.missing(&kit).is_empty())
         });
         if !s.playback

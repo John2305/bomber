@@ -442,6 +442,7 @@ pub struct Match {
     pub score: Vec<u32>,
     pub round: u32,
     pub mode: Mode,
+    announced: Option<Rules>,
     asked: Option<u32>,
     log: std::path::PathBuf,
 }
@@ -452,6 +453,7 @@ impl Match {
             seats: bots.into_iter().map(Seat::new).collect(),
             round: 0,
             mode,
+            announced: None,
             asked: None,
             log,
         }
@@ -459,6 +461,16 @@ impl Match {
     pub fn begin(&mut self, r: &Rules) {
         self.round += 1;
         self.asked = None;
+        // A protocol 1 process learns the public board only in hello. Keep
+        // the match and its scores, but never send a new board to a stale bot.
+        if self.announced.as_ref() != Some(r) {
+            for s in &mut self.seats {
+                s.pipe = None;
+                s.waiting = None;
+                s.skipped.clear();
+            }
+            self.announced = Some(r.clone());
+        }
         for (i, s) in self.seats.iter_mut().enumerate() {
             s.open(r, i, &self.log);
             s.send(

@@ -1,0 +1,40 @@
+theme = "cloudstep"
+
+[[boards]]
+layout = [
+  "__+_++__+_+_+",
+  "__#+__+#__+#_",
+  "+_+____+_#_+_",
+  "+#__#+#__+#_+",
+  "_+#+#_++__+#+",
+  "+___#+E+#___+",
+  "+#+__++_#+#+_",
+  "+_#+__#+#__#+",
+  "_+_#_+____+_+",
+  "_#+__#+__+#__",
+  "+_+_+__++_+__",
+]
+boxes = 50
+egg_pairs = 0
+egg_zone = [0, 0, 12, 10]
+per_half = [4, 4, 3]
+
+[[boards.features.curtains]]
+at = [2, 5]
+dir = "right"
+len = 1
+
+[[boards.features.curtains]]
+at = [9, 5]
+dir = "right"
+len = 1
+
+[[boards.features.screens]]
+pillar = [4, 3]
+at = [3, 2]
+dir = "right"
+
+[[boards.features.screens]]
+pillar = [8, 7]
+at = [9, 8]
+dir = "left"

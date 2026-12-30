@@ -373,7 +373,104 @@ impl Pilot<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bomber_core::{FallingEgg, World};
+    use bomber_core::{Edge, FallingEgg, Groove, Screen, World};
+
+    fn opening<'a>(r: &'a Rules, s: &'a State) -> Pilot<'a> {
+        Pilot {
+            r,
+            s,
+            active: Dir::Stay,
+            last: Dir::Stay,
+            bold: false,
+        }
+    }
+
+    #[test]
+    fn mixed_boards_check_both_the_bend_and_the_blast_from_either_start() {
+        for (width, height) in [(11, 9), (13, 11), (17, 9)] {
+            let mut r = Rules {
+                width,
+                height,
+                spawns: vec![[0, 0], [width - 1, height - 1]],
+                fire: 2,
+                boxes: 2,
+                egg_pairs: 0,
+                ..Rules::default()
+            };
+            r.per_half.fill(0);
+            r.map.id = "example".into();
+            r.map.layout = vec!["_".repeat(width as usize); height as usize];
+            for seat in 0..2 {
+                let [x, y] = r.spawns[seat];
+                let (across, along) = if seat == 0 {
+                    (Dir::Right, Dir::Down)
+                } else {
+                    (Dir::Left, Dir::Up)
+                };
+                let target = across.offset([x, y], 5)[0] as usize;
+                r.map.layout[y as usize].replace_range(target..=target, "+");
+                r.map.features.lines.push(Edge {
+                    at: [if seat == 0 { 3 } else { x - 4 }, y],
+                    dir: Dir::Right,
+                    len: 1,
+                });
+                r.map.features.grooves.push(Groove {
+                    at: across.offset(along.offset([x, y], 2), 2),
+                    ends: [across.opposite(), along],
+                });
+            }
+            r.validate().unwrap();
+            let hello = json!({"type": "hello", "rules": r});
+            let FromHost::Hello { rules: r } = serde_json::from_value(hello).unwrap() else {
+                unreachable!();
+            };
+            let w = World::new(r.clone(), 31, 0);
+            for seat in 0..2 {
+                let s = State::read(&w, seat, vec![], vec![]);
+                assert!(opening(&r, &s).kite_opening().is_some());
+                assert!(opening(&r, &s).bank_opening().is_some());
+                let mut blocked = r.clone();
+                let [x, y] = blocked.map.features.grooves[seat].at;
+                blocked.map.features.lines.push(Edge {
+                    at: [x, y - seat as i32],
+                    dir: Dir::Down,
+                    len: 1,
+                });
+                assert!(opening(&blocked, &s).bank_opening().is_none());
+                let mut curtain = blocked.map.features.lines[seat];
+                curtain.at[0] += if seat == 0 { 1 } else { -1 };
+                blocked.map.features.curtains.push(curtain);
+                assert!(opening(&blocked, &s).kite_opening().is_none());
+                blocked.map.features.curtains.clear();
+                blocked.map.features.grooves[seat].at[1] = r.spawns[seat][1];
+                assert!(opening(&blocked, &s).kite_opening().is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn sorting_needs_a_reachable_capacity_box_in_the_current_screen_pose() {
+        let mut r = Rules::default();
+        r.map.id = "example".into();
+        r.map.features.sorting.push([2, 1]);
+        r.map.features.screens.push(Screen {
+            pillar: [1, 1],
+            at: [0, 0],
+            dir: Dir::Down,
+            left: 0,
+        });
+        let mut s = State::read(&World::new(r.clone(), 37, 0), 0, vec![], vec![]);
+        s.players[0].bombs = 1;
+        s.players[0].fire = 2;
+        s.grid = vec![".".repeat(r.width as usize); r.height as usize];
+        s.grid[2].replace_range(..1, "E");
+        r.map.layout[2].replace_range(..1, "G");
+        assert!(opening(&r, &s).sorting_opening().is_none());
+        s.features.as_mut().unwrap().screens[0].dir = Dir::Right;
+        assert!(opening(&r, &s).sorting_opening().is_some());
+        r.map.layout[2].replace_range(..1, ".");
+        assert!(opening(&r, &s).sorting_opening().is_none());
+    }
 
     #[test]
     fn collect_on_arrival_but_do_not_walk_through_fire() {

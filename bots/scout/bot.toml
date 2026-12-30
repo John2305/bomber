@@ -1,0 +1,4 @@
+name = "Scout"
+command = ["python", "-I", "-X", "utf8", "main.py"]
+author = "Example"
+version = "1.0"

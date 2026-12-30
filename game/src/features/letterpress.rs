@@ -267,8 +267,10 @@ pub(super) fn draw(
     press
         .flight
         .retain(|&(r, id), _| visible && r == view.round && view.bombs.iter().any(|b| b.id == id));
-    if visible {
+    if view.phase != Phase::Menu {
         floor(&view, &mut sheet);
+    }
+    if visible {
         items(&view, &mut sheet, &mut glow);
         for b in &view.bombs {
             let track = press.flight.entry((view.round, b.id)).or_default();

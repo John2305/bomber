@@ -148,25 +148,38 @@ impl Theme {
             std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
         let mut t: Self = toml::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
         t.id = id.into();
-        let lists = [
-            &t.ground.even,
-            &t.ground.odd,
-            &t.field.pillars,
-            &t.field.boxes,
-            &t.field.eggs,
-            &t.edge.walls,
-            &t.edge.corners,
-            &t.outside.ground,
-            &t.outside.near,
-            &t.outside.far,
-            &t.air.drift,
-            &t.air.cheer,
-        ];
-        if lists.iter().any(|l| l.is_empty()) || t.stage.podium.is_empty() {
-            return Err(format!("{}: a list is empty", path.display()));
-        }
+        t.check_lists()
+            .map_err(|e| format!("{}: {e}", path.display()))?;
         Ok(t)
     }
+
+    fn check_lists(&self) -> Result<(), &'static str> {
+        let lists = [
+            &self.ground.even,
+            &self.ground.odd,
+            &self.field.pillars,
+            &self.field.boxes,
+            &self.field.eggs,
+            &self.edge.walls,
+            &self.edge.corners,
+            &self.outside.ground,
+            &self.outside.near,
+            &self.outside.far,
+            &self.air.drift,
+            &self.air.cheer,
+        ];
+        if lists.iter().any(|l| l.is_empty()) {
+            return Err("a model list is empty");
+        }
+        if self.stage.menu.is_empty() {
+            return Err("stage.menu needs a pedestal");
+        }
+        if self.stage.podium.is_empty() {
+            return Err("stage.podium needs a pedestal");
+        }
+        Ok(())
+    }
+
     /// Every model of the map with the ways it is drawn and its quarter turns.
     pub fn models(&self) -> Vec<(&str, Look, i32)> {
         let plan: [(&[String], &[(Look, i32)]); 11] = [
@@ -257,6 +270,18 @@ pub fn follow(
 mod tests {
     use super::*;
     use crate::voxel::Faces;
+
+    #[test]
+    fn a_stage_needs_both_pedestals() {
+        let text = include_str!("../../assets/themes/jungle.toml");
+        let mut theme: Theme = toml::from_str(text).unwrap();
+        theme.check_lists().unwrap();
+        let menu = std::mem::take(&mut theme.stage.menu);
+        assert!(theme.check_lists().unwrap_err().contains("stage.menu"));
+        theme.stage.menu = menu;
+        theme.stage.podium.clear();
+        assert!(theme.check_lists().unwrap_err().contains("stage.podium"));
+    }
 
     #[test]
     fn the_letter_board_can_replace_dynamic_pieces_and_keep_the_cast() {

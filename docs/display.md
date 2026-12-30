@@ -85,6 +85,18 @@ The result shows the longest chain per player. Credit goes to the owner of the i
 
 ## Boards and skins
 
+The workshop uses a centered 1600 × 900 space. Pointer hits use logical
+window dimensions so the drawing and its controls stay aligned on a
+scaled display. Keyboard and controller input feed the same editor.
+The trial match keeps the original seats unless both were bots, in
+which case the first seat goes to the player. It ends after one round
+and restores the previous map and score. A draft does not write a replay.
+
+The fixed-map draw excludes custom files and Mosaic. A Mosaic round
+prepares a new drawing before creating drivers, world and replay. The
+recorded layout travels with the replay. To audition its music and the
+workshop cues separately, run the `bomber-sound` example with `mosaic`.
+
 Left and right on the map row cycle through boards. Enter opens a three-picture carousel. Browse with ← / → or A / D. The centre card previews a board. If it has two layouts, ↑ / ↓ or W / S switches the highlighted size. Enter confirms it. Escape leaves the current choice unchanged. Random picks a card, including alternative skins, then a size, once for the whole match. Use `bomber-frames maps` to exercise keyboard browsing.
 
 For a new choice, add a 7:5 board crop to `assets/ui/map_ID.png` and supply `map_ID` and `blurb_ID` in each language file. Separate lines with a vertical bar. For a second layout add `assets/ui/map_ID_wide.png`, `map_ID_wide` and `blurb_ID_wide`. The carousel can use `group_ID` for the shared name and `size_ID` and `size_ID_wide` for the two buttons. The post office uses a muted piano, brushed paper, a desk bell and a stamp on a second throw that bounces from a sorting mark.

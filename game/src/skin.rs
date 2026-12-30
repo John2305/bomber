@@ -348,6 +348,14 @@ impl Skin {
                 if name == "egg" {
                     return images.add(egg_icon());
                 }
+                if let Some(id) = name.strip_prefix("map_")
+                    && bomber_core::mosaic::custom_id(id)
+                {
+                    let preview = bomber_core::workshop::load(id)
+                        .map(|plan| sketch(&plan))
+                        .unwrap_or_else(|_| Paint::new(1, 1).image());
+                    return images.add(preview);
+                }
                 let path = assets().join("ui").join(format!("{name}.png"));
                 let image = std::fs::read(&path).ok().and_then(|data| {
                     Image::from_buffer(
@@ -364,4 +372,85 @@ impl Skin {
             })
             .clone()
     }
+}
+
+/// Build the card from the same safe file as the match. New drawings are
+/// numbered on save, so each card can stay in the existing icon cache.
+fn sketch(plan: &bomber_core::mosaic::Blueprint) -> Image {
+    let [w, h] = plan.size();
+    let mut p = Paint::new(392, 280);
+    let size = (366 / w).min(254 / h);
+    let x0 = (p.w - w * size) / 2;
+    let y0 = (p.h - h * size) / 2;
+    p.fill(0, 0, p.w, p.h, [76, 37, 47], 255);
+    p.frame([252, 203, 138], [138, 84, 74]);
+    p.fill(
+        x0 - 4,
+        y0 - 4,
+        w * size + 8,
+        h * size + 8,
+        [42, 35, 51],
+        255,
+    );
+    let f = &plan.features;
+    for (y, row) in plan.layout.iter().enumerate() {
+        for (x, tile) in row.bytes().enumerate() {
+            let at = [x as i32, y as i32];
+            let [u, v] = [x0 + at[0] * size, y0 + at[1] * size];
+            let c = match tile {
+                b'#' => [67, 84, 91],
+                b'~' => [45, 166, 194],
+                b'+' | b'E' => [221, 119, 71],
+                b'G' => [252, 175, 45],
+                _ if f.letterpress.is_some_and(|press| press.contains(at)) => [197, 133, 179],
+                _ if (x + y) % 2 == 0 => [247, 222, 174],
+                _ => [229, 205, 160],
+            };
+            p.fill(u, v, size - 1, size - 1, shade(c, 0.70), 255);
+            p.fill(u + 1, v + 1, size - 3, size - 5, c, 255);
+            if matches!(tile, b'+' | b'E' | b'G') {
+                p.fill(u + 5, v + 4, size - 11, 3, [255, 217, 133], 255);
+                p.fill(u + size / 2 - 2, v + size / 2 - 1, 4, 4, [121, 58, 40], 255);
+            } else if tile == b'~' {
+                p.fill(u + 4, v + size / 2, size - 11, 2, [154, 239, 250], 255);
+            }
+            let marker = if at == [0, 0] {
+                Some(ROLES[0])
+            } else if at == [w - 1, h - 1] {
+                Some(ROLES[1])
+            } else if f.sorting.contains(&at) {
+                Some([42, 130, 87])
+            } else if f.grooves.iter().any(|g| g.at == at) {
+                Some([150, 69, 100])
+            } else {
+                None
+            };
+            if let Some(ink) = marker {
+                p.fill(u + 3, v + 3, size - 7, size - 7, [73, 41, 47], 255);
+                p.fill(u + 5, v + 5, size - 11, size - 11, ink, 255);
+            }
+        }
+    }
+    let mut edge = |[x, y]: [i32; 2], dir: bomber_core::Dir, ink: Ink| {
+        let [a, b] = dir.offset([0, 0], 1);
+        let (u, v) = (x0 + x * size, y0 + y * size);
+        if a != 0 {
+            p.fill(u + if a > 0 { size } else { 0 } - 2, v, 4, size, ink, 255);
+        } else {
+            p.fill(u, v + if b > 0 { size } else { 0 } - 2, size, 4, ink, 255);
+        }
+    };
+    for (edges, ink) in [(&f.curtains, [6, 116, 163]), (&f.lines, [185, 52, 55])] {
+        for link in edges {
+            for n in 0..link.len {
+                edge(link.near(n), link.dir, ink);
+            }
+        }
+    }
+    for screen in &f.screens {
+        edge(screen.at, screen.dir, [109, 52, 138]);
+    }
+    let mut image = p.image();
+    image.sampler = ImageSampler::linear();
+    image
 }

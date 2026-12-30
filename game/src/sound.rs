@@ -16,7 +16,14 @@ use std::collections::HashMap;
 
 pub fn tracks(theme: &Theme) -> [&str; 3] {
     let m = &theme.music;
+    if from_workshop(&theme.id) && m.battle == "jungle_battle" {
+        return [&m.menu, "mosaic_battle", "mosaic_tense"];
+    }
     [&m.menu, &m.battle, &m.tense]
+}
+
+fn from_workshop(id: &str) -> bool {
+    matches!(id, "mosaic" | "pinwheel" | "cloudstep" | "shuttle")
 }
 
 #[derive(Default)]
@@ -55,6 +62,7 @@ impl Score {
     ) -> (Bed, Vec<Hit>) {
         let [music, effects] = s.settings.gains();
         let in_menu = v.phase == Phase::Menu;
+        let mosaic = from_workshop(&theme.id);
         let post = theme.id == "post_office";
         let billiards = theme.id == "cue_hall";
         let baths = theme.id == "bathhouse";
@@ -118,6 +126,12 @@ impl Score {
             }
             match c {
                 Cue::Move => play("menu", middle, 0.55, 0.04),
+                Cue::Editor(name) => play(
+                    name,
+                    middle,
+                    if name == "editor_cursor" { 0.51 } else { 0.77 },
+                    0.038,
+                ),
                 Cue::Change => play("change", middle, 0.6, 0.04),
                 Cue::Confirm => play("confirm", middle, 0.83, 0.),
                 Cue::Back => play("back", middle, 0.81, 0.),
@@ -189,7 +203,7 @@ impl Score {
                     let seen = &mut screens[usize::from(moving)][usize::from(at.x >= middle.x)];
                     if !*seen {
                         let (name, gain) = if moving {
-                            ("hinge", 0.76)
+                            ("hinge", if mosaic { 1.04 } else { 0.76 })
                         } else if e.quick == Some(true) {
                             ("paper_tap", 0.72)
                         } else {
@@ -228,7 +242,7 @@ impl Score {
                 Kick => play("kick", at, 1.23, 0.055),
                 Throw => play("throw", at, 1., 0.065),
                 Bounce => {
-                    let sorted = post && v.features.sorting.contains(&[e.x, e.y]);
+                    let sorted = (post || mosaic) && v.features.sorting.contains(&[e.x, e.y]);
                     play("bounce", at, if sorted { 0.58 } else { 0.84 }, 0.14);
                     if sorted {
                         play("stamp", at, 0.65, 0.062);
@@ -281,16 +295,16 @@ impl Score {
                         self.blast = self.blast.wrapping_add(1);
                         // A chain of thrown charges often lands a few ticks apart.
                         // Keep the first attack and leave room for cord and water cues.
-                        let clustered = (kites || roof)
+                        let clustered = (kites || roof || mosaic)
                             && self
                                 .last_blast
                                 .replace(v.clock)
                                 .is_some_and(|then| (0.0..0.16).contains(&(v.clock - then)));
-                        let power = if clustered && roof {
+                        let power = if clustered && (roof || mosaic) {
                             0.45
                         } else if clustered {
                             0.53
-                        } else if post {
+                        } else if post || mosaic {
                             0.67
                         } else if roof {
                             0.70
@@ -303,7 +317,7 @@ impl Score {
                     }
                 }
                 Break => {
-                    let name = if printing {
+                    let name = if printing || mosaic {
                         // Several loose letters can fall in the same press stroke.
                         if !impressed
                             && v.features
@@ -313,7 +327,13 @@ impl Score {
                             play("platen", at, 0.68, 0.054);
                             impressed = true;
                         }
-                        if e.egg == Some(true) {
+                        if mosaic {
+                            if e.egg == Some(true) {
+                                "mosaic_open"
+                            } else {
+                                "mosaic_break"
+                            }
+                        } else if e.egg == Some(true) {
                             "type_gilt"
                         } else {
                             "type_loose"
@@ -365,7 +385,7 @@ impl Score {
                             _ => "log",
                         }
                     };
-                    let level = if (pier || kites || roof) && e.egg == Some(true) {
+                    let level = if (pier || kites || roof || mosaic) && e.egg == Some(true) {
                         0.84
                     } else if roof {
                         0.53
@@ -513,17 +533,26 @@ impl Score {
                 } else {
                     "soil"
                 };
-                play(
-                    &format!("{mat}_{}", (step + a.seat as u32) % 3),
-                    a.at,
-                    0.175,
-                    0.13,
-                );
+                if mosaic {
+                    play("mosaic_step", a.at, 0.20, 0.13);
+                } else {
+                    play(
+                        &format!("{mat}_{}", (step + a.seat as u32) % 3),
+                        a.at,
+                        0.175,
+                        0.13,
+                    );
+                }
             }
             *last = step;
             let push = a.stance == Stance::Push;
             if !*lean && push {
-                play("push", a.at, 0.54, 0.085)
+                play(
+                    if mosaic { "mosaic_bump" } else { "push" },
+                    a.at,
+                    0.54,
+                    0.085,
+                )
             }
             *lean = push;
         }

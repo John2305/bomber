@@ -19,6 +19,7 @@ const B: u16 = 0x2000;
 const X: u16 = 0x4000;
 const Y: u16 = 0x8000;
 const TRIGGER: u16 = 0x0400;
+const LEFT_TRIGGER: u16 = 0x0800;
 
 #[derive(Clone, Copy, Default)]
 struct State {
@@ -27,7 +28,16 @@ struct State {
 }
 impl State {
     fn read(self, sample: PadSample) -> Self {
-        let mut bits = sample.buttons & !TRIGGER;
+        let mut bits = sample.buttons & !(TRIGGER | LEFT_TRIGGER);
+        if sample.lt
+            >= if self.bits & LEFT_TRIGGER == 0 {
+                84
+            } else {
+                50
+            }
+        {
+            bits |= LEFT_TRIGGER;
+        }
         if sample.rt >= if self.bits & TRIGGER == 0 { 84 } else { 50 } {
             bits |= TRIGGER;
         }
@@ -291,6 +301,28 @@ impl Session {
             }
             let command = if self.binding.is_some() {
                 (down & (B | BACK) != 0).then_some(KeyCode::Escape)
+            } else if self.page() == Some(Page::Editor) {
+                use KeyCode::*;
+                if state.bits & BACK != 0 {
+                    [(X, F5), (Y, F9), (A, Tab)]
+                        .into_iter()
+                        .find_map(|(button, key)| (down & button != 0).then_some(key))
+                } else {
+                    [
+                        (B, Escape),
+                        (START, Enter),
+                        (A, Space),
+                        (X, Delete),
+                        (Y, KeyR),
+                        (LB, KeyQ),
+                        (RB, KeyE),
+                        (LEFT_TRIGGER, KeyZ),
+                        (TRIGGER, KeyY),
+                    ]
+                    .into_iter()
+                    .find_map(|(button, key)| (down & button != 0).then_some(key))
+                    .or_else(|| turn.map(|k| MOVE[k]))
+                }
             } else if self.page().is_some() {
                 if down & (B | BACK) != 0 {
                     Some(KeyCode::Escape)

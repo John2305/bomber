@@ -68,7 +68,7 @@ fn band(bus: &mut Loop, bar: usize) {
             if step == 0 { 0.72 } else { 0.58 },
             &n,
         );
-        if !held && step == 3 && bar % 2 == 0 {
+        if !held && step == 2 && bar % 2 == 0 {
             bus.place(start + 0.32, -0.48, 0.063, &n);
         }
     }

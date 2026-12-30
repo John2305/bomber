@@ -1109,6 +1109,7 @@ fn value(s: &Session, row: Row) -> Option<Value> {
 fn label(s: &Session, row: Row) -> &str {
     let key = match row {
         Row::Start => "play",
+        Row::Editor => "editor",
         Row::League => "cup",
         Row::Options => "options",
         Row::Help => "help",
@@ -1145,6 +1146,11 @@ fn label(s: &Session, row: Row) -> &str {
 }
 
 fn map_name<'a>(s: &'a Session, id: &'a str) -> &'a str {
+    if !s.testing_map()
+        && let Some(name) = id.strip_prefix("custom_")
+    {
+        return name;
+    }
     s.language
         .get(&format!("map_{id}"))
         .map(String::as_str)
@@ -1153,7 +1159,13 @@ fn map_name<'a>(s: &'a Session, id: &'a str) -> &'a str {
 fn map_picture(draw: &mut Draw, sheet: Sheet, s: &Session, id: &str, x: f32, y: f32, w: f32) {
     if id == "random" {
         // A little stack of the available photographs.
-        for (i, name) in s.map_cards().rev().take(3).enumerate() {
+        for (i, name) in s
+            .map_cards()
+            .rev()
+            .filter(|name| *name != "mosaic" && !name.starts_with("custom_"))
+            .take(3)
+            .enumerate()
+        {
             let img = draw.skin.icon(&mut draw.images, &format!("map_{name}"));
             let k = i as f32;
             let u = x - w * (0.5 - 0.153 * k);
@@ -1184,6 +1196,11 @@ fn map_blurb(
     width: f32,
     base: f32,
 ) {
+    let id = if id.starts_with("custom_") {
+        "custom"
+    } else {
+        id
+    };
     let Some(lines) = s.language.get(&format!("blurb_{id}")) else {
         return;
     };
@@ -1341,6 +1358,9 @@ fn gallery(draw: &mut Draw, sheet: Sheet, s: &Session) {
     );
 }
 fn draw_page(draw: &mut Draw, sheet: Sheet, s: &Session, page: Page) {
+    if page == Page::Editor {
+        return;
+    }
     if page == Page::League {
         return arena::menu(draw, sheet, s);
     }
@@ -1398,7 +1418,7 @@ fn draw_page(draw: &mut Draw, sheet: Sheet, s: &Session, page: Page) {
                 place(draw, row, 0., y + 16. + 20. * i as f32, 120.);
             }
         }
-        Page::League => unreachable!(),
+        Page::League | Page::Editor => unreachable!(),
         Page::Setup => {
             draw.board(sheet, Board::Wood, -56., -132., 112., 26.);
             draw.text(sheet, &t["setup"], 0., -118.5, 13., CREAM, Side::Middle);

@@ -1,0 +1,55 @@
+model mosaic_mat0
+part main
+joint 0 0 0
+pivot 12 3 12
+size 24 3 24
+layer 0-1
+nnnnnnnnnnnnnnnnnnnnnnnn
+nnnnnnnnnnnnnnnnnnnnnnnn
+nnnnnnnnnnnnnnnnnnnnnnnn
+nnnnnnnnnnnnnnnnnnnnnnnn
+nnnnnnnnnnnnnnnnnnnnnnnn
+nnnnnnnnnnnnnnnnnnnnnnnn
+nnnnnnnnnnnnnnnnnnnnnnnn
+nnnnnnnnnnnnnnnnnnnnnnnn
+nnnnnnnnnnnnnnnnnnnnnnnn
+nnnnnnnnnnnnnnnnnnnnnnnn
+nnnnnnnnnnnnnnnnnnnnnnnn
+nnnnnnnnnnnnnnnnnnnnnnnn
+nnnnnnnnnnnnnnnnnnnnnnnn
+nnnnnnnnnnnnnnnnnnnnnnnn
+nnnnnnnnnnnnnnnnnnnnnnnn
+nnnnnnnnnnnnnnnnnnnnnnnn
+nnnnnnnnnnnnnnnnnnnnnnnn
+nnnnnnnnnnnnnnnnnnnnnnnn
+nnnnnnnnnnnnnnnnnnnnnnnn
+nnnnnnnnnnnnnnnnnnnnnnnn
+nnnnnnnnnnnnnnnnnnnnnnnn
+nnnnnnnnnnnnnnnnnnnnnnnn
+nnnnnnnnnnnnnnnnnnnnnnnn
+nnnnnnnnnnnnnnnnnnnnnnnn
+layer 2
+nnnnnnnnnnnnnnnnnnnnnnnn
+n7777777777777777777777n
+nrmrmrmrmrmrmrmrmrmrmrmn
+n7777777777777777777777n
+nrmrmrmrmrmrmrmrmrmrmrmn
+n7777777777777777777777n
+nrmrmrmrmrmrmrmrmrmrmrmn
+n7777777777777777777777n
+nrmrmrmrmrmrmrmrmrmrmrmn
+n7777777777777777777777n
+nrmrmrmrmrmrmrmrmrmrmrmn
+n7777777777777777777777n
+nrmrmrmrmrmrmrmrmrmrmrmn
+n7777777777777777777777n
+nrmrmrmrmrmrmrmrmrmrmrmn
+n7777777777777777777777n
+nrmrmrmrmrmrmrmrmrmrmrmn
+n7777777777777777777777n
+nrmrmrmrmrmrmrmrmrmrmrmn
+n7777777777777777777777n
+nrmrmrmrmrmrmrmrmrmrmrmn
+n7777777777777777777777n
+nrmrmrmrmrmrmrmrmrmrmrmn
+nnnnnnnnnnnnnnnnnnnnnnnn

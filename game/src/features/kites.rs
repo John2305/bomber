@@ -114,7 +114,16 @@ pub(super) fn draw(
             };
             let row_end = (edge.len - 1) as f32;
             // Keep the far wings below the replay badge in the tilted view.
-            let start = if edge.dir == Dir::Right { 0.58 } else { 1. };
+            let axis = 1 - edge.dir.axis();
+            let inner = [edge.at[axis] > 0, edge.at[axis] + edge.len < v.size[axis]];
+            let start = if inner[0] {
+                0.39
+            } else if edge.dir == Dir::Right {
+                0.58
+            } else {
+                1.
+            };
+            let end = if inner[1] { 0.39 } else { 1. };
             let motion = |z: f32| {
                 strings
                     .pulses
@@ -126,14 +135,26 @@ pub(super) fn draw(
             };
             let cord = |z: f32| {
                 let wave = motion(z);
-                let rise = (z - row_end).max(-z / start).max(0.);
+                let rise = ((z - row_end) / end).max(-z / start).max(0.);
+                let height = if inner[usize::from(z > 0.)] {
+                    0.30
+                } else {
+                    0.61
+                };
                 base + tangent * z
                     + normal * (0.15 * wave)
-                    + Vec3::Y * (rise * rise * 0.61 + wave.abs() * 0.059)
+                    + Vec3::Y * (rise * rise * height + wave.abs() * 0.059)
             };
             let mut one = cord(-start);
             for j in -1..=edge.len * 2 {
-                let next = cord(if j < 0 { -start * 0.5 } else { j as f32 * 0.5 });
+                let t = j as f32 * 0.5;
+                let next = cord(if j < 0 {
+                    -start * 0.5
+                } else if t > row_end {
+                    row_end + (t - row_end) * end
+                } else {
+                    t
+                });
                 let leg = next - one;
                 let rot = Quat::from_rotation_arc(tangent, leg.normalize()) * frame;
                 put(
@@ -180,7 +201,8 @@ pub(super) fn draw(
                 );
             }
             for j in 0..2 {
-                let z = if j == 0 { -start } else { row_end + 1. };
+                let z = if j == 0 { -start } else { row_end + end };
+                let scale = if inner[j as usize] { 0.53 } else { 1. };
                 let phase = v.clock * 5.7 + i as f32 * 2.1 + j as f32;
                 let bird = cord(z);
                 // A short, distinct fold when the pulse reaches this end.
@@ -189,7 +211,7 @@ pub(super) fn draw(
                 let rot = frame
                     * Quat::from_rotation_y(j as f32 * PI + 0.065 * phase.cos() + tug * 0.28)
                     * Quat::from_rotation_x(0.28 * j as f32 - 0.09 + 0.08 * phase.cos());
-                put("kite_hill_swallow", j, bird, rot, Vec3::ONE);
+                put("kite_hill_swallow", j, bird, rot, Vec3::splat(scale));
                 for k in 0..2 {
                     let wing = if k == 0 {
                         "kite_hill_port"
@@ -197,9 +219,9 @@ pub(super) fn draw(
                         "kite_hill_starboard"
                     };
                     let side = if k == 0 { -1. } else { 1. };
-                    let hinge = bird + rot * Vec3::X * side * 0.063;
+                    let hinge = bird + rot * Vec3::X * side * 0.063 * scale;
                     let tilt = rot * Quat::from_rotation_z(side * (0.31 + flap).min(1.16));
-                    put(wing, j, hinge, tilt, Vec3::ONE);
+                    put(wing, j, hinge, tilt, Vec3::splat(scale));
                 }
             }
         }

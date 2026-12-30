@@ -26,6 +26,7 @@ impl Pilot<'_> {
         };
         let rail = down.offset(start, 1);
         let middle = across.offset(rail, 2);
+        let pickup = down.offset(start, 2);
         if !r.map.features.sorting.contains(&middle)
             || here[0] != start[0]
             || distance(start, here) > 2
@@ -34,10 +35,17 @@ impl Pilot<'_> {
         {
             return None;
         }
+        // The two-throw opening needs a capacity box the first blast can reach.
+        if me.bombs < 2
+            && (r.map.layout[pickup[1] as usize].as_bytes()[pickup[0] as usize] != b'G'
+                || tile(s, pickup) == b'E' && !reach(s, r, start, me.fire).contains(&pickup))
+        {
+            return None;
+        }
         let (dir, bomb) = if me.quick_left == r.quick {
             (down, press.is_none())
         } else if me.bombs < 2 {
-            if here == down.offset(start, 2) {
+            if here == pickup {
                 (Dir::Stay, false)
             } else {
                 (down, false)

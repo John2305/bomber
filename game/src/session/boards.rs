@@ -36,6 +36,9 @@ pub fn installed(base: &Rules) -> Vec<String> {
             out.push(choice(&r))
         }
     }
+    if out.iter().any(|id| id == "mosaic") {
+        out.extend(bomber_core::workshop::installed());
+    }
     out
 }
 
@@ -92,11 +95,18 @@ impl Session {
         x = (x ^ (x >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
         x = (x ^ (x >> 27)).wrapping_mul(0x94d049bb133111eb);
         // Draw the card first so two sizes don't double its chances.
-        let count = self.map_cards().count();
+        // The random card draws published arenas. Player drawings and the
+        // generator each have their own opt-in card.
+        let regular = self
+            .map_cards()
+            .enumerate()
+            .filter_map(|(i, name)| (name != "mosaic" && !name.starts_with("custom_")).then_some(i))
+            .collect::<Vec<_>>();
+        let count = regular.len();
         let bits = x ^ (x >> 31);
         let start = (bits as usize) % count.max(1);
         for n in 0..count {
-            let i = (start + n) % count;
+            let i = regular[(start + n) % count];
             let (id, wide) = self.sizes(i).unwrap();
             let name = if bits >> 63 == 1 {
                 wide.unwrap_or(id)
@@ -121,6 +131,11 @@ impl Session {
     pub(super) fn prepare_map(&self, rules: &mut Rules) -> Result<(), String> {
         let (id, wide) = split(&self.map);
         rules.select_map(id, wide)?;
+        let id = if bomber_core::mosaic::custom_id(id) {
+            "mosaic"
+        } else {
+            id
+        };
         if rules.wide() != wide || (id != "jungle_pixel" && rules.map.theme != id) {
             return Err(format!("Unavailable board {}", self.map));
         }
@@ -189,7 +204,11 @@ mod checks {
             1,
         );
         s.maps = installed(&s.world.rules);
-        let n = s.maps.len();
+        let n = s
+            .maps
+            .iter()
+            .filter(|id| *id != "mosaic" && !id.starts_with("custom_"))
+            .count();
         s.open(Page::Setup);
         s.point(Row::Map);
         s.page_key(Enter);
@@ -206,6 +225,8 @@ mod checks {
             s.draw_map().unwrap();
             assert_eq!(s.chosen_map(), "random");
             assert!(s.maps.contains(&s.map));
+            assert_ne!(s.map, "mosaic");
+            assert!(!s.map.starts_with("custom_"));
             seen.insert(s.map.clone());
         }
         assert_eq!(seen.len(), n);

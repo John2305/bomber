@@ -136,7 +136,7 @@ fn pool() {
             for (x, z, r) in [(-3, -3, 7), (6, 5, 4)] {
                 f.fill([-12, -1, -12], [12, 0, 12], 'J', |[u, _, v]| {
                     let q = (u - x as f32).hypot(v - z as f32);
-                    (q - r as f32).abs() < 0.7 && u + v < 5.
+                    (q - r as f32).abs() < 0.7
                 });
             }
         }

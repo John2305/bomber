@@ -1,0 +1,73 @@
+style = "smooth"
+
+[ground]
+even = ["mosaic_mat0", "mosaic_mat0", "mosaic_mat2"]
+odd = ["mosaic_mat1", "mosaic_mat1", "mosaic_mat3"]
+
+[field]
+pillars = ["mosaic_die0", "mosaic_die1", "mosaic_die2"]
+boxes = ["mosaic_chest0", "mosaic_chest1", "mosaic_chest2", "mosaic_chest3"]
+straight = []
+eggs = ["mosaic_flower"]
+thorns = ["thorn_1", "thorn_2", "thorn_3"]
+thornlight = [1.0, 0.2, 0.5]
+
+[edge]
+walls = ["mosaic_ruler", "mosaic_ruler", "mosaic_clamp", "mosaic_ruler"]
+corners = ["mosaic_corner"]
+
+[outside]
+ground = ["mosaic_bench"]
+near = [
+    "", "mosaic_jade", "", "", "mosaic_pencils", "", "", "mosaic_lens",
+    "", "", "mosaic_clay", "", "", "mosaic_plum", "", "",
+]
+far = [
+    "mosaic_pencils", "", "", "", "mosaic_plum", "", "", "mosaic_clay",
+    "", "", "", "mosaic_lens", "", "", "mosaic_jade", "", "", "", "", "",
+]
+tall = ["mosaic_pencils"]
+low = "mosaic_jade"
+
+[light]
+sun = [-0.51, 0.82, 0.35]
+warm = [0.96, 0.84, 0.67]
+sky = [0.36, 0.43, 0.55]
+below = [0.23, 0.18, 0.21]
+back = [39, 27, 36]
+clouds = 0.0
+wind = 0.012
+
+[air]
+drift = ["mosaic_dust", "mosaic_curl", "mosaic_dust"]
+cheer = ["mosaic_curl", "mote_gold", "mosaic_dust", "mote_cream"]
+
+[music]
+menu = "jungle_menu"
+battle = "jungle_battle"
+tense = "jungle_tense"
+
+[stage]
+menu = [
+    { model = "mosaic_pencils", x = -4.8, z = -3.7 },
+    { model = "mosaic_lens", x = -5.1, z = -2.55, turn = 1 },
+    { model = "mosaic_chest1", x = -4.1, z = -2.9 },
+    { model = "mosaic_jade", x = -3.25, z = -3.7, turn = 3 },
+    { model = "mosaic_die1", x = 4.6, z = -3.7 },
+    { model = "mosaic_chest3", x = 5.0, z = -2.55, turn = 2 },
+    { model = "mosaic_flower", x = 3.7, z = -3.05, clip = "egg" },
+    { model = "mosaic_plum", x = 4.3, z = -1.65, turn = 1 },
+    { model = "bomb_1", x = -2.05, z = -1.35, clip = "swell" },
+    { model = "pod_1", x = 2.1, z = -1.3, clip = "swell" },
+]
+podium = [
+    { model = "mosaic_die0", x = -2.3, z = -2.4 },
+    { model = "mosaic_pencils", x = -4.9, z = -4.4 },
+    { model = "mosaic_chest2", x = -3.8, z = -4.3 },
+    { model = "mosaic_jade", x = -2.65, z = -4.55, turn = 2 },
+    { model = "mosaic_flower", x = -1.6, z = -4.25, clip = "egg" },
+    { model = "mosaic_lens", x = 0.0, z = -3.8 },
+    { model = "mosaic_chest0", x = 1.45, z = -4.35, turn = 1 },
+    { model = "mosaic_chest1", x = 2.5, z = -4.45 },
+    { model = "mosaic_pencils", x = 4.0, z = -4.15, turn = 3 },
+]

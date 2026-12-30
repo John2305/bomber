@@ -65,7 +65,8 @@ impl Language {
             ("qualities", 3),
             ("actions", 5),
         ] {
-            if out[key].split('|').filter(|w| !w.trim().is_empty()).count() != count {
+            let mut fields = out[key].split('|');
+            if fields.clone().count() != count || fields.any(|w| w.trim().is_empty()) {
                 let stock: Labels = toml::from_str(self.builtin()).unwrap();
                 out.insert(key.into(), stock[key].clone());
             }
@@ -99,6 +100,23 @@ impl Language {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn editable_lists_keep_exactly_one_label_per_slot() {
+        let stock: Labels = toml::from_str(Language::Zh.builtin()).unwrap();
+        let local = Labels::from([
+            ("characters".into(), "A|B|".into()),
+            ("actions".into(), "Up|Left|Down|Right|Drop|".into()),
+            ("side".into(), "Left|  |Right".into()),
+            ("qualities".into(), "Low| |High".into()),
+        ]);
+        let labels = Language::Zh.labels(&local);
+        for key in local.keys() {
+            assert_eq!(labels[key], stock[key]);
+        }
+        let custom = Labels::from([("characters".into(), "A|B".into())]);
+        assert_eq!(Language::Zh.labels(&custom)["characters"], "A|B");
+    }
+
     #[test]
     fn complete_dictionaries_and_stock_glyphs() {
         let base: Labels = toml::from_str(Language::Zh.builtin()).unwrap();

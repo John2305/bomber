@@ -20,16 +20,21 @@ What makes it its own game:
   ahead, about as far from you as from the other player. Stand there and what is inside is yours, unless there is fire.
 - **Computer players are separate programs.** They get what a person sees on the screen and answer with key presses,
   over a small text protocol. Write one in any language.
+- **Draw your own maps.** The workshop fills in the other half for you, marks what would not work and lets you try the map
+  at once. A map is one small file, ready to send to a friend.
 - **An arena for them.** Three to eight seats, round robin or knockout, one map after another, the standings beside the
   board. Every round is kept and can be watched again.
 
-There are ten maps, each with a trick of its own. In the night post office two bombs
+There are thirteen maps, each with a trick of its own. In the night post office two bombs
 thrown over the same counter carry the second one a whole row further. In the billiard hall a kicked bomb follows the
 curved rails around the corner. In the porcelain baths a curtain of water stops the fire, while people and bombs go
 through. In the shadow theatre small screens stop the fire as well, and every time they do, they swing round and guard
 the other way. The letterpress is a dungeon set in metal type: I is a pillar, X a box, O a bomb and a red ! means run. At
 the low tide docks nobody and nothing gets across the water. On kite hill thin cords stop a rolling bomb, and you throw over
-them. The rainy rooftops come as a small court and as a long street.
+them. The rainy rooftops come as a small court and as a long street. Three maps were drawn in the workshop of the game: Paper
+Pinwheel with its four bent ponds, Cloud Steps with water that stops the fire and screens that turn, and Shuttle Bridge
+with three ways across. Random mosaic is a board nobody has seen: a new one for every round, in three sizes, with up to
+three tricks from the other maps.
 BOMBER is a working title.
 
 | | |
@@ -52,10 +57,14 @@ BOMBER is a working title.
 | Rainy Rooftops: the long street | And the small court |
 | ![A tournament](docs/images/arena.jpg) | ![The standings](docs/images/standings.jpg) |
 | The arena: four computer players, six matches | The standings after three of them |
+| ![Random mosaic](docs/images/mosaic.jpg) | ![Paper Pinwheel](docs/images/pinwheel.jpg) |
+| Random mosaic: four rounds, four boards | Paper Pinwheel: the gold box always holds something |
+| ![Cloud Steps](docs/images/cloudstep.jpg) | ![Shuttle Bridge](docs/images/shuttle.jpg) |
+| Cloud Steps: the screens turn when they stop the fire | Shuttle Bridge: throw twice at an envelope and the second bomb hops on |
 
 ## Running it (Windows)
 
-Download `BOMBER-v0.8.0-windows.zip` from the [Releases page](../../releases), unzip it and double-click
+Download `BOMBER-v0.9.0-windows.zip` from the [Releases page](../../releases), unzip it and double-click
 `bomber-game.exe`. On the title press Enter twice to start a match against the computer. To play with a friend, change
 the right player from Basic bot to Keyboard in the match setup. The game speaks English, Chinese and Japanese and starts in
 the language of your Windows.
@@ -91,12 +100,21 @@ Alone at the keyboard you may use either set. All of them can be changed under S
 The number of rounds, the time, the fuse, a shrinking field and the falling eggs can be changed before a match. All other numbers are in
 [config/rules.toml](config/rules.toml), F5 reads the file again during a match.
 
+## Draw your own map
+
+![The map workshop](docs/images/workshop.jpg)
+
+Open Map workshop on the title. Pick a brush on the left and paint with the mouse or with Space. The opposite half fills
+itself in, so the board is the same for both players. What would not work is marked in red, a start without a way out for
+example. Enter tries the map at once, F5 saves it as a small file in the folder `maps`. Send that file to a friend: put
+into the `maps` folder over there, it is among the maps after the next start. [More about it](docs/maps.md#drawing-a-board).
+
 ## Write your own computer player
 
 Put a program and a [bot.toml](bots/basic/bot.toml) into a folder under `bots/` and it shows up in the menu. Fifteen
 times a second it gets a line of JSON with the board and sends one back with a direction and the bomb key. Its answer
 counts eight ticks later, a little more than a tenth of a second. The [protocol](docs/bot-protocol.md) is short, and the
-[example player](bot-basic/src/main.rs) shows all of it.
+[example player](bot-basic/src/main.rs) shows all of it. [Scout](bots/scout/main.py) is a small one in Python.
 
 `bomber-runner.exe` plays hundreds of rounds without a picture and counts who won and how:
 

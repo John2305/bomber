@@ -196,6 +196,12 @@ impl Rules {
 
     /// Replace only the board. Keep menu settings, physics and timing intact.
     pub fn select_map(&mut self, id: &str, wide: bool) -> Result<(), String> {
+        if id == "mosaic" {
+            return self.select_mosaic(0);
+        }
+        if id.starts_with("custom_") {
+            return self.apply_blueprint(id, &workshop::load(id)?);
+        }
         let id = if id == "jungle_pixel" { "jungle" } else { id };
         if id.is_empty()
             || !id

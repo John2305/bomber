@@ -27,6 +27,7 @@ mod chains;
 pub(crate) mod league;
 mod pads;
 mod preferences;
+mod workshop;
 
 pub use crate::input::pad_port::Sample as PadSample;
 
@@ -73,6 +74,7 @@ pub enum Cue {
     Confirm,
     Back,
     Reserved,
+    Editor(&'static str),
     /// Numbers of the countdown, 0 to start.
     Count(u8),
 }
@@ -146,6 +148,8 @@ pub struct Session {
     pub keys: Keyboard,
     pads: pads::Pads,
     pub(crate) league: league::League,
+    pub editor: crate::features::editor::Editor,
+    trial: Option<Box<workshop::Previous>>,
     // Rules as last read from the file, to tell them from menu choices.
     base: Rules,
     seed: u64,
@@ -275,6 +279,8 @@ impl Session {
             keys: Keyboard::default(),
             pads: pads::Pads::default(),
             league: league::League::default(),
+            editor: Default::default(),
+            trial: None,
             record: Replay::new(seed, &r),
             store: None,
             base: r,
@@ -346,15 +352,30 @@ impl Session {
         self.reset();
     }
     pub(crate) fn store_settings(&self) {
-        if self.store.is_some()
+        if !self.testing_map()
+            && self.store.is_some()
             && let Err(e) = self.settings.save(Path::new(SETTINGS))
         {
             report(&format!("{SETTINGS} not saved: {e}"))
         }
     }
-    fn new_round(&mut self, r: Rules, reset: bool) {
+    fn new_round(&mut self, mut r: Rules, reset: bool) {
+        if let Err(e) = r.prepare_round(self.seed) {
+            report(&e);
+            if self.league.active() {
+                self.return_league();
+            } else {
+                self.to_menu();
+            }
+            self.error = Some("error");
+            return;
+        }
         self.prior_tally.clone_from(&self.tally);
-        if reset {
+        // A fresh drawing needs a fresh greeting with the actual geometry.
+        if reset || r.map_id() == "mosaic" {
+            if let Some(host) = &mut self.host {
+                host.get_mut().unwrap().close(&self.world.rules);
+            }
             self.host = None;
             let drivers = self
                 .input
@@ -408,6 +429,9 @@ impl Session {
             host.get_mut().unwrap().close(&self.world.rules)
         }
         self.host = None;
+        if self.testing_map() {
+            return self.return_editor();
+        }
         let was_replay = self.playback;
         let r = if self.playback {
             self.random_map = false;
@@ -555,7 +579,8 @@ impl Session {
             if self.league.active() {
                 self.league
                     .save_round(&self.record, r, self.rotation, host.round);
-            } else if let Some(root) = &self.store
+            } else if self.trial.is_none()
+                && let Some(root) = &self.store
                 && let Err(e) = self.record.save(root, r, self.rotation, host.round)
             {
                 report(&format!("Replay not saved: {e}"))
@@ -574,7 +599,7 @@ impl Session {
                     return;
                 }
             }
-            if done {
+            if done || self.trial.is_some() {
                 self.phase = Phase::Over;
                 self.winner = host.winner(r);
                 host.close(r);
@@ -744,6 +769,8 @@ impl Session {
         }
         if key == F5
             && !self.playback
+            && !self.testing_map()
+            && self.page() != Some(Page::Editor)
             && self.phase != Phase::Over
             && !self.league.active()
             && self.page() != Some(Page::League)
@@ -798,10 +825,23 @@ pub fn update(
     mut happenings: MessageWriter<Happening>,
     mut cues: MessageWriter<Cue>,
     mut even: Local<Even>,
+    mouse: Option<Res<ButtonInput<MouseButton>>>,
     window: Query<&Window, With<bevy::window::PrimaryWindow>>,
 ) {
     if let Ok(w) = window.single() {
         s.poll_pads(w.focused, time.elapsed_secs_f64());
+        if w.focused
+            && s.page() == Some(Page::Editor)
+            && let Some(mouse) = mouse.as_deref()
+            && (mouse.just_pressed(MouseButton::Left) || mouse.just_pressed(MouseButton::Right))
+            && let Some(at) = w.cursor_position()
+        {
+            s.editor_pointer(
+                at.to_array(),
+                [w.width(), w.height()],
+                mouse.just_pressed(MouseButton::Right),
+            );
+        }
     }
     s.input_frame(
         focus.read().last().map(|e| e.focused),

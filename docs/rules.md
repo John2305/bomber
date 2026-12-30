@@ -60,6 +60,8 @@ One press requests one charge in the current cell, before movement. A failed req
 
 **Wet roofs.** Both sizes of `rooftops` have two clear lanes. A chimney is a normal pillar. Puddles and spray are visual effects. Movement speed, blast range, fuse length and throwing distance stay the same on wet and dry cells. The ordinary default board remains the 13 by 11 jungle.
 
+**Mosaic.** A [seeded drawing](maps.md#mosaic-workshop) can mix a sorting lane, a bend, a curtain, type tracks, a hinged panel and a kite cord. Terrain and all mechanisms have half-turn symmetry. The drawing fixes the crate positions before the round. Pickup shuffles and the delivery clock still use the gameplay seed. Walking crosses every seam. A roll chooses its direction in the current groove before checking the outgoing edge for a cord. Fire tests both curtains and the current positions of the panels.
+
 ## Fire and round resolution
 
 All charges due together trace full crosses against the same map. Walls, pillars and thorns exclude their cells. Boxes, exposed upgrades and grounded charges include their cell and stop the ray. An exposed upgrade burns. An ignited charge has at most three ticks left. Fire lasts 18 ticks including ignition. A burning box stays solid and reveals its contents after the last overlapping fire expires. Any ordinary fire kills at the center cell, including the owner's. Quick fire can start a lethal chain.

@@ -99,6 +99,12 @@ On `kite_hill`, `rules.map.features.lines` uses the same `at`, `dir`, `len` geom
 
 On `rooftops`, read `rules.width`, `rules.height` and `rules.map.layout` at the start of each round. The same ID covers 11 by 9 and 17 by 9. Rows consisting entirely of `_` start clear. Use the live grid and charge motion for subsequent predictions. Rain reflections require no extra event or feature state.
 
+On [Mosaic](maps.md#mosaic-workshop), `rules.map.id` is `mosaic` on all three sizes. The board may combine several mechanisms. Read all entries in `rules.map.features` independently. Public terrain and the full starting layout arrive in `hello`. Dynamic panel poses arrive in `state.features.screens` in the same order as the hinges. Use the live `grid` for destroyed crates and walls. A `G` starts as an `E` in the grid.
+
+[Workshop drawings](maps.md#drawing-a-board) use the same messages. Identifiers start with `custom_`. A drawing can combine any number of supported mechanisms. A playtest uses `custom_preview`. Always read the current geometry from `hello`, even if a filename or preview ID looks familiar.
+
+If the rules or geometry change between rounds, the host starts a fresh process and sends another `hello`. An unchanged board can reuse the process. Always accept a first `round` with an existing score or a round number greater than one. The host owns the score and the starting rotation.
+
 ## Timing and results
 
 Live play advances without waiting. At the effective tick, a missing reply counts as late. The previous movement continues without a press. The late response is ignored, and new observations are withheld while the old one is outstanding. When only bots play on the display, the round waits for each decision until its deadline while rendering continues.
@@ -115,3 +121,31 @@ A crash forfeits the round. The host restarts that seat next round. Three crashe
 ```
 
 Round reasons are survival, draw, time and forfeit. A null winner means no winner. A fixed round budget can also end a series before the win target. Exit on match_end or end of input.
+
+## Try a Python player
+
+[Scout](../bots/scout/main.py) uses only the standard library. With Python 3.9 or later
+on PATH, run this in a game folder containing the runner and the Basic player.
+
+```powershell
+.\bomber-runner.exe --left Scout --right Basic --rounds 2 --seed 1 --out scout-replays
+```
+
+If you started with a Windows package that lacks Scout, copy the whole
+[scout folder](../bots/scout/) into `bots/`. The [manifest](../bots/scout/bot.toml)
+uses a single array for the program and its arguments. If your interpreter is
+`python3`, change just the first entry. The game only needs Python when you
+choose this opponent.
+
+Scout looks for a short escape route before it places a bomb. It treats
+a blast as a stationary cross, so kicks, moving obstacles and chain reactions
+can fool it. Even harmless fire can ignite a real bomb.
+
+The `pending` array describes inputs already sent. With the default timing,
+at tick 404 it can contain the inputs for ticks 404 and 408. A reply to this
+observation is for tick 412. The player may move to another cell before
+that press lands. Here are two queued inputs.
+
+```json
+{"pending":[{"tick":404,"move":"left","alt":null,"bomb":true},{"tick":408,"move":"right","alt":null,"bomb":false}]}
+```

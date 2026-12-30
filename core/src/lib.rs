@@ -1,6 +1,7 @@
 //! Fixed-step simulation. Internal decisions use only integers and ordered lists.
 use serde::{Deserialize, Serialize};
 
+pub mod access;
 mod arena;
 mod blast;
 mod curtains;
@@ -14,13 +15,16 @@ mod letterpress;
 pub use letterpress::Letterpress;
 mod maps;
 pub use maps::{FeatureState, Features, Map};
+pub mod mosaic;
 mod motion;
+pub mod paint;
 mod rooftops;
 mod screens;
 pub use screens::{Screen, ScreenPose};
 #[cfg(test)]
 mod tests;
 mod water;
+pub mod workshop;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Rules {
@@ -93,17 +97,38 @@ impl Rules {
             Err(e) => return Err(e.to_string()),
         };
         let mut r: Self = toml::from_str(&text).map_err(|e| e.to_string())?;
+        // Report timing and movement errors against the rules file, not the map.
+        r.check_motion_and_timing()?;
         r.select_map("jungle", false)?;
         Ok(r)
     }
+    fn check_motion_and_timing(&self) -> Result<(), String> {
+        if self.act_delay == 0 || self.act_delay.checked_mul(2).is_none() {
+            return Err("act_delay must be between 1 and 2147483647".into());
+        }
+        if self.tick_rate == 0 || self.decide_every == 0 {
+            return Err("tick_rate and decide_every must be positive".into());
+        }
+        if self.speed <= 0 || self.speed_gain < 0 || self.speed_limit < 0 {
+            return Err("speed must be positive, speed_gain and speed_limit nonnegative".into());
+        }
+        // Turning uses squared speed and movement checks the next cell.
+        let fastest = self
+            .speed_gain
+            .checked_mul(self.speed_limit)
+            .and_then(|bonus| self.speed.checked_add(bonus));
+        if fastest.is_none_or(|v| v >= self.unit || v.checked_mul(v).is_none()) {
+            return Err("speed plus upgrades must stay below unit and at most 46340".into());
+        }
+        Ok(())
+    }
+
     pub fn validate(&self) -> Result<(), String> {
         let r = self;
+        r.check_motion_and_timing()?;
         if r.unit < 2
             || r.unit % 2 != 0
-            || r.speed <= 0
             || r.stride <= 0
-            || r.tick_rate == 0
-            || r.decide_every == 0
             || r.throw == 0
             || r.bounce == 0
             || r.spawns.len() != r.teams.len()
@@ -517,4 +542,22 @@ impl World {
             self.eggs.clear();
         }
     }
+}
+
+#[test]
+fn reject_unusable_bot_timing_and_movement_settings() {
+    let mut r = Rules::default();
+    for delay in [0, 1 << 31] {
+        r.act_delay = delay;
+        assert!(r.validate().unwrap_err().contains("act_delay"));
+    }
+    r.act_delay = 1;
+    r.validate().unwrap();
+    for speed in [0, 20_000, 50_000, i32::MAX] {
+        r.speed = speed;
+        assert!(r.validate().unwrap_err().contains("speed"));
+    }
+    r.speed = 1;
+    r.speed_gain = i32::MAX;
+    assert!(r.validate().unwrap_err().contains("speed"));
 }

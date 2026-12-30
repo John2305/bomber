@@ -2,15 +2,18 @@
 use bevy::prelude::*;
 
 mod curtains;
+pub mod editor;
 mod grooves;
 mod kites;
 mod letterpress;
 mod post_office;
 mod rooftops;
 mod screens;
+mod shared;
 mod water;
 
 pub fn install(app: &mut App) {
+    app.add_systems(Startup, shared::install);
     app.add_systems(Update, curtains::draw.in_set(crate::MapFeatures));
     app.add_systems(Update, post_office::draw.in_set(crate::MapFeatures));
     app.add_systems(Update, grooves::draw.in_set(crate::MapFeatures));

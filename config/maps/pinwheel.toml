@@ -1,0 +1,28 @@
+theme = "pinwheel"
+
+[[boards]]
+layout = [
+  "__++_+_++__",
+  "___#_~~_#+_",
+  "_#+_+~___+_",
+  "++~_+_+_+#_",
+  "_+~~_E_~~+_",
+  "_#+_+_+_~++",
+  "_+___~+_+#_",
+  "_+#_~~_#___",
+  "__++_+_++__",
+]
+boxes = 30
+egg_pairs = 0
+egg_zone = [0, 0, 10, 8]
+per_half = [3, 3, 2]
+
+[[boards.features.screens]]
+pillar = [8, 1]
+at = [7, 2]
+dir = "up"
+
+[[boards.features.screens]]
+pillar = [2, 7]
+at = [3, 6]
+dir = "down"

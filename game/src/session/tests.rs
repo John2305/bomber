@@ -15,6 +15,8 @@ mod handling;
 mod pad_tests;
 #[path = "rhythm.rs"]
 mod rhythm;
+#[path = "workshop_tests.rs"]
+mod workshop_tests;
 
 struct Dice(u64);
 impl Dice {

@@ -4,6 +4,7 @@ use crate::{
     scene::{Look, Props, Roster},
     session::Phase,
     shade::Glow,
+    theme::Theme,
     view::{Happening, Snapshot, heading},
 };
 use bevy::prelude::*;
@@ -18,6 +19,7 @@ pub(super) struct Jets {
 
 pub(super) fn draw(
     view: Res<Snapshot>,
+    theme: Res<Theme>,
     mut props: Props,
     mut events: MessageReader<Happening>,
     mut glow: ResMut<Glow>,
@@ -76,6 +78,13 @@ pub(super) fn draw(
                     let offset = if n == 0 { -0.43 } else { 0.43 };
                     add("bathhouse_jet", base + turn * Vec3::Z * offset, Vec3::ONE);
                 }
+                if edge.len == 1 {
+                    pieces.push((
+                        (view.round, i, -1, "bathhouse_jet"),
+                        Transform::from_translation(base + turn * Vec3::Z * 0.43)
+                            .with_rotation(turn),
+                    ));
+                }
                 if lift > 0. {
                     glow.lamp(
                         base.xz(),
@@ -86,6 +95,8 @@ pub(super) fn draw(
                 }
             }
         }
+    }
+    if view.phase != Phase::Menu && theme.id == "bathhouse" && !view.features.curtains.is_empty() {
         let [w, h] = view.size;
         for (i, p) in [
             [1, -2],

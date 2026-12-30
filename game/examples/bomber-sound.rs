@@ -11,6 +11,8 @@ mod effects;
 mod kite_hill;
 #[path = "../../tools/sound/letterpress.rs"]
 mod letterpress;
+#[path = "../../tools/sound/mosaic.rs"]
+mod mosaic;
 #[path = "../../tools/sound/music.rs"]
 mod music;
 #[path = "../../tools/sound/post_office.rs"]
@@ -21,6 +23,8 @@ mod rooftops;
 mod shadow_theatre;
 #[path = "../../tools/sound/synth.rs"]
 mod synth;
+#[path = "../../tools/sound/workshop.rs"]
+mod workshop;
 use bomber_game::{
     menu::Page,
     session::{Even, Session},
@@ -157,7 +161,18 @@ fn main() {
     let args = std::env::args().collect::<Vec<_>>();
     match args.get(1).map(|s| s.as_str()) {
         Some("monitor") if args.len() == 3 => monitor(Path::new(&args[2])),
-        Some("render") => {
+        Some("mosaic") if args.len() == 2 => {
+            let dir = Path::new("assets/sound");
+            std::fs::create_dir_all(dir).unwrap();
+            mosaic::render(dir);
+            workshop::render(dir);
+        }
+        Some("cue_hall") if args.len() == 2 => {
+            let dir = Path::new("assets/sound");
+            std::fs::create_dir_all(dir).unwrap();
+            cue_hall::render(dir);
+        }
+        Some("render") if args.len() == 2 => {
             let dir = Path::new("assets/sound");
             std::fs::create_dir_all(dir).unwrap();
             effects::render(dir);
@@ -170,12 +185,16 @@ fn main() {
             bathhouse::render(dir);
             letterpress::render(dir);
             shadow_theatre::render(dir);
+            mosaic::render(dir);
+            workshop::render(dir);
         }
-        Some("mix") if args.len() >= 4 => mix(
+        Some("mix") if (4..=5).contains(&args.len()) => mix(
             Path::new(&args[2]),
             Path::new(&args[3]),
             args.get(4).map(|s| s.parse().unwrap()),
         ),
-        _ => panic!("bomber-sound render | mix REPLAY OUTPUT.wav [seconds] | monitor OUTPUT.wav"),
+        _ => panic!(
+            "bomber-sound render | mosaic | cue_hall | mix REPLAY OUTPUT.wav [seconds] | monitor OUTPUT.wav"
+        ),
     }
 }

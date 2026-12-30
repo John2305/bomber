@@ -24,7 +24,11 @@ impl Pilot<'_> {
         let rail = along.offset(start, 2);
         let spot = across.offset(rail, 1);
         let corner = across.offset(rail, 2);
-        if r.map.features.exit(corner, across) != along
+        let features = &r.map.features;
+        if features.exit(spot, across) != across
+            || features.line(spot, across)
+            || features.exit(corner, across) != along
+            || features.line(corner, along)
             || [rail, spot, corner].iter().any(|&p| tile(s, p) != b'.')
         {
             return None;

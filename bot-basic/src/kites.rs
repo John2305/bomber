@@ -33,9 +33,16 @@ impl Pilot<'_> {
                 continue;
             }
             let end = across.offset(foot, 3);
+            let target = across.offset(foot, 5);
             if !r.map.features.line(end, across)
                 || (0..=4).any(|n| tile(s, across.offset(foot, n)) != b'.')
-                || tile(s, across.offset(foot, 5)) != b'+'
+                || tile(s, target) != b'+'
+                || (1..=3).any(|n| {
+                    let p = across.offset(foot, n);
+                    r.map.features.exit(p, across) != across
+                        || (p != end && r.map.features.line(p, across))
+                })
+                || !reach(s, r, end, me.fire).contains(&target)
             {
                 return None;
             }

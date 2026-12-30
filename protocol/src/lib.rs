@@ -216,6 +216,31 @@ impl State {
     }
 }
 
+#[test]
+fn generated_boards_expose_the_complete_public_state() {
+    let mut r = Rules::default();
+    for seed in 0..64 {
+        r.select_mosaic(seed).unwrap();
+        let w = World::new(r.clone(), seed, 0);
+        let line = serde_json::json!({"type":"hello","protocol":1,"rules":r});
+        let FromHost::Hello { rules } = serde_json::from_value(line).unwrap() else {
+            panic!()
+        };
+        assert_eq!(rules.map, r.map);
+        for seat in 0..2 {
+            let s = State::read(&w, seat, vec![], vec![]);
+            assert_eq!(s.features, Some(r.map.features.state()));
+            assert_eq!(s.grid.len(), r.height as usize);
+            for (y, row) in s.grid.iter().enumerate() {
+                assert_eq!(row.len(), r.width as usize);
+                for (x, c) in row.chars().enumerate() {
+                    let t = w.tile([x as i32, y as i32]);
+                    assert_eq!(c, if t == Tile::Wall { '~' } else { t.glyph() });
+                }
+            }
+        }
+    }
+}
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Act {
     pub tick: u32,

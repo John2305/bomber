@@ -73,7 +73,7 @@ impl Session {
         }
     }
     pub(crate) fn remember(&mut self) {
-        if !self.playback {
+        if !self.playback && !self.testing_map() {
             let r = &self.world.rules;
             self.settings.last = MatchOptions {
                 board: self.chosen_map().to_owned(),

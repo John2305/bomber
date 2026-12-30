@@ -238,7 +238,7 @@ pub(super) fn menu(d: &mut Draw, h: Sheet, s: &Session) {
                     } else {
                         t["cup_damaged"].to_string()
                     };
-                    let title = format!("{}    ·    {}", utc(&shelf.id), info);
+                    let title = format!("{}    ·    {}", archive_time(&shelf.id), info);
                     d.row(
                         h,
                         &title,
@@ -256,26 +256,84 @@ pub(super) fn menu(d: &mut Draw, h: Sheet, s: &Session) {
     }
 }
 
-// Unix milliseconds to UTC. March is the first month in each 400-year era.
-fn utc(id: &str) -> String {
-    let Some(seconds) = id.parse::<i64>().ok().map(|t| t / 1000) else {
+// Keep the archive key in Unix milliseconds. Only the displayed date is local.
+fn archive_time(id: &str) -> String {
+    let Some(utc) = ArchiveTime::utc(id) else {
         return String::new();
     };
-    let day = seconds / 86400 + 719468;
-    let era = day / 146097;
-    let d = day % 146097;
-    let y = (d - d / 1460 + d / 36524 - d / 146096) / 365;
-    let q = d - (365 * y + y / 4 - y / 100);
-    let p = (5 * q + 2) / 153;
-    let month = (p + 2) % 12 + 1;
-    let year = y + era * 400 + i64::from(month <= 2);
-    format!(
-        "{year:04}-{month:02}-{:02}   {:02}:{:02}:{:02}",
-        q - (153 * p + 2) / 5 + 1,
-        seconds / 3600 % 24,
-        seconds / 60 % 60,
-        seconds % 60
-    )
+    #[cfg(windows)]
+    if let Some(local) = utc.local() {
+        return local.text();
+    }
+    format!("{} UTC", utc.text())
+}
+
+// Field order and widths match Win32 SYSTEMTIME.
+#[repr(C)]
+#[derive(Default)]
+struct ArchiveTime {
+    year: u16,
+    month: u16,
+    weekday: u16,
+    day: u16,
+    hour: u16,
+    minute: u16,
+    second: u16,
+    millis: u16,
+}
+
+impl ArchiveTime {
+    fn utc(id: &str) -> Option<Self> {
+        let millis = id.parse::<u64>().ok()?;
+        let seconds = millis / 1000;
+        let days = seconds / 86400;
+        // March is the first month in each 400-year era.
+        let day = days + 719468;
+        let era = day / 146097;
+        let d = day % 146097;
+        let y = (d - d / 1460 + d / 36524 - d / 146096) / 365;
+        let q = d - (365 * y + y / 4 - y / 100);
+        let p = (5 * q + 2) / 153;
+        let month = (p + 2) % 12 + 1;
+        let year = y + era * 400 + u64::from(month <= 2);
+        if year > 9999 {
+            return None;
+        }
+        Some(Self {
+            year: year as u16,
+            month: month as u16,
+            weekday: ((days + 4) % 7) as u16,
+            day: (q - (153 * p + 2) / 5 + 1) as u16,
+            hour: (seconds / 3600 % 24) as u16,
+            minute: (seconds / 60 % 60) as u16,
+            second: (seconds % 60) as u16,
+            millis: (millis % 1000) as u16,
+        })
+    }
+
+    #[cfg(windows)]
+    fn local(&self) -> Option<Self> {
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn SystemTimeToTzSpecificLocalTimeEx(
+                zone: *const std::ffi::c_void,
+                utc: *const ArchiveTime,
+                local: *mut ArchiveTime,
+            ) -> i32;
+        }
+        let mut local = Self::default();
+        // SAFETY: A null zone selects the machine's dynamic rules for the
+        // saved instant. Both SYSTEMTIME buffers are valid and distinct.
+        let ok = unsafe { SystemTimeToTzSpecificLocalTimeEx(std::ptr::null(), self, &mut local) };
+        (ok != 0).then_some(local)
+    }
+
+    fn text(&self) -> String {
+        format!(
+            "{:04}-{:02}-{:02}   {:02}:{:02}:{:02}",
+            self.year, self.month, self.day, self.hour, self.minute, self.second
+        )
+    }
 }
 
 fn table(d: &mut Draw, h: Sheet, s: &Session, season: &Season, at: usize) {
@@ -645,9 +703,31 @@ pub(super) fn sides(
 
 #[cfg(test)]
 mod tests {
+    use super::{ArchiveTime, archive_time};
+
     #[test]
-    fn archive_clock_uses_a_single_time_zone() {
-        assert_eq!(super::utc("0"), "1970-01-01   00:00:00");
-        assert_eq!(super::utc("951782400000"), "2000-02-29   00:00:00");
+    fn archive_clock_reads_unix_milliseconds() {
+        let epoch = ArchiveTime::utc("0").unwrap();
+        assert_eq!(epoch.text(), "1970-01-01   00:00:00");
+        assert_eq!(epoch.weekday, 4);
+        let leap = ArchiveTime::utc("951782400789").unwrap();
+        assert_eq!(leap.text(), "2000-02-29   00:00:00");
+        assert_eq!(leap.millis, 789);
+        assert_eq!(archive_time("invalid"), "");
+        assert_eq!(archive_time(&u64::MAX.to_string()), "");
+    }
+
+    #[test]
+    fn archive_clock_distinguishes_local_time_from_utc_fallback() {
+        let stamp = archive_time("951827696789");
+        #[cfg(windows)]
+        {
+            // The date may cross midnight in either direction.
+            assert!(stamp.starts_with("2000-"));
+            assert!(stamp.ends_with(":56"));
+            assert_eq!(stamp.len(), "2000-02-29   12:34:56".len());
+        }
+        #[cfg(not(windows))]
+        assert_eq!(stamp, "2000-02-29   12:34:56 UTC");
     }
 }

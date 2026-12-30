@@ -167,6 +167,44 @@ fn a_new_round_keeps_the_process() {
     assert_eq!((seat.stats.invalid, seat.stats.crashes), (0, 0));
 }
 #[test]
+fn new_geometry_gets_a_fresh_handshake_while_scores_survive() {
+    let (mut host, w) = versus("peer_steady", Mode::Offline);
+    wait(&mut host, &w);
+    let mut r = w.rules.clone();
+    host.score[1] = 2;
+    for seed in 1..=5 {
+        r.select_mosaic(seed).unwrap();
+        host.begin(&r);
+        assert_eq!(host.announced.as_ref(), Some(&r));
+        let w = World::new(r.clone(), seed, 0);
+        wait(&mut host, &w);
+        assert_eq!(host.seats[0].note, "1");
+        assert_eq!(host.seats[0].stats.crashes, 0);
+        assert_eq!(host.score, [0, 2]);
+        assert_eq!(host.round, seed as u32 + 1);
+    }
+}
+
+#[test]
+fn drawings_restore_independent_of_round_seed_and_check_the_digest() {
+    let root = std::path::PathBuf::from("logs/test-drawing");
+    let mut r = Rules::default();
+    for seed in 0..24 {
+        r.select_mosaic(seed).unwrap();
+        let tape = replay::Replay::new(3, &r);
+        let path = tape.save(&root, &r, 1, seed as u32).unwrap();
+        let mut restored = Rules::default();
+        let (read, side) = replay::Replay::read(&path, &mut restored).unwrap();
+        assert_eq!(side, 1);
+        assert_eq!(read.seed, 3);
+        assert_eq!(r, restored);
+        restored.fuse += 1;
+        restored.speed += 1;
+        assert!(replay::Replay::read(&path, &mut restored).is_err());
+    }
+    std::fs::remove_dir_all(root).unwrap();
+}
+#[test]
 fn live_play_starts_when_the_bot_is_ready() {
     let (mut host, w) = versus("peer_slow", Mode::Live);
     let start = Instant::now();

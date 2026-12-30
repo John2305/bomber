@@ -6,7 +6,7 @@ use crate::{
     view::{Flight, Snapshot, heading, middle},
 };
 use bevy::prelude::*;
-use bomber_core::{Dir, Point};
+use bomber_core::{Dir, Point, Tile};
 
 pub(super) fn draw(
     view: Res<Snapshot>,
@@ -42,7 +42,15 @@ pub(super) fn draw(
                     .map(|h| h.at[d.axis()] - g.at[d.axis()])
                     .filter(|&n| n > 0)
                     .min();
-                if let Some(len) = pair {
+                if let Some(len) = pair
+                    && (1..len).all(|i| {
+                        let at = d.offset(g.at, i);
+                        !view.tiles.iter().any(|&(p, t)| p == at && t != Tile::Floor)
+                            && !view.features.line(at, d)
+                            && !view.features.line(at, d.opposite())
+                            && !view.features.grooves.iter().any(|g| g.at == at)
+                    })
+                {
                     for i in 1..len {
                         pieces.push((
                             view.round,

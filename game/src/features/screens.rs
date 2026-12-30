@@ -4,6 +4,7 @@ use crate::{
     scene::{Look, PITCH, Props, Roster},
     session::Phase,
     shade::Glow,
+    theme::Theme,
     view::{Flight, Pose, Snapshot, heading},
 };
 use bevy::prelude::*;
@@ -36,6 +37,7 @@ fn clearance(offset: Vec2, arm: Vec2) -> f32 {
 
 pub(super) fn draw(
     v: Res<Snapshot>,
+    theme: Res<Theme>,
     mut props: Props,
     mut glow: ResMut<Glow>,
     mut stage: Local<Stage>,
@@ -127,6 +129,8 @@ pub(super) fn draw(
                 );
             }
         }
+    }
+    if v.phase != Phase::Menu && theme.id == "shadow_theatre" && !screens.is_empty() {
         // Four backlit scenes in the wings, beyond the playing surface.
         let [w, h] = v.size;
         for (i, (p, name)) in [

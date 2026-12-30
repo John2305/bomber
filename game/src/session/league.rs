@@ -545,7 +545,9 @@ impl Session {
     }
 
     pub(super) fn end_screen(&mut self) {
-        if self.league.active() {
+        if self.testing_map() {
+            self.to_menu()
+        } else if self.league.active() {
             self.return_league()
         } else {
             self.open(Page::Result)

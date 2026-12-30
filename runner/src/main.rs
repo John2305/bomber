@@ -1,3 +1,5 @@
+mod cli;
+
 use bomber_core::{EventKind, Rules, World};
 use bomber_protocol::{
     Bot, discover,
@@ -15,6 +17,7 @@ struct Options {
     sides: Vec<Option<Bot>>,
     seed: u64,
     rounds: Option<u32>,
+    layout_rounds: Option<u32>,
     matches: u32,
     jobs: u32,
     mode: Mode,
@@ -64,10 +67,63 @@ fn verify(path: &Path, r: &Rules) -> io::Result<World> {
     let mut rules = r.clone();
     let (replay, rotation) = Replay::read(path, &mut rules)?;
     let w = replay.run(&rules, rotation);
-    if w.result.is_none() || w.tick as usize != replay.actions.len() {
-        return Err(io::Error::other("Incomplete replay"));
+    if w.result.is_none() {
+        return Err(io::Error::other(format!(
+            "incomplete replay after {} ticks",
+            w.tick
+        )));
+    }
+    if w.tick as usize != replay.actions.len() {
+        return Err(io::Error::other(format!(
+            "extra replay actions after the result at tick {}",
+            w.tick
+        )));
     }
     Ok(w)
+}
+
+// Preserve the original six fields in every filename. They carry playback settings.
+fn save_round(
+    root: &Path,
+    replay: &Replay,
+    r: &Rules,
+    rotation: usize,
+    round: u32,
+) -> io::Result<PathBuf> {
+    let mut folder = root.to_path_buf();
+    let mut number = 1u64;
+    loop {
+        match replay.save(&folder, r, rotation, round) {
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists && folder.is_dir() => {
+                number += 1;
+                folder = root.join(format!("repeat-{number}"));
+            }
+            result => return result,
+        }
+    }
+}
+
+// A worker can run any subset of matches. Starting corners belong to the
+// match and its local round, independent of how many workers were started.
+fn starting_corner(index: u32, local: u32, fixed_rounds: bool, seats: usize) -> usize {
+    let round = if fixed_rounds { 0 } else { local };
+    ((u64::from(index) + u64::from(round)) % seats as u64) as usize
+}
+
+#[test]
+fn changing_workers_does_not_change_the_starting_corner() {
+    for workers in [1u32, 2, 3] {
+        let mut pairs = vec![[0; 2]; 4];
+        for worker in 0..workers {
+            for index in (worker..4).step_by(workers as usize) {
+                for local in 0..2u32 {
+                    pairs[index as usize][local as usize] = starting_corner(index, local, false, 2);
+                    assert_eq!(starting_corner(index, local, true, 2), index as usize % 2);
+                }
+            }
+        }
+        assert_eq!(pairs, [[0, 1], [1, 0], [0, 1], [1, 0]]);
+    }
 }
 
 fn worker(o: &Options, r: &Rules, job: u32) -> io::Result<Totals> {
@@ -79,24 +135,29 @@ fn worker(o: &Options, r: &Rules, job: u32) -> io::Result<Totals> {
         ..Default::default()
     };
     let mut index = job;
-    let mut series = 0;
     while index < o.rounds.unwrap_or(o.matches) {
         let mut host = Match::new(
             o.sides.clone(),
             o.mode,
             PathBuf::from(format!("logs/job-{job}")),
         );
-        let mut local = 0;
+        let mut local = 0u32;
         loop {
-            let serial = if o.rounds.is_some() { index } else { series };
+            let serial = if o.rounds.is_some() { index } else { local };
             let seed = if o.rounds.is_some() {
                 o.seed.wrapping_add(index as u64)
             } else {
                 o.seed
                     .wrapping_add((index as u64) << 32)
-                    .wrapping_add(local)
+                    .wrapping_add(u64::from(local))
             };
-            let rotation = serial as usize % seats;
+            let rotation = starting_corner(index, local, o.rounds.is_some(), seats);
+            let layout_seed = o
+                .layout_rounds
+                .map_or(seed, |n| o.seed.wrapping_add(u64::from(index / n)));
+            let mut board = r.clone();
+            board.prepare_round(layout_seed).map_err(io::Error::other)?;
+            let r = &board;
             let mut w = World::new(r.clone(), seed, rotation);
             let mut replay = Replay::new(seed, r);
             host.begin(r);
@@ -108,9 +169,18 @@ fn worker(o: &Options, r: &Rules, job: u32) -> io::Result<Totals> {
                 }
             }
             let done = host.end_round(&w);
-            let path = replay.save(&o.root, r, rotation, serial + 1)?;
+            let round = serial
+                .checked_add(1)
+                .ok_or_else(|| io::Error::other("too many rounds in a match"))?;
+            let path = save_round(&o.root, &replay, r, rotation, round).map_err(|e| {
+                io::Error::new(
+                    e.kind(),
+                    format!("cannot save replay in {}: {e}", o.root.display()),
+                )
+            })?;
             let mut settings = r.clone();
-            let (recorded, side) = Replay::read(&path, &mut settings)?;
+            let (recorded, side) = Replay::read(&path, &mut settings)
+                .map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", path.display())))?;
             let start = Instant::now();
             let repeat = recorded.run(&settings, side);
             stats.core_ns += start.elapsed().as_nanos();
@@ -145,10 +215,9 @@ fn worker(o: &Options, r: &Rules, job: u32) -> io::Result<Totals> {
             for p in &w.players {
                 stats.self_kills[p.seat] += u32::from(p.self_kill)
             }
-            series += 1;
             local += 1;
             if let Some(limit) = o.rounds {
-                index += o.jobs;
+                index = index.saturating_add(o.jobs);
                 if index >= limit {
                     break;
                 }
@@ -164,31 +233,47 @@ fn worker(o: &Options, r: &Rules, job: u32) -> io::Result<Totals> {
             stats.crashes += seat.stats.crashes;
         }
         if o.rounds.is_none() {
-            index += o.jobs
+            index = index.saturating_add(o.jobs)
         }
     }
     Ok(stats)
 }
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let args: Vec<_> = std::env::args().collect();
-    let arg = |key: &str| args.windows(2).find(|p| p[0] == key).map(|p| p[1].as_str());
-    let mut r = Rules::load()?;
+fn main() -> std::process::ExitCode {
+    match run() {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("bomber-runner: {e}\nTry 'bomber-runner --help' for usage.");
+            std::process::ExitCode::FAILURE
+        }
+    }
+}
+
+fn run() -> Result<(), Box<dyn std::error::Error>> {
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    let parsed = cli::parse(&args)?;
+    if parsed.contains_key("--help") {
+        println!("{}", cli::HELP);
+        return Ok(());
+    }
+    let arg = |key: &str| parsed.get(key).copied();
+    let mut r = Rules::load().map_err(|e| format!("config/rules.toml: {e}"))?;
     if let Some(flag) = arg("--eggs") {
-        r.eggs = match flag {
-            "off" => false,
-            "on" => true,
-            _ => return Err("Expected --eggs on or off".into()),
-        };
+        r.eggs = flag == "on";
         r.validate()?;
     }
     if let Some(id) = arg("--map") {
-        r.select_map(id, args.iter().any(|a| a == "--wide"))?;
+        let wide = parsed.contains_key("--wide");
+        r.select_map(id, wide)?;
+        if wide && !r.wide() {
+            return Err(format!("--map {id} has no --wide layout").into());
+        }
     }
     if let Some(file) = arg("--verify") {
-        let w = verify(Path::new(file), &r)?;
+        let w = verify(Path::new(file), &r).map_err(|e| format!("{file}: {e}"))?;
         println!("tick={} result={:?}", w.tick, w.result.unwrap());
         return Ok(());
     }
+    check_start(&r)?;
     let bots = discover();
     let mut sides = vec![];
     for key in ["--left", "--right"] {
@@ -200,29 +285,40 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .clone(),
         ));
     }
-    let options = Options {
+    let mut options = Options {
         sides,
         seed: arg("--seed").unwrap_or("1").parse()?,
         rounds: arg("--rounds").map(str::parse).transpose()?,
+        layout_rounds: arg("--layout-rounds").map(str::parse).transpose()?,
         matches: arg("--matches").unwrap_or("1").parse()?,
-        jobs: arg("--jobs").unwrap_or("1").parse::<u32>()?.max(1),
-        mode: if args.iter().any(|a| a == "--strict") {
+        jobs: arg("--jobs").unwrap_or("1").parse()?,
+        mode: if parsed.contains_key("--strict") {
             Mode::Strict
         } else {
             Mode::Offline
         },
         root: arg("--out").unwrap_or("replays").into(),
     };
+    options.jobs = cli::workers(
+        options.jobs as usize,
+        options.rounds.unwrap_or(options.matches) as usize,
+    ) as u32;
     let mut all = Totals::default();
     let results = thread::scope(|scope| {
         let mut jobs = vec![];
-        for i in 0..options.jobs.min(options.rounds.unwrap_or(options.matches)) {
+        for i in 0..options.jobs {
             let o = &options;
             let rules = &r;
-            jobs.push(scope.spawn(move || worker(o, rules, i)));
+            jobs.push(
+                thread::Builder::new()
+                    .spawn_scoped(scope, move || worker(o, rules, i))
+                    .map_err(|e| {
+                        io::Error::new(e.kind(), format!("cannot start worker {i} for --jobs: {e}"))
+                    })?,
+            );
         }
         jobs.into_iter()
-            .map(|j| j.join().unwrap())
+            .map(|j| j.join().map_err(|_| io::Error::other("worker stopped"))?)
             .collect::<io::Result<Vec<_>>>()
     })?;
     for result in results {
@@ -233,10 +329,62 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "ticks":all.ticks,"late":all.late,"invalid":all.invalid,"crashes":all.crashes,"verified":all.verified,
         "core_ticks_per_second":all.ticks as u128*1_000_000_000/all.core_ns.max(1)});
     println!("{summary}");
-    std::fs::create_dir_all(&options.root)?;
-    std::fs::write(
-        options.root.join("summary.json"),
-        serde_json::to_string_pretty(&summary)?,
-    )?;
+    let file = options.root.join("summary.json");
+    std::fs::write(&file, serde_json::to_string_pretty(&summary)?)
+        .map_err(|e| format!("cannot save {}: {e}", file.display()))?;
     Ok(())
+}
+
+fn check_start(r: &Rules) -> Result<(), &'static str> {
+    if r.shrink
+        && r.minutes > 0
+        && r.rings
+            .first()
+            .is_some_and(|&s| u64::from(s) >= u64::from(r.minutes) * 60)
+    {
+        return Err(
+            "config/rules.toml: the first ring closes at the start. Increase minutes or disable shrink.",
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn a_match_cannot_start_with_thorns_on_both_spawns() {
+    let mut r = Rules {
+        minutes: 1,
+        shrink: true,
+        ..Default::default()
+    };
+    assert!(check_start(&r).is_err());
+    r.minutes = 2;
+    assert!(check_start(&r).is_ok());
+    r.minutes = 0;
+    assert!(check_start(&r).is_ok());
+    r.minutes = 1;
+    r.rings.clear();
+    assert!(check_start(&r).is_ok());
+}
+
+#[test]
+fn repeated_rounds_leave_previous_tapes_intact() {
+    let root = PathBuf::from(format!("logs/repeat-{}", std::process::id()));
+    std::fs::create_dir_all("logs").unwrap();
+    std::fs::create_dir(&root).unwrap();
+    let mut r = Rules::default();
+    let mut tape = Replay::new(17, &r);
+    tape.actions.push(vec![bomber_core::Action::default(); 2]);
+    let original = save_round(&root, &tape, &r, 1, 2).unwrap();
+    let bytes = std::fs::read(&original).unwrap();
+    tape.actions[0][1].bomb = true;
+    for n in 2..=3 {
+        let next = save_round(&root, &tape, &r, 1, 2).unwrap();
+        assert_eq!(next.file_name(), original.file_name());
+        assert_eq!(next.parent().unwrap(), root.join(format!("repeat-{n}")));
+        let (round, side) = Replay::read(&next, &mut r).unwrap();
+        assert_eq!(side, 1);
+        assert!(round.actions[0][1].bomb);
+    }
+    assert_eq!(std::fs::read(&original).unwrap(), bytes);
+    std::fs::remove_dir_all(root).unwrap();
 }
