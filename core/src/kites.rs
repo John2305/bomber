@@ -20,10 +20,12 @@ impl Features {
         for edge in &self.lines {
             let clear = (0..edge.len).any(|i| {
                 let a = edge.near(i);
-                !post(a) && !post(edge.dir.offset(a, 1))
+                let b = edge.dir.offset(a, 1);
+                // One short cord can cover a prism face in a drawing.
+                (!post(a) && (!post(b) || self.prism(b))) || (!post(b) && self.prism(a))
             });
             if !clear {
-                return Err("A kite line needs a gap to catch a charge".into());
+                return Err("A kite line needs a gap or a reachable prism face".into());
             }
         }
         Ok(())
@@ -32,6 +34,7 @@ impl Features {
 
 impl World {
     pub(super) fn snag(&mut self, p: Point, dir: Dir, id: u64, owner: usize, quick: bool) {
+        self.contacts.line = true;
         let event = self.emit_cell(EventKind::Feature, p);
         event.feature = Some("snag".into());
         event.id = Some(id);

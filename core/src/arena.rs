@@ -19,7 +19,7 @@ impl Deck {
 }
 impl World {
     pub fn new(mut r: Rules, seed: u64, rotation: usize) -> Self {
-        r.apply_goal_settings();
+        r.apply_duel_settings();
         let (w, h) = (r.width, r.height);
         let mut rng = Deck(seed);
         let n = (w * h) as usize;
@@ -65,7 +65,7 @@ impl World {
         special.splice(..0, starters);
         candidates.retain(|k| !special.contains(k));
         rng.shuffle(&mut candidates);
-        candidates.truncate((r.boxes / 2).saturating_sub(special.len() + fixed.len()));
+        candidates.truncate((r.opening_boxes() / 2).saturating_sub(special.len() + fixed.len()));
         candidates.extend(fixed);
         if r.map.layout[h as usize / 2].as_bytes()[w as usize / 2] == b'E' {
             tiles[n / 2] = Tile::Egg;
@@ -142,9 +142,7 @@ impl World {
                     due = due.max(r.limit().saturating_sub(sec * r.tick_rate));
                 }
                 for p in half {
-                    if matches!(tiles[(p[1] * w + p[0]) as usize], Tile::Pillar | Tile::Wall)
-                        && !r.map.features.spike(p)
-                    {
+                    if matches!(tiles[(p[1] * w + p[0]) as usize], Tile::Pillar | Tile::Wall) {
                         continue;
                     }
                     growth.push((due, p));
@@ -155,8 +153,8 @@ impl World {
             growth.sort_by_key(|v| v.0);
         }
         let mut world = Self {
-            objective: None,
-            objective_seed: seed,
+            contacts: Contacts::default(),
+            duel: None,
             egg_clock: eggs::Clock::new(&r, seed),
             eggs: Vec::new(),
             features: r.map.features.clone(),
@@ -179,7 +177,7 @@ impl World {
             ending: None,
         };
         world.emit_cell(EventKind::Start, [w / 2, h / 2]);
-        world.start_objective();
+        world.start_duel();
         world
     }
 
@@ -190,8 +188,6 @@ impl World {
             self.grown += 1;
             let i = self.index(p);
             self.tiles[i] = Tile::Thorn;
-            self.features.clear_brick(p);
-            self.features.spikes.retain(|s| s.at != p);
             self.hidden[i] = None;
             self.items.retain(|v| v.0 != p);
             self.flames.retain(|f| f.at != p);
@@ -261,7 +257,7 @@ impl World {
             }
             let at = self.at(p.pos);
             let lethal = |f: &&Flame| f.at == at && !f.quick;
-            if self.objective.as_ref().is_some_and(|o| o.shield[i] > 0)
+            if self.duel.as_ref().is_some_and(|o| o.shield[i] > 0)
                 && !actions.get(i).is_some_and(|a| a.forfeit)
             {
                 continue;
@@ -289,8 +285,8 @@ impl World {
                 winner,
                 reason: "forfeit",
             });
-        } else if self.objective.is_some() {
-            self.result = self.objective_result();
+        } else if self.duel.is_some() {
+            self.result = self.duel_result();
         } else if over {
             if self.ending.is_none() {
                 for j in 0..self.bombs.len() {

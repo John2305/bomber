@@ -4,6 +4,7 @@ pub mod actors;
 mod arena;
 mod bombs;
 pub mod clip;
+mod devices;
 mod effects;
 mod eggs;
 mod underfoot;
@@ -40,6 +41,8 @@ impl Plugin for DisplayPlugin {
     fn build(&self, app: &mut App) {
         sound::register(app);
         features::install(app);
+        app.insert_resource(features::RailArt(devices::rail));
+        app.add_systems(Update, devices::draw.in_set(MapFeatures));
         features::editor::mount(app, |s| {
             (s.page() == Some(menu::Page::Editor)).then_some((&s.editor, s.using_pad()))
         });
@@ -116,6 +119,7 @@ impl Plugin for DisplayPlugin {
                     words::draw,
                     interface::erase,
                     interface::draw,
+                    interface::guide::animate,
                     interface::gifts::draw,
                     interface::pop,
                 )

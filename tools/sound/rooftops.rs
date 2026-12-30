@@ -217,23 +217,6 @@ fn effects(dir: &Path) {
     lamp.bell(0.135, 1108.7, 0.534, 0.62);
     lamp.bell(0.221, 1479.9, 0.46, 0.37);
     save("gold_lamp", &mut lamp, 0.93);
-    for (name, f, amp) in [("ridge_stop", 187., 0.88), ("ridge_light", 297., 0.74)] {
-        let mut foam = Sound::new(0.67, 4719);
-        foam.shell(0.001, f, 0.213, 0.92);
-        foam.tone(0.004, 0.247, 0.97 * f, 0.66 * f, 0.004, 0.053, 0.65);
-        foam.air(0.018, 0.25, 251., 2603., 0.013, 0.073, 0.88);
-        foam.air(0.014, 0.332, 1024., 7088., 0.027, 0.094, 0.83);
-        for (t, p, g) in [
-            (0.048, 4.6, 0.57),
-            (0.106, 7.9, 0.37),
-            (0.131, 3.8, 0.31),
-            (0.223, 5.3, 0.33),
-            (0.32, 6.5, 0.22),
-        ] {
-            drop(&mut foam, t, f * p, g)
-        }
-        save(name, &mut foam, amp)
-    }
     for i in 0..2 {
         let mut drip = Sound::new(1.51, 702 + i);
         let offsets = if i == 0 {

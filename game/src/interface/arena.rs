@@ -17,6 +17,22 @@ fn best(s: &Session, target: u32) -> String {
         .replacen("{}", &(2 * target - 1).to_string(), 1)
         .replacen("{}", &target.to_string(), 1)
 }
+fn length(s: &Session, season: &Season) -> String {
+    if let Some(m) = season.album.duel_minutes {
+        format!("{}  {m} {}", s.language["duel"], s.language["minutes"])
+    } else {
+        best(s, season.album.target)
+    }
+}
+
+fn tie_rule(duel: bool, knockout: bool) -> &'static str {
+    match (duel, knockout) {
+        (true, true) => "cup_seed",
+        (true, false) => "cup_points",
+        (false, true) => "cup_byes",
+        (false, false) => "cup_tiebreak",
+    }
+}
 fn format_name(s: &Session, knockout: bool) -> &str {
     &s.language[if knockout { "cup_knock" } else { "cup_robin" }]
 }
@@ -96,11 +112,29 @@ pub(super) fn menu(d: &mut Draw, h: Sheet, s: &Session) {
         Stage::Setup => {
             let f = &l.draft;
             d.board(h, Board::Note, -212., -99., 206., 20.);
-            line(d, h, &t["cup_guide"], -109., -89., 192., 8., CREAM);
+            line(
+                d,
+                h,
+                &t[if f.duel {
+                    tie_rule(true, f.knockout)
+                } else {
+                    "cup_guide"
+                }],
+                -109.,
+                -89.,
+                192.,
+                8.,
+                CREAM,
+            );
             for (i, (label, val)) in [
                 ("cup_count", f.count.to_string()),
                 ("cup_format", format_name(s, f.knockout).to_owned()),
-                ("cup_wins", best(s, f.target)),
+                ("mode", t[if f.duel { "duel" } else { "classic" }].clone()),
+                if f.duel {
+                    ("time", format!("{} {}", f.minutes, t["minutes"]))
+                } else {
+                    ("cup_wins", best(s, f.target))
+                },
                 (
                     "cup_maps",
                     format!("{} / {}", f.selected.len(), s.maps.len()),
@@ -115,22 +149,22 @@ pub(super) fn menu(d: &mut Draw, h: Sheet, s: &Session) {
                     &t[label],
                     &val,
                     -109.,
-                    -62. + 22. * i as f32,
+                    -66. + 20. * i as f32,
                     204.,
                     at == i + 1,
                 )
             }
-            d.row(h, &t["cup_start"], None, -109., 33., 197., at == 0);
+            d.row(h, &t["cup_start"], None, -109., 38., 197., at == 0);
             d.row(
                 h,
                 &t["cup_archive"],
                 None,
                 -109.,
-                58.,
+                62.,
                 197.,
-                at == 5 + f.count,
+                at == 6 + f.count,
             );
-            d.row(h, &t["back"], None, -109., 83., 197., at == 6 + f.count);
+            d.row(h, &t["back"], None, -109., 86., 197., at == 7 + f.count);
             d.board(h, Board::Note, 4., -99., 207., 20.);
             line(d, h, &t["cup_lineup"], 107., -89., 193., 10., GOLD);
             for (i, &num) in f.entries[..f.count].iter().enumerate() {
@@ -140,7 +174,7 @@ pub(super) fn menu(d: &mut Draw, h: Sheet, s: &Session) {
                     .get(num)
                     .map(|b| bot(s, &b.name))
                     .unwrap_or(&t["cup_no_bots"]);
-                let on = at == 5 + i;
+                let on = at == 6 + i;
                 let ink = if on { DARK } else { IVORY };
                 if on {
                     d.board(h, Board::Bar, 6., y - 8.5, 203., 17.);
@@ -234,7 +268,12 @@ pub(super) fn menu(d: &mut Draw, h: Sheet, s: &Session) {
                                     .join(" ")
                             )
                         };
-                        format!("{}    ·    {}", format_name(s, info.knockout), result)
+                        format!(
+                            "{}  {}   ·   {}",
+                            t[if info.duel { "duel" } else { "classic" }],
+                            format_name(s, info.knockout),
+                            result
+                        )
                     } else {
                         t["cup_damaged"].to_string()
                     };
@@ -339,20 +378,39 @@ impl ArchiveTime {
 fn table(d: &mut Draw, h: Sheet, s: &Session, season: &Season, at: usize) {
     let t = &s.language;
     let a = &season.album;
+    let duel = a.duel_minutes.is_some();
     let next = season.next();
     let complete = season.bracket.next().is_none();
     let headline = format!(
         "{}    ·    {}    ·    {} / {}",
         format_name(s, a.knockout),
-        best(s, a.target),
+        length(s, season),
         season.bracket.played(),
         season.bracket.total()
     );
     line(d, h, &headline, 0., -94., 414., 9.5, GOLD);
     d.board(h, Board::Note, -213., -81., 221., 18.);
     d.text(h, &t["cup_stats"], -204., -72., 8.3, CREAM, Side::Left);
-    line(d, h, &t["cup_wl"], -63., -72., 38., 8., CREAM);
-    line(d, h, &t["cup_rounds"], -19., -72., 42., 8., CREAM);
+    line(
+        d,
+        h,
+        &t[if duel { "cup_wdl" } else { "cup_wl" }],
+        -63.,
+        -72.,
+        38.,
+        8.,
+        CREAM,
+    );
+    line(
+        d,
+        h,
+        &t[if duel { "cup_score" } else { "cup_rounds" }],
+        -19.,
+        -72.,
+        42.,
+        8.,
+        CREAM,
+    );
     let highlight = season.bout().map(|v| v.players);
     for (i, r) in season.bracket.standings().iter().enumerate() {
         let y = -51. + 17.2 * i as f32;
@@ -379,7 +437,11 @@ fn table(d: &mut Draw, h: Sheet, s: &Session, season: &Season, at: usize) {
         line(
             d,
             h,
-            &format!("{}   {}", r.wins, r.losses),
+            &if duel {
+                format!("{} {} {}", r.wins, r.draws, r.losses)
+            } else {
+                format!("{}   {}", r.wins, r.losses)
+            },
             -63.,
             y,
             36.,
@@ -400,11 +462,7 @@ fn table(d: &mut Draw, h: Sheet, s: &Session, season: &Season, at: usize) {
     line(
         d,
         h,
-        &t[if a.knockout {
-            "cup_byes"
-        } else {
-            "cup_tiebreak"
-        }],
+        &t[tie_rule(duel, a.knockout)],
         -103.,
         94.,
         213.,
@@ -547,12 +605,17 @@ pub(super) fn sides(
     columns: i32,
 ) {
     let l = &s.league;
+    let progress = if l.active() && s.world.duel.is_some() {
+        Some([0, 1].map(|seat| bag(s, seat).duel.unwrap()))
+    } else {
+        None
+    };
     let wanted = if l.active() {
         format!(
             "{}{:?}{:?}{:?}{:?}{:?}{:?}{}{}{}{}",
             l.revision,
             l.pair,
-            s.score,
+            (&s.score, progress, s.phase == Phase::Play),
             s.settings.language,
             s.using_pad(),
             s.playback,
@@ -603,7 +666,16 @@ pub(super) fn sides(
             line(
                 d,
                 h,
-                &format!("{}   {}", entry(s, season, n), s.score[i]),
+                &if let Some(p) = progress {
+                    format!(
+                        "{}   {}  {}",
+                        entry(s, season, n),
+                        p[i].score,
+                        p[i].status(s).unwrap_or_default()
+                    )
+                } else {
+                    format!("{}   {}", entry(s, season, n), s.score[i])
+                },
                 -x,
                 y - 21. + 12. * i as f32,
                 w - 10.,
@@ -614,7 +686,11 @@ pub(super) fn sides(
         line(d, h, speed, -x, y + 4., w - 10., 7.3, CREAM);
         line(d, h, jump, -x, y + 16., w - 10., 7.3, GOLD);
         for (i, r) in rows.iter().enumerate() {
-            let label = format!("#{}  {}-{}", r.player + 1, r.wins, r.losses);
+            let label = if progress.is_some() {
+                format!("#{}  {}-{}-{}", r.player + 1, r.wins, r.draws, r.losses)
+            } else {
+                format!("#{}  {}-{}", r.player + 1, r.wins, r.losses)
+            };
             let color = pair
                 .iter()
                 .position(|&n| n == r.player)
@@ -637,8 +713,26 @@ pub(super) fn sides(
     line(d, h, &info, -x, -102., 60., 8., GOLD);
     for (i, n) in pair.into_iter().enumerate() {
         let y = -90. + 69. * i as f32;
-        face(d, h, i, -x - 17., y, 34., true);
         let name = d.letters.shorten(&entry(s, season, n), 10.);
+        if let Some(p) = progress {
+            face(d, h, i, -x - 26., y + 2., 24., true);
+            line(
+                d,
+                h,
+                &p[i].score.to_string(),
+                -x + 13.,
+                y + 15.,
+                29.,
+                20.,
+                ROLES[i],
+            );
+            line(d, h, &name, -x, y + 35., 59., 8., ROLES[i]);
+            if let Some(status) = p[i].status(s) {
+                line(d, h, &status, -x, y + 50., 60., 9., GOLD);
+            }
+            continue;
+        }
+        face(d, h, i, -x - 17., y, 34., true);
         line(d, h, &name, -x, y + 42., 60., 8.5, ROLES[i]);
         coins(
             d,
@@ -650,16 +744,7 @@ pub(super) fn sides(
             Side::Middle,
         );
     }
-    line(
-        d,
-        h,
-        &best(s, season.album.target),
-        -x,
-        51.,
-        59.,
-        7.4,
-        CREAM,
-    );
+    line(d, h, &length(s, season), -x, 51., 59., 7.4, CREAM);
     line(
         d,
         h,
@@ -679,7 +764,20 @@ pub(super) fn sides(
     let y = -(rows.len() as f32 * 12. + 18.);
     d.board(h, Board::Gauge, x - 34., y, 68., -2. * y);
     line(d, h, &t["cup_table"], x, y + 12., 60., 9., GOLD);
-    line(d, h, &t["cup_wl"], x, y + 25., 60., 7.2, CREAM);
+    line(
+        d,
+        h,
+        &t[if progress.is_some() {
+            "cup_wdl"
+        } else {
+            "cup_wl"
+        }],
+        x,
+        y + 25.,
+        60.,
+        7.2,
+        CREAM,
+    );
     for (i, row) in rows.iter().enumerate() {
         let at = y + 37. + 24. * i as f32;
         let color = pair
@@ -691,7 +789,11 @@ pub(super) fn sides(
         line(
             d,
             h,
-            &format!("{}  -  {}", row.wins, row.losses),
+            &if progress.is_some() {
+                format!("{}  {}  {}", row.wins, row.draws, row.losses)
+            } else {
+                format!("{}  -  {}", row.wins, row.losses)
+            },
             x,
             at + 10.,
             59.,

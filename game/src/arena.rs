@@ -163,7 +163,7 @@ pub fn draw(
         .filter(|t| {
             shown
                 && !matches!(t.1, Tile::Floor | Tile::Wall | Tile::Thorn)
-                && !crate::features::switches::replaces(&view.features, t.0, t.1)
+                && !(t.1 == Tile::Pillar && view.features.prism(t.0))
         })
         .map(|&(p, t)| (view.round, p, t))
         .collect();

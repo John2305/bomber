@@ -382,15 +382,8 @@ pub fn draw(
         let rig = roster.get(key(a)).clone();
         let at = view.ground(a.at, 0.) + fall_offset(&view, a);
         let mut transform = stand(at, b.mime.turn, LEAN);
-        if let Some(o) = &s.world.objective {
-            // Leave the impact visible, then make room for the spilled gems.
+        if let Some(o) = &s.world.duel {
             if o.respawn[a.seat] > 0 {
-                if matches!(
-                    s.world.rules.map.goal,
-                    Some(bomber_core::Goal::Treasure { .. })
-                ) {
-                    glow.spill(at.xz(), a.stance_age);
-                }
                 let t = ((a.stance_age - 0.48) / 0.28).clamp(0., 1.);
                 transform.scale *= (1. - t * t).max(0.001);
             } else if o.shield[a.seat] > 0 {
@@ -445,7 +438,7 @@ pub fn dazed(
 ) {
     let tie = matches!(view.phase, Phase::Over | Phase::Break)
         && s.world.result.as_ref().is_some_and(|r| r.winner.is_none());
-    if !tie || s.world.objective.is_some() {
+    if !tie || s.world.duel.is_some() {
         stars.sync(&mut props, &[], |_, _| unreachable!());
         return;
     }

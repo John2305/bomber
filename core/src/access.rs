@@ -47,7 +47,7 @@ fn can_turn(layout: &[String], start: Point, [a, b]: [Dir; 2]) -> bool {
 /// Check a rectangular, half-turn symmetric layout with validated features.
 /// Treat every random box site as occupied. The proof needs no kicks, throws,
 /// upgrades, favorable drops, or help from the other player.
-pub fn issues(layout: &[String], features: &Features) -> Vec<Issue> {
+pub fn issues(layout: &[String], _features: &Features) -> Vec<Issue> {
     let width = layout.first().map_or(0, String::len);
     if width < 2 || layout.len() < 2 || layout.iter().any(|row| row.len() != width) {
         return vec![Issue {
@@ -82,12 +82,8 @@ pub fn issues(layout: &[String], features: &Features) -> Vec<Issue> {
         return out;
     }
 
-    // Grow a connected patch of open floor. From any reached cell a charge
-    // can break an adjacent box unless a curtain cuts that specific edge.
-    // Never mark a blocked approach as visited: another side may work.
-    // Screens in either pose span reserved floor only. Walking ignores them,
-    // curtains, grooves and kite lines. A single origin is essential: flooding
-    // from both corners together would accept two disconnected halves.
+    // All floor and crate sites remain reachable once the water turns off.
+    // Starting from just one corner also detects two disconnected banks.
     let mut reached = vec![false; width * layout.len()];
     let mut open = vec![[0, 0]];
     reached[0] = true;
@@ -98,11 +94,7 @@ pub fn issues(layout: &[String], features: &Features) -> Vec<Issue> {
                 continue;
             };
             let i = q[1] as usize * width + q[0] as usize;
-            if reached[i]
-                || Tile::fixed(c).is_some()
-                || c != b'_' && features.curtain(p, d)
-                || c == b'+' && !features.opens(q, d)
-            {
+            if reached[i] || Tile::fixed(c).is_some() {
                 continue;
             }
             reached[i] = true;
@@ -123,7 +115,7 @@ pub fn issues(layout: &[String], features: &Features) -> Vec<Issue> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Action, Edge, Screen, World};
+    use crate::{Action, World};
 
     fn board(rows: [&str; 5]) -> Vec<String> {
         rows.into_iter().map(String::from).collect()
@@ -202,60 +194,5 @@ mod tests {
         let rows = board(["__~____", "__~____", "~~~_~~~", "____~__", "____~__"]);
         let found = issues(&rows, &Features::default());
         assert!(found.contains(&problem(Problem::Unreachable, [6, 4])));
-    }
-
-    #[test]
-    fn curtains_guard_boxes_but_never_block_walking() {
-        let pair = [2, 3].map(|x| Edge {
-            at: [x, 2],
-            dir: Dir::Right,
-            len: 1,
-        });
-        let mut features = Features {
-            curtains: pair.to_vec(),
-            ..Default::default()
-        };
-        let boxed = board(["_______", "___#___", "__+E+__", "___#___", "_______"]);
-        let floor = board(["_______", "___#___", "__+_+__", "___#___", "_______"]);
-        let detour = board(["_______", "_______", "__+E+__", "_______", "_______"]);
-        assert_eq!(
-            issues(&boxed, &features),
-            [problem(Problem::Unreachable, [3, 2])]
-        );
-        assert!(issues(&floor, &features).is_empty());
-        assert!(issues(&detour, &features).is_empty());
-        features.lines = std::mem::take(&mut features.curtains);
-        assert!(issues(&boxed, &features).is_empty());
-    }
-
-    #[test]
-    fn both_screen_stops_allow_walking_to_the_next_box() {
-        let rows = board(["___....", "_#_....", "...E...", "...._#_", "....___"]);
-        let mut features = Features {
-            screens: vec![
-                Screen {
-                    pillar: [1, 1],
-                    at: [2, 0],
-                    dir: Dir::Left,
-                    left: 0,
-                },
-                Screen {
-                    pillar: [5, 3],
-                    at: [4, 4],
-                    dir: Dir::Right,
-                    left: 0,
-                },
-            ],
-            ..Default::default()
-        };
-        for _ in 0..2 {
-            features
-                .validate_screens(7, 5, rows.concat().as_bytes())
-                .unwrap();
-            assert!(issues(&rows, &features).is_empty());
-            for screen in &mut features.screens {
-                screen.dir = screen.other();
-            }
-        }
     }
 }

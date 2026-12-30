@@ -18,7 +18,7 @@ impl World {
     fn can_throw(&self, mut p: Point, d: Dir) -> bool {
         loop {
             let next = d.offset(p, self.rules.stride);
-            if self.tile(next) != Tile::Floor || self.rules.crosses_river(p, next) {
+            if self.tile(next) != Tile::Floor {
                 return false;
             }
             p = next;
@@ -43,7 +43,7 @@ impl World {
             if a.bomb {
                 let lean = self
                     .lean(&self.players[i], &a)
-                    .filter(|&d| !self.features.spike(d.offset(at, 1)))
+                    .filter(|&d| !self.features.prism(d.offset(at, 1)))
                     .filter(|&d| self.can_throw(at, d));
                 let p = &mut self.players[i];
                 p.retry = self.rules.buffer + 1;
@@ -109,6 +109,7 @@ impl World {
                 bomb.fuse = bomb.fuse.min(r.chain + 1);
             }
             self.bombs.push(bomb);
+            self.cancel_shield(i);
             let kind = if throw.is_some() {
                 EventKind::Throw
             } else {
@@ -136,7 +137,7 @@ impl World {
         self.bomb_at(p)
             .is_some_and(|j| self.bombs[j].motion == Motion::Rest)
             && !self.features.line(p, exit)
-            && (self.vacant(exit.offset(p, 1)) || self.features.spike(exit.offset(p, 1)))
+            && (self.vacant(exit.offset(p, 1)) || self.features.prism(exit.offset(p, 1)))
     }
     fn intent(&self, p: &Player, d: Dir) -> Intent {
         if d == Dir::Stay {
@@ -151,9 +152,6 @@ impl World {
         let forward = (p.pos[axis] - mid[axis]) * d.sign();
         let obstacle = self.tile(next);
         if obstacle == Tile::Pillar {
-            if self.features.spike(next) {
-                return Intent::Align(d);
-            }
             // The nearer junction, or the one ahead from the exact middle.
             let side = if offset == 0 {
                 p.dir
@@ -253,6 +251,7 @@ impl World {
             b.motion = Motion::Slide(d);
             let (id, pos, quick) = (b.id, b.pos, b.quick);
             self.players[seat].deed = Some((Deed::Kick, self.stamp));
+            self.cancel_shield(seat);
             let e = self.emit(EventKind::Kick, pos);
             (e.seat, e.id, e.quick, e.dir) = (Some(seat), Some(id), Some(quick), Some(d));
         }
@@ -366,7 +365,7 @@ impl World {
                     if !b.settling
                         && !snag
                         && before <= self.rules.slide
-                        && self.features.spike(exit.offset(at, 1))
+                        && self.features.prism(exit.offset(at, 1))
                     {
                         impacts.push((j, at, exit));
                         continue;
@@ -394,13 +393,7 @@ impl World {
             }
         }
         for (j, at, dir) in impacts {
-            let b = &mut self.bombs[j];
-            b.fuse = 0;
-            let (id, owner, quick) = (b.id, b.owner, b.quick);
-            let e = self.emit_cell(EventKind::Feature, at);
-            e.feature = Some("spike_hit".into());
-            e.land = Some(dir.offset(at, 1));
-            (e.id, e.seat, e.quick, e.dir) = (Some(id), Some(owner), Some(quick), Some(dir));
+            self.pierce(j, at, dir);
         }
         for &(j, at, dest, back, exit, snag) in &slides {
             let collision = slides
@@ -420,6 +413,7 @@ impl World {
                 b.fuse = 0
             }
             if !back && b.motion != Motion::Slide(exit) {
+                self.contacts.groove = true;
                 b.motion = Motion::Slide(exit);
                 let (id, owner, quick) = (b.id, b.owner, b.quick);
                 let e = self.emit_cell(EventKind::Feature, at);
@@ -450,8 +444,7 @@ impl World {
             let conflict = arrivals.iter().any(|&(k, _, p)| k != j && p == land);
             let blocked = conflict || !self.clear(land);
             let next = dir.offset(land, self.rules.stride);
-            let bounce =
-                blocked && self.tile(next) == Tile::Floor && !self.rules.crosses_river(land, next);
+            let bounce = blocked && self.tile(next) == Tile::Floor;
             let ticks = self.rules.bounce;
             let b = &mut self.bombs[j];
             b.pos = center(land, u);

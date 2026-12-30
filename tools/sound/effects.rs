@@ -234,14 +234,6 @@ pub fn render(dir: &Path) {
         s.drum(0.3, 148., 0.53);
         s.chord(0.41, &[59, 66, 71, 78], 0.03, 0.74, 0.52)
     });
-    // Short rubber contact, a wooden rebound and the spring in the handle.
-    save("stamp", 0.31, 0.79, &|s| {
-        s.drum(0., 93., 0.82);
-        s.shell(0., 172., 0.11, 0.89);
-        s.air(0., 0.065, 530., 2480., 0.001, 0.013, 1.1);
-        s.wood(0.063, 264., 0.128, 0.59);
-        s.tone(0.081, 0.18, 623., 728., 0.002, 0.045, 0.17);
-    });
     save("desk_bell", 0.87, 0.54, &|s| {
         s.wood(0., 264., 0.056, 0.45);
         s.bell(0.003, hz(86), 0.84, 0.66);

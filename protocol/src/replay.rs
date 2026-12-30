@@ -15,6 +15,10 @@ pub struct Replay {
     pub wide: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub eggs: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub duel: bool,
+    #[serde(default, skip_serializing_if = "original")]
+    pub board_revision: u8,
     pub seed: u64,
     /// Older recordings carry the rotation only in the filename.
     #[serde(default, skip_serializing)]
@@ -24,6 +28,16 @@ pub struct Replay {
     pub rules: String,
     pub actions: Vec<Vec<Action>>,
 }
+pub const OLD_MAP: &str = "This replay uses an older map. Open it with v1.1.0.";
+
+fn original(version: &u8) -> bool {
+    *version == 0
+}
+
+fn unchanged(id: &str, wide: bool) -> bool {
+    matches!(id, "jungle" | "jungle_pixel" | "letterpress") || id == "rooftops" && !wide
+}
+
 fn checksum(r: &Rules) -> String {
     format!("{:016x}", r.digest())
 }
@@ -34,6 +48,8 @@ impl Replay {
             board: r.blueprint(),
             wide: r.wide(),
             eggs: r.eggs,
+            duel: r.duel,
+            board_revision: u8::from(!unchanged(r.map_id(), r.wide())),
             seed,
             rotation: None,
             rules: checksum(r),
@@ -117,41 +133,72 @@ impl Replay {
         // Display sessions keep increasing the rotation between rounds, even
         // beyond the number of seats. Their round counter is a u32.
         let rotation = meta[2].parse::<u32>().map_err(|_| invalid("rotation"))?;
-        let replay: Self = serde_json::from_slice(&bytes)?;
+        let replay: Self = match serde_json::from_slice(&bytes) {
+            Ok(t) => t,
+            // Older drawings may contain stamps no longer accepted by the
+            // simulator. Read only their envelope to explain the mismatch.
+            Err(error) => {
+                #[derive(Deserialize)]
+                struct Envelope {
+                    map: String,
+                    #[serde(default)]
+                    board_revision: u8,
+                }
+                if let Ok(meta) = serde_json::from_slice::<Envelope>(&bytes)
+                    && meta.board_revision == 0
+                    && (meta.map == "mosaic" || mosaic::custom_id(&meta.map))
+                {
+                    return Err(io::Error::other(OLD_MAP));
+                }
+                return Err(error.into());
+            }
+        };
+        let id = replay.map.as_deref().unwrap_or("jungle");
+        if replay.board_revision == 0 && !unchanged(id, replay.wide) {
+            return Err(io::Error::other(OLD_MAP));
+        }
+        if replay.board_revision > 1 {
+            return Err(invalid("map revision"));
+        }
         if replay.seed != seed {
             return Err(invalid("seed"));
         }
         if replay.rotation.is_some_and(|value| value != rotation) {
             return Err(invalid("rotation"));
         }
-        r.minutes = meta[3].parse().map_err(|_| invalid("minutes"))?;
-        r.fuse = meta[4].parse().map_err(|_| invalid("fuse"))?;
-        r.shrink = match meta[5] {
+        // Commit only after all replay metadata and actions have checked out.
+        let mut loaded = r.clone();
+        loaded.minutes = meta[3].parse().map_err(|_| invalid("minutes"))?;
+        loaded.fuse = meta[4].parse().map_err(|_| invalid("fuse"))?;
+        loaded.shrink = match meta[5] {
             "0" => false,
             "1" => true,
             _ => return Err(invalid("shrink flag")),
         };
-        r.eggs = replay.eggs;
-        let id = replay.map.as_deref().unwrap_or("jungle");
-        if matches!(id, "treasure" | "sweep")
-            && (r.minutes != 3 || r.shrink || replay.wide || replay.eggs)
-        {
-            return Err(invalid("objective board settings"));
+        loaded.eggs = replay.eggs;
+        loaded.duel = replay.duel;
+        if replay.duel && (!matches!(loaded.minutes, 2 | 3 | 5) || loaded.shrink) {
+            return Err(invalid("duel settings"));
         }
+        loaded.apply_duel_settings();
         if let Some(board) = &replay.board {
             if replay.wide {
                 return Err(io::Error::other("A drawing has a single size"));
             }
-            r.apply_blueprint(id, board).map_err(io::Error::other)?;
-        } else if r.map_id() != id || r.wide() != replay.wide {
-            r.select_map(id, replay.wide).map_err(io::Error::other)?;
+            loaded
+                .apply_blueprint(id, board)
+                .map_err(io::Error::other)?;
+        } else if loaded.map_id() != id || loaded.wide() != replay.wide {
+            loaded
+                .select_map(id, replay.wide)
+                .map_err(io::Error::other)?;
         }
-        if replay.rules != checksum(r) {
+        if replay.rules != checksum(&loaded) {
             return Err(io::Error::other(
                 "The replay was recorded with different rules",
             ));
         }
-        let seats = r.spawns.len();
+        let seats = loaded.spawns.len();
         if (rotation as usize)
             .checked_add(seats.saturating_sub(1))
             .is_none()
@@ -172,6 +219,7 @@ impl Replay {
                 ),
             ));
         }
+        *r = loaded;
         Ok((replay, rotation as usize))
     }
 }
@@ -181,57 +229,65 @@ mod tests {
     use super::*;
 
     #[test]
-    fn objective_observations_match_the_replayed_world_after_a_refill() {
+    fn duel_replays_keep_the_live_score_and_clock() {
         use crate::State;
-        use bomber_core::{Dir, Goal};
         let mut r = Rules::default();
-        let classic = World::new(r.clone(), 15, 0);
-        let old = serde_json::to_value(State::read(&classic, 0, vec![], vec![])).unwrap();
-        assert!(old.get("objective").is_none());
-        assert!(
-            serde_json::from_value::<State>(old)
-                .unwrap()
-                .objective
-                .is_none()
-        );
-        r.map.id = "treasure".into();
-        r.map.theme = r.map.id.clone();
-        r.map.layout = vec!["_".repeat(13); 11];
-        r.boxes = 0;
-        r.egg_pairs = 0;
-        r.per_half.fill(0);
-        r.map.goal = Some(Goal::Treasure {
-            target: 22,
-            refill: 180,
-            starts: [[1, 0], [2, 2], [4, 2]],
-        });
-        r.apply_goal_settings();
-        r.validate().unwrap();
-        let json = serde_json::to_value(&r).unwrap();
-        assert_eq!(json["map"]["goal"]["kind"], "treasure");
-        assert_eq!(serde_json::from_value::<Rules>(json).unwrap(), r);
-        let mut w = World::new(r.clone(), 15, 1);
+        let original = World::new(r.clone(), 15, 0);
+        for v in [
+            serde_json::to_value(&r).unwrap(),
+            serde_json::to_value(Replay::new(15, &r)).unwrap(),
+            serde_json::to_value(State::read(&original, 0, vec![], vec![])).unwrap(),
+        ] {
+            assert!(v.get("duel").is_none());
+        }
+        r.duel = true;
+        r.apply_duel_settings();
         let mut tape = Replay::new(15, &r);
-        for tick in 0..400 {
-            let mut row = vec![Action::default(); 2];
-            if tick < 14 {
-                row[1].dir = Dir::Right;
-            }
-            w.step(&row);
-            tape.actions.push(row);
+        let mut w = World::new(r.clone(), 15, 1);
+        for i in 0..780 {
+            let pair = vec![
+                Action {
+                    bomb: i % 151 == 0,
+                    ..Default::default()
+                },
+                Action::default(),
+            ];
+            w.step(&pair);
+            tape.actions.push(pair);
         }
-        assert_eq!(w.objective.as_ref().unwrap().score, [0, 1]);
-        let replay = tape.run(&r, 1);
+        let root = PathBuf::from(format!("logs/replay-duel-{}", std::process::id()));
+        let path = tape.save(&root, &r, 1, 1).unwrap();
+        let mut loaded = Rules::default();
+        let (copy, side) = Replay::read(&path, &mut loaded).unwrap();
+        let again = copy.run(&loaded, side);
+        assert!(w.duel.unwrap().score[1] > 0);
+        assert_eq!(w.duel, again.duel);
         for seat in 0..2 {
-            let obs = State::read(&w, seat, vec![], vec![]);
-            let msg = serde_json::to_string(&obs).unwrap();
-            assert_eq!(
-                serde_json::from_str::<State>(&msg).unwrap().objective,
-                replay.objective
-            );
+            let msg = serde_json::to_vec(&State::read(&w, seat, vec![], vec![])).unwrap();
+            let decoded: State = serde_json::from_slice(&msg).unwrap();
+            assert_eq!(decoded.duel, w.duel);
+            assert_eq!(decoded.time_left, Some(w.duel.unwrap().left));
         }
-        assert!(r.blueprint().is_none());
-        assert_eq!(tape.map.as_deref(), Some("treasure"));
+        for (id, wide) in [
+            ("post_office", false),
+            ("rooftops", true),
+            ("mosaic", false),
+        ] {
+            let mut json = serde_json::to_value(&tape).unwrap();
+            json["map"] = serde_json::json!(id);
+            json["wide"] = serde_json::json!(wide);
+            if id == "mosaic" {
+                json["board"] = serde_json::json!({"layout":[],"features":{"obsolete":[]}});
+            }
+            fs::write(&path, serde_json::to_vec(&json).unwrap()).unwrap();
+            assert_eq!(
+                Replay::read(&path, &mut loaded).err().unwrap().to_string(),
+                OLD_MAP
+            );
+            assert_eq!(loaded, r);
+        }
+        fs::remove_file(path).unwrap();
+        fs::remove_dir(root).unwrap();
     }
 
     #[test]

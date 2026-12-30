@@ -381,9 +381,9 @@ pub fn draw(
                     lens.flash = (lens.flash + 0.012).min(0.03);
                     Vec3::new(1., 0.62, 0.25)
                 };
-                // A curtain supplies its own blue reflection. Let the player
+                // The spray supplies its own blue reflection. Let the player
                 // sheltering on the far side keep the color of their costume.
-                let strength = match (!view.features.curtains.is_empty(), quick) {
+                let strength = match (view.features.spray.is_some(), quick) {
                     (true, true) => 0.25,
                     (true, false) => 0.82,
                     (false, true) => 0.5,

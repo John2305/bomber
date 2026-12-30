@@ -19,6 +19,8 @@ pub(crate) struct Draft {
     pub count: usize,
     pub knockout: bool,
     pub target: u32,
+    pub duel: bool,
+    pub minutes: u32,
     pub entries: [usize; 8],
     pub selected: Vec<String>,
 }
@@ -29,6 +31,8 @@ impl Default for Draft {
             count: 3,
             knockout: false,
             target: 1,
+            duel: false,
+            minutes: 3,
             entries: [0; 8],
             selected: Vec::new(),
         }
@@ -66,7 +70,11 @@ impl Season {
             {
                 return Err("Unexpected tournament match".into());
             }
-            bracket.record(item.score)?;
+            if album.duel_minutes.is_some() {
+                bracket.record_score(item.score)?;
+            } else {
+                bracket.record(item.score)?;
+            }
         }
         Ok(Self {
             album,
@@ -115,6 +123,7 @@ fn shifted(n: usize, step: isize, len: usize) -> usize {
 
 pub(crate) struct Summary {
     pub knockout: bool,
+    pub duel: bool,
     pub played: usize,
     pub total: usize,
     pub leaders: Vec<(usize, String)>,
@@ -135,6 +144,7 @@ impl League {
                     let s = Season::load(self.shelves[i].clone()).ok()?;
                     Some(Summary {
                         knockout: s.album.knockout,
+                        duel: s.album.duel_minutes.is_some(),
                         played: s.bracket.played(),
                         total: s.bracket.total(),
                         leaders: s
@@ -202,7 +212,7 @@ impl Session {
         let stage = self.league.stage;
         let at = self.league.cursor;
         let rows = match stage {
-            Stage::Setup => self.league.draft.count + 7,
+            Stage::Setup => self.league.draft.count + 8,
             Stage::Maps => self.maps.len() + 3,
             Stage::Archive => self.league.shelves.len() + 1,
             Stage::Table => 5,
@@ -253,8 +263,8 @@ impl Session {
                 self.pages.pop();
                 self.league.season = None;
             }
-            Stage::Maps => self.league.show(Stage::Setup, 4),
-            Stage::Archive => self.league.show(Stage::Setup, 5 + self.league.draft.count),
+            Stage::Maps => self.league.show(Stage::Setup, 5),
+            Stage::Archive => self.league.show(Stage::Setup, 6 + self.league.draft.count),
             Stage::Table => {
                 if self.league.season.take().is_some_and(|s| s.archive) {
                     self.league.show(Stage::Archive, 0);
@@ -287,7 +297,13 @@ impl Session {
                     .filter(|id| d.selected.contains(id))
                     .cloned()
                     .collect();
-                let album = Album::new(entrants, d.knockout, d.target, maps);
+                let mut album = Album::new(
+                    entrants,
+                    d.knockout,
+                    if d.duel { 1 } else { d.target },
+                    maps,
+                );
+                album.duel_minutes = d.duel.then_some(d.minutes);
                 let shelf = self
                     .store
                     .as_deref()
@@ -307,20 +323,26 @@ impl Session {
             }
             1 => d.count = 3 + shifted(d.count - 3, step, 6),
             2 => d.knockout = !d.knockout,
-            3 => d.target = 1 + shifted(d.target as usize - 1, step, 5) as u32,
-            4 => self.league.show(Stage::Maps, 0),
-            x if x < 5 + d.count && x >= 5 => {
+            3 => d.duel = !d.duel,
+            4 if d.duel => {
+                let times = [2, 3, 5];
+                let i = times.iter().position(|&m| m == d.minutes).unwrap_or(1);
+                d.minutes = times[shifted(i, step, times.len())];
+            }
+            4 => d.target = 1 + shifted(d.target as usize - 1, step, 5) as u32,
+            5 => self.league.show(Stage::Maps, 0),
+            x if x < 6 + d.count && x >= 6 => {
                 if n == 0 {
                     return Err("cup_no_bots");
                 }
-                d.entries[x - 5] = shifted(d.entries[x - 5], step, n);
+                d.entries[x - 6] = shifted(d.entries[x - 6], step, n);
             }
-            x if x == 5 + d.count && delta == 0 => {
+            x if x == 6 + d.count && delta == 0 => {
                 self.league.shelves = self.store.as_deref().map(Shelf::list).unwrap_or_default();
                 self.league.titles.clear();
                 self.league.show(Stage::Archive, 0);
             }
-            x if x == 6 + d.count && delta == 0 => self.league_back(),
+            x if x == 7 + d.count && delta == 0 => self.league_back(),
             _ => (),
         }
         Ok(())
@@ -413,6 +435,7 @@ impl Session {
         let pair = season.next().ok_or("cup_damaged")?;
         let board = season.next_map().to_string();
         let target = season.album.target;
+        let minutes = season.album.duel_minutes;
         let ids = pair.map(|i| self.league.draft.entries[i] + 1);
         self.remember_normal(pair);
         if let Err(e) = self.select_map(&board, false) {
@@ -423,9 +446,20 @@ impl Session {
         self.input = ids.to_vec();
         let mut rules = self.world.rules.clone();
         rules.wins = target;
-        // A league match must finish even if unlimited time was picked in Play.
-        if rules.minutes == 0 || self.thorns_at_start() {
-            rules.minutes = 3;
+        if let Some(time) = minutes {
+            rules.duel = true;
+            rules.minutes = time;
+            rules.apply_duel_settings();
+        } else {
+            if rules.duel {
+                rules.minutes = self.settings.last.minutes.unwrap_or(self.base.minutes);
+                rules.shrink = self.settings.last.shrink.unwrap_or(self.base.shrink);
+            }
+            rules.duel = false;
+            // Keep unlimited-time settings out of automated classic matches.
+            if rules.minutes == 0 || self.thorns_at_start() {
+                rules.minutes = 3;
+            }
         }
         self.seed = self.seed.wrapping_add(1);
         self.rotation = 0;
@@ -445,9 +479,18 @@ impl Session {
         rules.wins = season.album.target;
         let (record, rotation) = Replay::read(&path, &mut rules).map_err(|e| {
             report(&e.to_string());
-            "cup_damaged"
+            if e.to_string() == bomber_protocol::replay::OLD_MAP {
+                "old_map"
+            } else {
+                "cup_damaged"
+            }
         })?;
-        if rules.spawns.len() != 2
+        if rules.duel != season.album.duel_minutes.is_some()
+            || season
+                .album
+                .duel_minutes
+                .is_some_and(|m| m != rules.minutes)
+            || rules.spawns.len() != 2
             || record.actions.is_empty()
             || record.actions.iter().any(|a| a.len() != 2)
         {
@@ -471,17 +514,33 @@ impl Session {
     pub(super) fn finish_bout(&mut self) {
         let Some(pair) = self.league.pair else { return };
         let season = self.league.season.as_mut().unwrap();
-        let Some(winner) = self.winner else {
+        let duel = season.album.duel_minutes.is_some();
+        let mut score = if let Some(d) = self.world.duel {
+            d.score
+        } else {
+            [self.score[0], self.score[1]]
+        };
+        let mut forfeit = false;
+        if let Some(winner) = self.winner {
+            forfeit = if duel {
+                score[winner] <= score[1 - winner]
+            } else {
+                score[winner] < season.album.target
+            };
+            if forfeit {
+                score[winner] = season.album.target;
+                score[1 - winner] = score[1 - winner].min(season.album.target - 1);
+            }
+        } else if !duel || score[0] != score[1] {
             self.error = Some("cup_interrupted");
             return;
-        };
-        let mut score = [self.score[0], self.score[1]];
-        let forfeit = score[winner] < season.album.target;
-        if forfeit {
-            score[winner] = season.album.target;
-            score[1 - winner] = score[1 - winner].min(season.album.target - 1);
         }
-        if let Err(e) = season.bracket.record(score) {
+        let result = if duel {
+            season.bracket.record_score(score)
+        } else {
+            season.bracket.record(score)
+        };
+        if let Err(e) = result {
             report(&e);
             self.error = Some("cup_interrupted");
             return;

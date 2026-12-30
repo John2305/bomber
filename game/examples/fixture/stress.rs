@@ -81,11 +81,6 @@ fn loaded_board(r: &mut Rules) -> (Board, u64) {
                 }
                 let from = cells[j];
                 for dir in [Dir::Left, Dir::Right, Dir::Up, Dir::Down] {
-                    // Walking through the jets is legal, but the next charge
-                    // must be reachable by fire for this stress test.
-                    if w.features.curtain(from, dir) {
-                        continue;
-                    }
                     let p = dir.offset(from, 1);
                     if w.tile(p) == Tile::Floor && !cells.contains(&p) {
                         cells.push(p)
@@ -108,7 +103,7 @@ fn loaded_board(r: &mut Rules) -> (Board, u64) {
                 else {
                     continue;
                 };
-                if 7 + airborne as u32 * r.chain > r.throw || r.map.goal.is_some() {
+                if 7 + airborne as u32 * r.chain > r.throw {
                     continue;
                 }
                 Some(dir)
@@ -220,7 +215,10 @@ fn small_pockets_keep_their_crates_and_only_one_short_fuse() {
     let fixed = &file["boards"][0];
     let plan = bomber_core::mosaic::Blueprint {
         layout: fixed["layout"].clone().try_into().unwrap(),
-        features: fixed["features"].clone().try_into().unwrap(),
+        features: fixed
+            .get("features")
+            .map(|value| value.clone().try_into().unwrap())
+            .unwrap_or_default(),
     };
     r.apply_blueprint("custom_pockets", &plan).unwrap();
     let (mut w, seed) = loaded_board(&mut r);

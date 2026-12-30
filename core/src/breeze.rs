@@ -8,13 +8,16 @@ use std::sync::LazyLock;
 pub(super) struct Timing {
     period: u32,
     warning: u32,
-    pub hold: u32,
+    pub wet: u32,
+    pub dry: u32,
+    pub spray_warning: u32,
+    pub fade: u32,
 }
 
 pub(super) static TIMING: LazyLock<Timing> = LazyLock::new(|| {
     let source = include_str!("../../config/switches.toml");
     let timing: Timing = toml::from_str(source).expect("Invalid switch timings");
-    assert!(timing.hold > 0 && (1..timing.period).contains(&timing.warning));
+    assert!((1..timing.period).contains(&timing.warning));
     timing
 });
 
@@ -132,6 +135,21 @@ impl World {
             .iter()
             .map(|b| b.grounded() && self.can_drift(self.at(b.pos), dir))
             .collect();
+        let hits: Vec<_> = self
+            .bombs
+            .iter()
+            .enumerate()
+            .filter_map(|(j, b)| {
+                let p = self.at(b.pos);
+                (b.grounded() && self.features.prism(dir.offset(p, 1))).then_some((j, p))
+            })
+            .collect();
+        self.contacts.wind |=
+            moving.contains(&true) || drifting.contains(&true) || !hits.is_empty();
+        self.contacts.wind_into_prism |= !hits.is_empty();
+        for (j, p) in hits {
+            self.pierce(j, p, dir);
+        }
         let unit = self.rules.unit;
         for (i, moved) in moving.into_iter().enumerate() {
             if moved {
@@ -145,12 +163,24 @@ impl World {
                 }
             }
         }
-        for (bomb, moved) in self.bombs.iter_mut().zip(drifting) {
-            if moved {
-                bomb.pos = dir.offset(bomb.pos, unit);
-                if self.flames.iter().any(|f| f.at == cell(bomb.pos, unit)) {
-                    bomb.fuse = 0;
-                }
+        for (j, moved) in drifting.into_iter().enumerate() {
+            if !moved {
+                continue;
+            }
+            let bomb = &mut self.bombs[j];
+            let from = cell(bomb.pos, unit);
+            bomb.pos = dir.offset(bomb.pos, unit);
+            let to = cell(bomb.pos, unit);
+            if self.flames.iter().any(|f| f.at == to) {
+                bomb.fuse = 0;
+            }
+            if self.features.line(from, dir) {
+                self.contacts.wind_over_line = true;
+                let (id, owner, quick) = (bomb.id, bomb.owner, bomb.quick);
+                let e = self.emit_cell(EventKind::Feature, from);
+                e.feature = Some("wind_over_line".into());
+                e.land = Some(to);
+                (e.id, e.seat, e.quick, e.dir) = (Some(id), Some(owner), Some(quick), Some(dir));
             }
         }
     }

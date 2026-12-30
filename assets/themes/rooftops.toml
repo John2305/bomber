@@ -33,8 +33,8 @@ clouds = 0.07
 wind = 0.03
 
 [air]
-drift = ["rooftops_mote","rooftops_drip","rooftops_drip"]
-cheer = ["rooftops_mote", "rooftops_drip", "mote_gold", "mote_cream"]
+drift = ["rooftops_mote", "mote_cream", "mote_gold"]
+cheer = ["rooftops_mote", "mote_gold", "mote_cream"]
 
 [music]
 menu = "jungle_menu"

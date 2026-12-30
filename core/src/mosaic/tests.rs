@@ -1,5 +1,5 @@
 use super::*;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[test]
 fn workshop_boards_keep_their_playtest_rules() {
@@ -33,29 +33,163 @@ fn workshop_boards_keep_their_playtest_rules() {
     }
 }
 
-fn mechanisms(f: &Features) -> [bool; 10] {
-    [
-        !f.sorting.is_empty(),
-        !f.grooves.is_empty(),
-        !f.curtains.is_empty(),
-        f.letterpress.is_some(),
-        !f.screens.is_empty(),
-        !f.lines.is_empty(),
-        !f.cheese.is_empty(),
-        !f.shutters.is_empty(),
-        f.breeze.is_some(),
-        !f.spikes.is_empty(),
-    ]
+fn check_lanes(w: &World) {
+    let (width, height) = (w.rules.width, w.rules.height);
+    let open = |p| !matches!(w.tile(p), Tile::Pillar | Tile::Wall);
+    let mut posts = 0;
+    let mut lanes = 0;
+    let mut ends = 0;
+    for y in 0..height {
+        for x in 0..width {
+            let p = [x, y];
+            if !open(p) {
+                if w.tile(p) == Tile::Pillar
+                    && !w.features.prism(p)
+                    && [Dir::Right, Dir::Down]
+                        .iter()
+                        .any(|d| open(d.offset(p, -1)) && open(d.offset(p, 1)))
+                {
+                    posts += 1;
+                }
+                continue;
+            }
+            if DIRS.iter().filter(|d| open(d.offset(p, 1))).count() == 1 {
+                ends += 1;
+                assert!(x + y > 3 && width + height - 2 - x - y > 3);
+            }
+            assert!(!open([x + 1, y]) || !open([x, y + 1]) || !open([x + 1, y + 1]));
+            for d in [Dir::Right, Dir::Down] {
+                if !open(d.offset(p, -1))
+                    && (1..=8).all(|i| {
+                        let q = d.offset(p, i);
+                        open(q)
+                            && (i == 8 || (!w.features.line(q, d) && w.features.exit(q, d) == d))
+                    })
+                {
+                    lanes += 1;
+                }
+            }
+        }
+    }
+    assert!(posts >= 8 && lanes >= 2 && (2..=6).contains(&ends));
+    let water = w.tiles.iter().filter(|&&t| t == Tile::Wall).count();
+    assert!(water * 8 <= w.tiles.len());
+    assert!(water == 0 || (!w.features.lines.is_empty() && !w.features.prisms.is_empty()));
+}
+
+fn place(w: &mut World, p: Point) {
+    assert_eq!(w.tile(p), Tile::Floor);
+    w.players[0].pos = w.middle(p);
+    w.step(&[Action {
+        bomb: true,
+        ..Action::default()
+    }]);
+}
+
+fn kick(w: &mut World, p: Point, dir: Dir) {
+    let from = dir.offset(p, -1);
+    assert_eq!(w.tile(from), Tile::Floor);
+    assert!(w.bomb_at(p).is_some());
+    w.players[0].pos = w.middle(from);
+    w.step(&[Action {
+        dir,
+        ..Action::default()
+    }]);
+    assert!(w.events.iter().any(|e| e.kind == EventKind::Kick));
+    for _ in 0..20 {
+        w.step(&[]);
+    }
+}
+
+// Use the actual opening layout, including crates. Only move the kicker and
+// the clock to set up the shot; the simulation owns the bomb throughout.
+fn check_interaction(mut w: World) {
+    let f = w.features.clone();
+    let g = f.grooves.first();
+    let post = f.prisms.first();
+    let edge = f.lines.first();
+    let spray = f.spray.as_ref();
+    match (g, post, edge, spray, f.breeze) {
+        (None, None, None, None, None) => assert_eq!(f, Features::default()),
+        (Some(g), Some(_), None, None, None) => {
+            let p = g.ends[0].offset(g.at, 1);
+            place(&mut w, p);
+            kick(&mut w, p, g.ends[0].opposite());
+            assert!(w.contacts.groove && w.contacts.prism && w.bombs.is_empty());
+        }
+        (None, Some(&p), None, None, Some(b)) => {
+            w.tick = b.period - 1;
+            place(&mut w, b.dir.offset(p, -1));
+            assert!(w.contacts.wind_into_prism && w.bombs.is_empty());
+        }
+        (None, None, Some(e), None, Some(b)) => {
+            let caught = e.near(1);
+            let p = b.dir.offset(caught, -1);
+            place(&mut w, p);
+            kick(&mut w, p, b.dir);
+            assert!(w.contacts.line && w.bomb_at(caught).is_some());
+            w.tick = b.period - 1;
+            w.step(&[]);
+            assert!(w.contacts.wind_over_line && w.bomb_at(b.dir.offset(caught, 1)).is_some());
+        }
+        (Some(g), None, None, Some(s), None) => {
+            w.tick = s.dry;
+            let p = g.ends[0].offset(g.at, 1);
+            place(&mut w, p);
+            kick(&mut w, p, g.ends[0].opposite());
+            let outlet = g.ends[1].offset(g.at, 1);
+            assert!(w.contacts.groove && w.features.wet(outlet));
+            assert!(w.bomb_at(outlet).is_some());
+            for _ in 0..w.rules.quick_fuse {
+                if w.bombs.is_empty() {
+                    break;
+                }
+                w.step(&[]);
+            }
+            assert!(w.contacts.spray && w.flames.is_empty() && w.bombs.is_empty());
+        }
+        (None, Some(&post), None, Some(s), None) => {
+            let p = s.groups[0][0];
+            let dir = DIRS.into_iter().find(|d| d.offset(p, 1) == post).unwrap();
+            for wet in [true, false] {
+                let mut game = w.clone();
+                game.tick = if wet { s.dry } else { 0 };
+                place(&mut game, p);
+                kick(&mut game, p, dir);
+                assert!(game.contacts.prism && game.bombs.is_empty());
+                assert_eq!(game.contacts.spray, wet);
+            }
+        }
+        (Some(g), None, None, None, Some(b)) => {
+            w.tick = b.period - 1;
+            place(&mut w, b.dir.offset(g.at, -1));
+            assert!(w.contacts.wind && w.bomb_at(g.at).is_some());
+            kick(&mut w, g.at, b.dir);
+            assert!(w.contacts.groove);
+        }
+        (None, Some(&post), Some(e), None, None) => {
+            let mut exposed = w.clone();
+            let p = e.dir.offset(post, 2);
+            place(&mut w, p);
+            kick(&mut w, p, e.dir.opposite());
+            assert!(w.contacts.line && !w.contacts.prism);
+            assert!(w.bomb_at(e.dir.offset(post, 1)).is_some());
+            let p = e.dir.offset(post, -1);
+            place(&mut exposed, p);
+            kick(&mut exposed, p, e.dir);
+            assert!(exposed.contacts.prism && !exposed.contacts.line);
+        }
+        _ => panic!("Unexpected combination: {f:?}"),
+    }
 }
 
 #[test]
 fn diverse_fixed_geometry_is_playable_and_repeatable() {
     let mut sizes = BTreeSet::new();
     let mut layouts = BTreeSet::new();
-    let mut pieces = [false; 10];
-    let mut solo = [false; 10];
-    let mut mixed = [false; 10];
-    let mut counts = [false; 4];
+    let mut counts = BTreeMap::new();
+    let mut seen = BTreeSet::new();
+    let mut walls = BTreeSet::new();
     let mut densities = [BTreeSet::new(), BTreeSet::new(), BTreeSet::new()];
     let mut r = Rules {
         shrink: true,
@@ -78,19 +212,36 @@ fn diverse_fixed_geometry_is_playable_and_repeatable() {
                     .count(),
             );
         }
-        let features = mechanisms(&b.features);
-        let count = features.iter().filter(|&&v| v).count();
-        counts[count] = true;
-        let group = if count == 1 { &mut solo } else { &mut mixed };
-        for (found, hit) in group.iter_mut().zip(features) {
-            *found |= hit;
-        }
-        for (any, hit) in pieces.iter_mut().zip(features) {
-            *any |= hit;
-        }
+        let f = &b.features;
+        let mix = [
+            !f.grooves.is_empty(),
+            !f.prisms.is_empty(),
+            !f.lines.is_empty(),
+            f.spray.is_some(),
+            f.breeze.is_some(),
+        ];
+        assert!(f.letterpress.is_none());
+        *counts.entry(mix).or_insert(0) += 1;
+        walls.insert(
+            b.layout
+                .iter()
+                .flat_map(|row| row.bytes())
+                .map(|c| Tile::fixed(c).is_some())
+                .collect::<Vec<_>>(),
+        );
         assert!(r.shrink);
         assert!(access::issues(&b.layout, &b.features).is_empty());
         let a = World::new(r.clone(), seed, 0);
+        check_lanes(&a);
+        if seen.insert((b.size(), mix)) {
+            check_interaction(a.clone());
+            let saved = toml::to_string(&b).unwrap();
+            let drawing = toml::from_str(&saved).unwrap();
+            let mut replay = r.clone();
+            replay.prepare_round(seed.wrapping_add(1)).unwrap();
+            replay.apply_blueprint("mosaic", &drawing).unwrap();
+            assert_eq!(r, replay);
+        }
         let other = World::new(r.clone(), seed.wrapping_add(1), 1);
         assert_eq!(a.tiles, other.tiles);
         assert!(a.tiles.iter().eq(a.tiles.iter().rev()));
@@ -98,38 +249,14 @@ fn diverse_fixed_geometry_is_playable_and_repeatable() {
         assert_eq!(a.at(a.players[1].pos), other.at(other.players[0].pos));
     }
     assert_eq!(sizes.len(), SIZES.len());
-    assert!(pieces.into_iter().all(|v| v));
-    assert!(solo.into_iter().all(|v| v));
-    assert!(mixed.into_iter().all(|v| v));
-    assert!(counts.into_iter().all(|v| v));
+    assert!(walls.len() >= 100);
+    assert_eq!(seen.len(), SIZES.len() * 8);
+    assert_eq!(counts.len(), 8);
+    assert!((110..=230).contains(&counts.remove(&[false; 5]).unwrap()));
+    assert!(counts.values().all(|n| (15..=90).contains(n)));
     assert!(densities.into_iter().all(|d| d.len() >= 4));
 }
 
-#[test]
-fn a_packed_type_case_still_has_room_for_loose_boxes() {
-    let mut r = Rules::default();
-    for seed in [11538, 13379] {
-        r.select_mosaic(seed).unwrap();
-        let Some(tracks) = r.map.features.letterpress else {
-            continue;
-        };
-        let loose = r
-            .map
-            .layout
-            .iter()
-            .flat_map(|s| s.bytes())
-            .enumerate()
-            .filter(|&(i, c)| {
-                c == b'+' && !tracks.contains([i as i32 % r.width, i as i32 / r.width])
-            })
-            .count();
-        assert!(loose >= 4);
-    }
-    assert_ne!(
-        Blueprint::generate(11538).unwrap().layout,
-        Blueprint::generate(13379).unwrap().layout
-    );
-}
 #[test]
 fn applying_a_drawing_is_atomic_and_preserves_original_choices() {
     let mut r = Rules::default();

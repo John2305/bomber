@@ -1,6 +1,8 @@
-# Target percentages of the whole field. Footprints and open routes take priority.
-pillars = [11, 19]
-water = [2, 9]
+# Target percentages of the whole field. Preserve the two kick lanes,
+# starting turns, mechanism approaches and access to every cleared tile.
+pillars = [25, 30]
+# Only line-and-prism boards exchange some of their posts for water.
+water = [2, 6]
 boxes = [34, 49]
 # Number of pickups in each half of a 13 by 11 drawing, scaled by area.
 pickups = 11

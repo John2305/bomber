@@ -96,19 +96,36 @@ and restores the previous map and score. A draft does not write a replay.
 
 The left and right controls on **How to play** switch between the controls
 and the illustrated field guide. They also work while a match is paused.
-The guide and custom map cards share the workshop badges. Each thumbnail
-preserves the two opposite shutter faces and the initial direction of both
-wind markers.
+Five animated examples cover bends, prisms, spray, wind and kite cords.
+Custom map cards show spray outlets, bends, fixed prisms, cords and the
+initial wind direction. During the countdown the field displays one hint
+for each device present in that round. Plain boards have no device strip.
+Use `count --map mosaic --seed 5` for a plain board, seed 52 for wind
+and cords, or seed 28 for spray and prisms. The opening scene accepts
+the same seed. Both default to 5.
 
-Windsock Square, drawings and random mosaics use the same sound cues.
-`breeze_warning` plays a whistle on the upwind side one second before
-`breeze` sweeps across the board. The double arrows show the direction.
-`cheese` and an opening `shutter` replace the ordinary break sound on the
-same tile and tick. A blocked shot plays a short latch sound. A `spike`
-push scrapes across the floor. A `spike_hit` adds a metallic impact to
-the explosion.
+A `breeze_warning` plays a whistle on the upwind side one second before
+`breeze` crosses the board. A `wind_over_line` event plays an upward
+slide at the crossing and sends a small chevron toward the landing cell.
+`prism` adds a high strike over a dry explosion. A simultaneous
+`fizzle` for that same bomb suppresses both the impact light and strike.
+An off-board nozzle rotates toward the cells that will become wet.
+`spray_warning` and `spray_fade` have opposite pitch contours and precede
+`spray_on` and `spray_off`. `fizzle` replaces the normal detonation on a
+wet tile. At most one such hiss per side plays each frame. On Cloud Steps
+the clouds travel during the warning and the last drops shrink before
+the tiles dry. In the last second, blue strips at both edges of each wet tile
+shrink toward the near side. The tile stays wet until its bright outline
+disappears and the valve clicks shut. Drains in Porcelain Baths and
+blades in Paper Pinwheel use the same two openings and rotation as a curved
+billiard rail.
 
-To record the four brushes, save a drawing and try it against another local
+Duel panels use the simulation's current points, return timer, shield
+and remaining time. The clock sound follows the displayed second, including
+during replay. A three-note cue marks overtime. In the tournament, archives
+without a duel length retain the classic round-based score.
+
+To record a prism impact and a gust, save a drawing and try it against another local
 seat, run the following example in a disposable installation. Start with
 empty `maps/`, two keyboard players, the jungle selected and default keys.
 Copy [workshop.txt](../game/examples/fixture/workshop.txt) there first.
@@ -123,25 +140,26 @@ The fixed-map draw excludes custom files and Mosaic. A Mosaic round
 prepares a new drawing before creating drivers, world and replay. The
 recorded layout travels with the replay. To audition its music and the
 workshop cues separately, run the `bomber-sound` example with `mosaic`.
-Use `mechanisms` to render the interactive effects on their own.
+Use `mechanisms` for wind, `duel` for action, clock, prism and spray cues,
+and `pairings` for the individual contact sounds on paired boards.
 
 Left and right on the map row cycle through boards. Enter opens a three-picture carousel. Browse with ← / → or A / D. The centre card previews a board. If it has two layouts, ↑ / ↓ or W / S switches the highlighted size. Enter confirms it. Escape leaves the current choice unchanged. Random picks a card, including alternative skins, then a size, once for the whole match. Use `bomber-frames maps` to exercise keyboard browsing.
 
-For a new choice, add a 7:5 board crop to `assets/ui/map_ID.png` and supply `map_ID` and `blurb_ID` in each language file. Separate lines with a vertical bar. For a second layout add `assets/ui/map_ID_wide.png`, `map_ID_wide` and `blurb_ID_wide`. The carousel can use `group_ID` for the shared name and `size_ID` and `size_ID_wide` for the two buttons. The post office uses a muted piano, brushed paper, a desk bell and a stamp on a second throw that bounces from a sorting mark.
+For a new choice, add a 7:5 board crop to `assets/ui/map_ID.png` and supply `map_ID` and `blurb_ID` in each language file. Separate lines with a vertical bar. For a second layout add `assets/ui/map_ID_wide.png`, `map_ID_wide` and `blurb_ID_wide`. The carousel can use `group_ID` for the shared name and `size_ID` and `size_ID_wide` for the two buttons. The post office uses a muted piano, brushed paper and a desk bell.
 
 Crescent Billiards has a four-beat walking bass, felt footfalls, and separate rack and gold-ball sounds. A `feature` event with the value `bend` plays a double rail click at the curve. The offscreen fixture `bank --map cue_hall` feeds mirrored keys to the two starting players at different times. Use 60 Hz.
 
-In Porcelain Baths, the `steam` feature event locates a spray at the end of the blast. Each half of the board can play one such sound in a frame. Glazed floors reflect a shorter flash, keeping both players visible across the water. `jets --map bathhouse` at 60 Hz takes 952 frames to demonstrate both directions. The opening four puffs on each side are harmless. The last two blasts on each side can hurt.
+In Porcelain Baths the glazed floor reflects a shorter flash to keep players visible across the water.
 
 A theme with `style = "letters"` keeps smooth scenery and block-built players. It leaves moving charges, pickup models, flame cells and tongues on burning crates to the map's display system. The shared display clears the previous models on transitions. In Letterpress the sound layer reads each break on the printing tracks from the rules. Only the first break on a track in each frame drops the press. A gold X adds a chime to the rattle of loose type. The pickup letters B, F and S stand for capacity, fire range and speed.
 
-In Shadow Theatre a `screen` event sounds where the flame stopped. A quick charge taps the paper. A live one adds a drum stroke. The hinge only sounds on a `pivot` event, with a click at the end of the 0.2 second turn. During a chain, a frame can play one impact and one pivot per side.
+Shadow Theatre uses wood and paper footsteps, a lacquer case and a paper lantern.
 
 Low Tide Docks treats water as an interior wall. The surf is a stereo effect on the match clock. A wash can wait for a gap between explosions. No new wave starts in the final thirty seconds. Both crate and buoy sounds come from the ordinary break event.
 
 On Kite Hill, a `snag` feature event immediately follows `Stop` for the same charge. Only the catch sounds. Its pitch starts high, dips and settles as the line recoils. A quick charge gets a higher, shorter note. A separate stop still plays the ordinary impact. The first blast retains its weight. Further blasts within 160 ms play more softly so the line remains audible.
 
-Rainy Rooftops has two open rows of wet tiles. Only a sideways stop on one of those rows splashes. Puddles do not change speed. A charge under a runner briefly shows its icon at the same ground position. This fades out as the runner steps away and stays off for throws in flight. A stroke in the kicker’s color points in the direction of impact for 0.2 seconds. A thin rim follows the rolling shell, first in the same color, then in white.
+Rainy Rooftops leaves two open kicking lanes. A charge under a runner briefly shows its icon at the same ground position. This fades out as the runner steps away and stays off for throws in flight. A stroke in the kicker’s color points in the direction of impact for 0.2 seconds. A thin rim follows the rolling shell, first in the same color, then in white.
 
 Boards are discovered on startup. Each optional board needs [its layout](maps.md) in `config/maps`, a theme with the same ID, and the models referenced by that theme. The second layout shares the map card and uses `ID_wide` in saved settings. Only the original board has two skins, `jungle` and `jungle_pixel`. Both use exactly the same rules. Selecting a board replaces the geometry and both interpolation snapshots before any bot can start.
 

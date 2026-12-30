@@ -1,6 +1,8 @@
 //! Small, untextured surfaces in the same light as the rest of the field.
 use super::*;
 use std::f32::consts::TAU;
+pub(crate) mod devices;
+pub(crate) mod rails;
 
 type Color3 = [u8; 3];
 const SEA: Color3 = [37, 234, 244];

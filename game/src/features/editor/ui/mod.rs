@@ -37,10 +37,7 @@ const COPPER: u32 = 0xb47750;
 const SOIL: u32 = 0x432a32;
 
 fn directional(tool: Tool) -> bool {
-    matches!(
-        tool,
-        Tool::Groove | Tool::Screen | Tool::Curtain | Tool::Line | Tool::Shutter | Tool::Breeze
-    )
+    matches!(tool, Tool::Groove | Tool::Line | Tool::Breeze)
 }
 
 fn rgb(v: u32) -> Color {

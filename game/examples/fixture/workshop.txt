@@ -1,6 +1,6 @@
 # Use an isolated installation with empty maps, two local seats and the
 # default controls. This saves a new drawing, then tests it at 60 fps.
-# The four badges on the second help sheet match the workshop brushes.
+# The second help sheet previews the five live mechanics.
 launch 9 Down 2
 launch 19 Down 2
 launch 33 Enter 2
@@ -8,49 +8,32 @@ launch 71 Right 2
 launch 183 Esc 2
 launch 196 Down 2
 launch 208 Enter 2
-# From Crate, wrap backwards through the new brushes. Cheese at (2,2).
+# Wrap from Crate to Prism. Put one in the kicking lane at (4,0).
 launch 228 Q 2
 launch 235 Q 2
 launch 242 Q 2
-launch 249 Q 2
-launch 256 Q 2
-launch 263 Q 2
-launch 285 Space 2
-# Turn the shutter to face the approaching flame.
-launch 306 E 2
-launch 316 R 2
-launch 326 R 2
-launch 336 R 2
-launch 346 Right 2
-launch 356 Right 2
-launch 366 Up 2
-launch 381 Space 2
-# Point the two flags to the right.
-launch 401 E 2
-launch 410 R 2
-launch 419 R 2
-launch 429 Right 2
-launch 438 Down 2
-launch 447 Down 2
-launch 461 Space 2
-# Leave a push lane on the top row.
-launch 483 E 2
-launch 493 Left 2
-launch 503 Up 2
-launch 513 Up 2
-launch 523 Up 2
-launch 537 Space 2
+launch 247 Q 2
+launch 252 Right 2
+launch 262 Right 2
+launch 272 Up 2
+launch 282 Up 2
+launch 300 Space 2
+# A row of flags shows which way the wind blows.
+launch 337 Q 2
+launch 354 R 2
+launch 380 Down 2
+launch 397 Down 2
+launch 413 Down 2
+launch 430 Right 2
+launch 450 Space 2
 launch 564 F5 2
 launch 609 Enter 2
-# Push the spike, set off the two bricks, then kick into the spike.
-play 8 D 72
-play 91 A 17
-play 118 S 15
-play 143 Space 2
-play 157 W 15
-play 242 Space 2
-play 247 A 17
-play 272 D 23
+# Plant at (2,0), step left and kick to the right.
+play 8 D 30
+play 45 Space 2
+play 52 A 16
+play 78 D 16
+play 96 A 16
 # Give both the runner and a bomb room to move with the wind.
 play 324 Left 30
 play 448 Enter 3

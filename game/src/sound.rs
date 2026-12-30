@@ -16,17 +16,6 @@ use std::collections::HashMap;
 
 pub fn tracks(theme: &Theme) -> [&str; 3] {
     let m = &theme.music;
-    // The first objective themes borrowed the music of their scenery.
-    // Upgrade those pairs only, keeping any custom soundtrack intact.
-    match (theme.id.as_str(), m.battle.as_str(), m.tense.as_str()) {
-        ("treasure", "letterpress_battle", "letterpress_tense") => {
-            return [&m.menu, "treasure_battle", "treasure_tense"];
-        }
-        ("sweep", "kite_hill_battle", "kite_hill_tense") => {
-            return [&m.menu, "sweep_battle", "sweep_tense"];
-        }
-        _ => (),
-    }
     if from_workshop(&theme.id) && m.battle == "jungle_battle" {
         return [&m.menu, "mosaic_battle", "mosaic_tense"];
     }
@@ -38,20 +27,6 @@ fn from_workshop(id: &str) -> bool {
         id,
         "mosaic" | "pinwheel" | "cloudstep" | "shuttle" | "windsock"
     )
-}
-
-// A broken special tile also emits a regular Break for scoring. A chain can
-// strike the back and front together, or emit Break before its material cue.
-fn brick_opened(events: &[&Event], tile: &Event) -> bool {
-    events.iter().any(|e| {
-        e.kind == EventKind::Feature
-            && (e.tick, e.x, e.y) == (tile.tick, tile.x, tile.y)
-            && match e.feature.as_deref() {
-                Some("cheese") => true,
-                Some("shutter") => e.land.is_some(),
-                _ => false,
-            }
-    })
 }
 
 #[derive(Default)]
@@ -70,6 +45,7 @@ pub struct Score {
     last_blast: Option<f32>,
     feet: Vec<(u32, bool)>,
     urgent: bool,
+    duel_clock: Option<(bool, u32)>,
     note: u32,
     blast: u32,
 }
@@ -100,21 +76,9 @@ impl Score {
         let kites = theme.id == "kite_hill";
         let roof = theme.id == "rooftops";
         let r = &s.world.rules;
-        let left = r.limit().saturating_sub(s.world.tick);
+        let left = s.ticks_left();
         let last = r.minutes != 0 && left <= r.tick_rate * 30;
-        // The last beetle or a handful of missing points can arrive well
-        // before the final thirty seconds. A spill lets the music relax.
-        let close = s
-            .world
-            .objective
-            .as_ref()
-            .is_some_and(|o| match r.map.goal {
-                Some(bomber_core::Goal::Treasure { target, .. }) => {
-                    o.score.iter().any(|&n| n + 4 >= target)
-                }
-                Some(bomber_core::Goal::Sweep { .. }) => o.score.contains(&1),
-                _ => false,
-            });
+        let close = s.world.duel.is_some_and(|d| d.overtime);
         let tight = if last || close {
             1.
         } else if point(s) {
@@ -192,6 +156,29 @@ impl Score {
         if in_menu || s.paused || s.league.skipping {
             return (bed, hits);
         }
+        if let Some(d) = s.world.duel
+            && s.phase == Phase::Play
+        {
+            let seconds = d.left.div_ceil(r.tick_rate);
+            // One attack per displayed second at any playback speed.
+            let prev = self.duel_clock.replace((d.overtime, seconds));
+            if d.overtime && prev.is_some_and(|(ot, _)| !ot) {
+                play("duel_extra", middle, 0.86, 0.);
+                self.urgent = false;
+            }
+            if (1..=10).contains(&seconds) && prev != self.duel_clock {
+                play(
+                    if seconds <= 3 {
+                        "duel_final"
+                    } else {
+                        "duel_tick"
+                    },
+                    middle,
+                    1.06,
+                    0.,
+                );
+            }
+        }
         if last && !self.urgent && s.phase == Phase::Play {
             self.urgent = true;
             play("thirty", middle, 0.94, 0.);
@@ -207,14 +194,10 @@ impl Score {
         }
         let mut breaking = 0f32;
         let mut bursts = 0f32;
-        let mut jets = [false; 2];
-        let mut screens = [[false; 2]; 2];
-        let mut bricks = [[false; 2]; 3];
         let mut gust = [false; 2];
-        let mut contacts = [[false; 2]; 7];
+        let mut quenched = [false; 2];
         let mut impressed = false;
-        let frame: Vec<_> = events.into_iter().collect();
-        let mut events = frame.iter().copied().peekable();
+        let mut events = events.into_iter().peekable();
         while let Some(e) = events.next() {
             let at = v.cells(e.px, e.py);
             use EventKind::*;
@@ -224,25 +207,47 @@ impl Score {
                         play("start", middle, 0.95, 0.)
                     }
                 }
-                Feature if s.world.objective.is_some() => {
-                    let Some(name) = e.feature.as_deref() else {
-                        continue;
+                Feature if e.feature.as_deref() == Some("respawn") => {
+                    play("respawn", at, 0.96, 0.009)
+                }
+                Feature if e.feature.as_deref() == Some("prism") => {
+                    let contact = match theme.id.as_str() {
+                        "cue_hall" => "cue_strike",
+                        "shuttle" => "shuttle_strike",
+                        _ => "prism",
                     };
-                    let (i, gain, jitter) = match name {
-                        "gem1" => (0, 0.86, 0.012),
-                        "gem2" => (1, 0.92, 0.012),
-                        "gem3" => (2, 1.00, 0.012),
-                        "spill" => (3, 1.03, 0.035),
-                        "respawn" => (4, 0.96, 0.009),
-                        "bug_hit" => (5, 1.06, 0.053),
-                        "bug_in" => (6, 0.84, 0.064),
-                        _ => continue,
+                    play(contact, at, 0.91, 0.019)
+                }
+                Feature if e.feature.as_deref() == Some("wind_over_line") => {
+                    // A crossing has its own position even during a board-wide gust.
+                    let edge = e
+                        .land
+                        .map_or(at, |to| at.lerp(crate::view::middle(to), 0.5));
+                    play("cord_lift", edge, 0.91, 0.035);
+                }
+                Feature if e.feature.as_deref() == Some("fizzle") => {
+                    if !std::mem::replace(&mut quenched[usize::from(at.x >= middle.x)], true) {
+                        play("fizzle", at, 0.95, 0.05);
+                    }
+                }
+                Feature
+                    if matches!(
+                        e.feature.as_deref(),
+                        Some("spray_warning" | "spray_on" | "spray_fade" | "spray_off")
+                    ) =>
+                {
+                    // One centred announcement for a symmetric pair or quartet.
+                    let name = e.feature.as_deref().unwrap();
+                    let volume = match name {
+                        "spray_warning" => 0.88,
+                        "spray_fade" => 0.76,
+                        "spray_on" => 0.70,
+                        _ => 0.80, // Valve closes on the first dry tick.
                     };
-                    // A row of beetles can fall at once. Sound both banks
-                    // once each, with the incoming one at its actual landing.
-                    let seen = &mut contacts[i][usize::from(at.x >= middle.x)];
-                    if !std::mem::replace(seen, true) {
-                        play(name, at, gain, jitter);
+                    if name == "spray_on" && theme.id == "cloudstep" {
+                        play("cloud_rain", middle, 0.86, 0.);
+                    } else {
+                        play(name, middle, volume, 0.);
                     }
                 }
                 Feature if matches!(e.feature.as_deref(), Some("breeze_warning" | "breeze")) => {
@@ -260,32 +265,10 @@ impl Score {
                         play("breeze_tail", middle + side * 0.72, 0.87, 0.);
                     }
                 }
-                Feature if matches!(e.feature.as_deref(), Some("cheese" | "shutter")) => {
-                    let (i, name, gain) = if e.feature.as_deref() == Some("cheese") {
-                        (0, "cheese", 0.94)
-                    } else if e.land.is_some() {
-                        (1, "shutter", 0.97)
-                    } else if brick_opened(&frame, e) {
-                        continue;
-                    } else {
-                        (2, "shutter_stop", 0.84)
-                    };
-                    // Preserve both sides, but a row of blocks should not
-                    // cover up the detonation or the next wind warning.
-                    let seen = &mut bricks[i][usize::from(at.x >= middle.x)];
-                    if !std::mem::replace(seen, true) {
-                        play(name, at, gain, 0.041);
-                    }
-                }
-                Feature if e.feature.as_deref() == Some("spike") => {
-                    play("spike", at, 0.91, 0.035);
-                }
-                Feature if e.feature.as_deref() == Some("spike_hit") => {
-                    // Explode still contributes the weight of the blast.
-                    play("spike_hit", at, 0.88, 0.022);
-                }
                 Feature if e.feature.as_deref() == Some("snag") => {
-                    let name = if e.quick == Some(true) {
+                    let name = if theme.id == "shuttle" {
+                        "shuttle_catch"
+                    } else if e.quick == Some(true) {
                         "twang_light"
                     } else {
                         "twang"
@@ -293,49 +276,16 @@ impl Score {
                     play(name, at, 0.98, 0.045);
                 }
                 Feature if e.feature.as_deref() == Some("bend") => {
-                    let (name, gain) = if e.quick == Some(true) {
+                    let (name, gain) = if baths {
+                        ("channel_bend", 1.04)
+                    } else if theme.id == "pinwheel" {
+                        ("paper_bend", 1.03)
+                    } else if e.quick == Some(true) {
                         ("rail_light", 0.92)
                     } else {
                         ("rail", 1.01)
                     };
                     play(name, at, gain, 0.047);
-                }
-                Feature if matches!(e.feature.as_deref(), Some("screen" | "pivot")) => {
-                    // The paper catches the flame now. Only the later rule event moves
-                    // the hinge. Limit a chain to one of each cue on either side.
-                    let moving = e.feature.as_deref() == Some("pivot");
-                    let seen = &mut screens[usize::from(moving)][usize::from(at.x >= middle.x)];
-                    if !*seen {
-                        let (name, gain) = if moving {
-                            ("hinge", if mosaic { 1.04 } else { 0.76 })
-                        } else if e.quick == Some(true) {
-                            ("paper_tap", 0.72)
-                        } else {
-                            ("paper_thump", 0.93)
-                        };
-                        play(name, at, gain, if moving { 0.026 } else { 0.063 });
-                        *seen = true;
-                    }
-                }
-                Feature if e.feature.as_deref() == Some("steam") => {
-                    // Preserve both ends of the stereo field during a chain.
-                    let seen = &mut jets[usize::from(at.x >= middle.x)];
-                    if !*seen {
-                        let (sound, gain) = if e.quick == Some(true) {
-                            (
-                                if e.id.unwrap_or(0) % 3 == 0 {
-                                    "water_drop"
-                                } else {
-                                    "water_mist"
-                                },
-                                0.66,
-                            )
-                        } else {
-                            ("steam", 0.87)
-                        };
-                        play(sound, at, gain, 0.097);
-                        *seen = true;
-                    }
                 }
                 Feature | EggWarning => (),
                 EggLand => play("egg_crack", at, 0.59, 0.04),
@@ -345,13 +295,7 @@ impl Score {
                 Kick if roof => play("slate_kick", at, 1.18, 0.055),
                 Kick => play("kick", at, 1.23, 0.055),
                 Throw => play("throw", at, 1., 0.065),
-                Bounce => {
-                    let sorted = (post || mosaic) && v.features.sorting.contains(&[e.x, e.y]);
-                    play("bounce", at, if sorted { 0.58 } else { 0.84 }, 0.14);
-                    if sorted {
-                        play("stamp", at, 0.65, 0.062);
-                    }
-                }
+                Bounce => play("bounce", at, 0.84, 0.14),
                 Land => play("land", at, 0.78, 0.065),
                 // The line catch includes the stop. Do not double that transient.
                 Stop if e.id.is_some()
@@ -362,18 +306,6 @@ impl Score {
                     }) =>
                 {
                     ()
-                }
-                // Match the visible ripple, including on the long layout.
-                Stop if roof
-                    && e.dir.is_some_and(|d| d.axis() == 0)
-                    && r.map.open_rows().any(|row| row == e.y) =>
-                {
-                    let cue = if e.quick == Some(true) {
-                        "ridge_light"
-                    } else {
-                        "ridge_stop"
-                    };
-                    play(cue, at, 0.88, 0.053)
                 }
                 Stop => play("stop", at, 0.74, 0.08),
                 Dud => play("dud", at, 0.95, 0.065),
@@ -420,7 +352,6 @@ impl Score {
                         play(&format!("blast_{layer}_{variant}"), at, power * gain, 0.065);
                     }
                 }
-                Break if brick_opened(&frame, e) => (),
                 Break => {
                     let name = if printing || mosaic {
                         // Several loose letters can fall in the same press stroke.
@@ -516,7 +447,7 @@ impl Score {
                     0.016,
                 ),
                 Burn => play("burn", at, 0.72, 0.12),
-                Death if s.world.objective.is_some() => play("knocked", at, 0.81, 0.043),
+                Death if s.world.duel.is_some() => play("knocked", at, 0.81, 0.043),
                 Death => play("death", at, 1.16, 0.045),
                 Warning => play("warning", at, 0.53, 0.055),
                 Thorn => play("thorn", at, 0.59, 0.1),
@@ -527,7 +458,7 @@ impl Score {
                             * e.seat.map_or(1., |i| {
                                 let left = s
                                     .world
-                                    .objective
+                                    .duel
                                     .as_ref()
                                     .map_or(i == 0, |o| o.home[i][0] < r.width / 2);
                                 if left { 0.56 } else { 1.44 }

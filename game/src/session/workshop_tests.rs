@@ -38,6 +38,24 @@ fn workshop_guide_opens_from_title_and_keeps_a_match_paused() {
 }
 
 #[test]
+fn a_duel_preview_keeps_the_selected_length_and_never_shrinks() {
+    let mut s = enter();
+    s.switch_mode();
+    s.world.rules.minutes = 2;
+    tap(&mut s, Space);
+    tap(&mut s, Enter);
+    assert!(s.testing_map() && s.world.duel.is_some());
+    assert_eq!(
+        (
+            s.world.rules.minutes,
+            s.world.rules.shrink,
+            s.world.rules.wins
+        ),
+        (2, false, 1)
+    );
+}
+
+#[test]
 fn previews_borrow_the_seats_and_preserve_an_unfinished_drawing() {
     let mut s = enter();
     let before = s.settings.last.clone();
@@ -160,10 +178,8 @@ fn saved_workshop_maps_play_from_the_catalogue_and_from_an_embedded_replay() {
     let old = s.maps.clone();
     assert!(old.contains(&"mosaic".into()));
     for key in [
-        KeyQ, KeyQ, KeyQ, KeyQ, KeyQ, KeyQ, Space, // cheese
-        KeyE, KeyR, ArrowRight, ArrowRight, Space, // shutter
-        KeyE, ArrowDown, ArrowDown, Space, // two flags
-        KeyE, ArrowLeft, ArrowLeft, Space, // spikes
+        KeyQ, KeyQ, KeyQ, KeyQ, Space, // prism
+        KeyQ, KeyR, ArrowRight, ArrowRight, ArrowDown, ArrowDown, Space, // wind
     ] {
         tap(&mut s, key);
     }
@@ -171,10 +187,7 @@ fn saved_workshop_maps_play_from_the_catalogue_and_from_an_embedded_replay() {
     assert_eq!(s.cues.last(), Some(&Cue::Editor("editor_save")));
     let id = s.maps.iter().find(|id| !old.contains(id)).unwrap().clone();
     let board = bomber_core::workshop::load(&id).unwrap();
-    assert_eq!(board.features.cheese.len(), 2);
-    assert_eq!(board.features.spikes.len(), 2);
-    assert_eq!(board.features.face([4, 2]), Some(Dir::Right));
-    assert_eq!(board.features.face([8, 8]), Some(Dir::Left));
+    assert_eq!(board.features.prisms.len(), 2);
     assert_eq!(board.features.breeze.unwrap().dir, Dir::Right);
     tap(&mut s, Tab);
     tap(&mut s, F9);

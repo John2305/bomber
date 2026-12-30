@@ -85,6 +85,7 @@ struct Voice {
     menu: bool,
     boom: bool,
     death: bool,
+    clock: bool,
 }
 
 pub struct Mixer {
@@ -97,6 +98,7 @@ pub struct Mixer {
     duck: f32,
     volume: [f32; 2],
     impact: f32,
+    action_gain: f32,
     running: f32,
 }
 impl Mixer {
@@ -111,6 +113,7 @@ impl Mixer {
             duck: 0.,
             volume: [0.; 2],
             impact: 1.,
+            action_gain: 1.,
             running: 1.,
         }
     }
@@ -174,6 +177,7 @@ impl Mixer {
                 menu,
                 boom: hit.name.starts_with("blast_") || hit.name == "chain",
                 death: hit.name == "death",
+                clock: matches!(hit.name.as_str(), "duel_tick" | "duel_final" | "duel_extra"),
             });
         }
     }
@@ -184,6 +188,8 @@ impl Mixer {
         self.running += (if paused { 0. } else { 1. } - self.running) * 0.024;
         let mut charge = 0.;
         let mut explosions = [0.; 2];
+        let mut clock = [0.; 2];
+        let mut ticking = false;
         let mut fell = false;
         self.voices.retain_mut(|v| {
             if !v.menu && paused && self.running < 0.0001 {
@@ -198,7 +204,10 @@ impl Mixer {
             if v.death && v.index < (RATE as f32 * 0.54) {
                 fell = true;
             }
-            let bus = if v.boom {
+            let bus = if v.clock {
+                ticking |= i < (RATE as f32 * 0.135) as usize;
+                &mut clock
+            } else if v.boom {
                 if v.index < RATE as f32 * 0.28 {
                     charge += 0.5f32;
                 }
@@ -214,8 +223,12 @@ impl Mixer {
         });
         let target = if fell { 0.48 } else { 1. } / charge.max(1.).sqrt();
         self.impact += (target - self.impact) * if target < self.impact { 0.018 } else { 0.00067 };
+        // Give the time signal room even on a frame with a gust and a chain.
+        // Smooth both edges and keep the whole mix on the effects control.
+        let target = if ticking { 0.46 } else { 1. };
+        self.action_gain += (target - self.action_gain) * if ticking { 0.019 } else { 0.00056 };
         for c in 0..2 {
-            fx[c] += explosions[c] * self.impact;
+            fx[c] = clock[c] + (fx[c] + explosions[c] * self.impact) * self.action_gain;
         }
         for (i, target) in [self.bed.menu, self.bed.battle, self.bed.tense]
             .into_iter()
@@ -260,6 +273,48 @@ impl Mixer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_clock_cuts_through_a_blast_and_gust_then_restores_the_action() {
+        let mut bank = Bank::default();
+        for key in ["blast_1_0", "breeze", "duel_final"] {
+            bank.0.insert(key.into(), Arc::new(vec![0.2; RATE]));
+        }
+        let mut mixer = Mixer::new(bank, [""; 3]);
+        let hit = |name: &str, pan: f32| Hit {
+            name: name.into(),
+            pan,
+            gain: 1.,
+            rate: 1.,
+        };
+        let bed = Bed {
+            effects: 1.,
+            ..Default::default()
+        };
+        mixer.push(
+            bed,
+            [
+                hit("blast_1_0", -1.),
+                hit("breeze", -1.),
+                hit("duel_final", 1.),
+            ],
+        );
+        for _ in 0..RATE / 10 {
+            mixer.next_frame();
+        }
+        let [action, clock] = mixer.next_frame();
+        assert!(clock > 0.18 && action < clock && action > 0.15);
+        for _ in 0..RATE / 3 {
+            mixer.next_frame();
+        }
+        let [action, clock] = mixer.next_frame();
+        assert!(action > 1.8 * clock);
+        mixer.push(Bed::default(), []);
+        for _ in 0..RATE / 10 {
+            mixer.next_frame();
+        }
+        assert!(mixer.next_frame().iter().all(|v| v.abs() < 0.0001));
+    }
+
     #[test]
     fn paused_warnings_finish_without_restarting_the_actor_push() {
         let mut bank = Bank::default();

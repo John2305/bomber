@@ -6,6 +6,7 @@ Usage: bomber-runner [OPTIONS]
 
   --left NAME --right NAME    Bots in seat order (default: Basic for both)
   --map ID [--wide]           Select a map and optionally its second layout
+  --duel [--minutes 2|3|5]   One timed match per round, without shrinking
   --eggs on|off               Override the egg schedule switch
   --rounds N                  Play N rounds, overriding --matches
   --matches N                 Play N matches (default: 1)
@@ -38,7 +39,7 @@ pub fn parse(args: &[String]) -> Result<Args<'_>, String> {
             return Err(format!("duplicate argument {key}"));
         }
         let value = match key {
-            "--help" | "--strict" | "--wide" => {
+            "--help" | "--strict" | "--wide" | "--duel" => {
                 if let Some(value) = tokens.peek()
                     && !value.starts_with('-')
                 {
@@ -48,8 +49,8 @@ pub fn parse(args: &[String]) -> Result<Args<'_>, String> {
                 }
                 ""
             }
-            "--map" | "--eggs" | "--rounds" | "--matches" | "--seed" | "--jobs" | "--left"
-            | "--right" | "--out" | "--verify" | "--layout-rounds" => tokens
+            "--map" | "--eggs" | "--minutes" | "--rounds" | "--matches" | "--seed" | "--jobs"
+            | "--left" | "--right" | "--out" | "--verify" | "--layout-rounds" => tokens
                 .next()
                 .filter(|v| {
                     !v.trim().is_empty()
@@ -88,6 +89,11 @@ pub fn parse(args: &[String]) -> Result<Args<'_>, String> {
         && !matches!(value, "on" | "off")
     {
         return Err(format!("--eggs expects on or off, got {value:?}"));
+    }
+    if let Some(&minutes) = parsed.get("--minutes")
+        && (!parsed.contains_key("--duel") || !matches!(minutes, "2" | "3" | "5"))
+    {
+        return Err("--minutes requires --duel and 2, 3 or 5".into());
     }
     Ok(parsed)
 }
@@ -135,6 +141,8 @@ mod tests {
             ("--jobs nope", "--jobs"),
             ("--matches 4294967296", "--matches"),
             ("--seed nope", "--seed"),
+            ("--duel --minutes 1", "--minutes"),
+            ("--minutes 3", "--duel"),
             ("--wide", "--map"),
             ("--layout-rounds 1", "--map mosaic"),
             ("--map mosaic --layout-rounds 1", "--rounds"),
@@ -162,6 +170,7 @@ mod tests {
             "--help",
             "--left Scout --right Basic --rounds 2 --matches 1 --seed 0 --out results",
             "--map rooftops --wide --eggs on --jobs 2 --strict",
+            "--duel --minutes 5",
             "--verify original.json",
             "--map mosaic --rounds 4 --layout-rounds 2",
             "--verify -round.json",

@@ -24,56 +24,58 @@ What makes it its own game:
   at once. A map is one small file, ready to send to a friend.
 - **An arena for them.** Three to eight seats, round robin or knockout, one map after another, the standings beside the
   board. Every round is kept and can be watched again.
-- **Two races besides the classic round.** In Treasure you walk over gems for one, two or three points, and the first to 22
-  wins. A normal blast knocks every gem out of you, and they belong to whoever picks them up. In Sweep a river lies between
-  you: each beetle you hit flies over to the other side, and whoever has none left first wins. Nobody is out for good, after
-  three seconds you are back.
+- **Duel: all fight, no starting over.** One death does not send you back to the beginning. Two seconds later you are back with
+  every pickup you had. Each knock-out is a point, and blowing yourself up gives it to the other side. After three minutes
+  the higher score wins, and a tie goes into overtime until somebody is ahead.
 
-There are fourteen maps, each with a trick of its own. In the night post office two bombs
-thrown over the same counter carry the second one a whole row further. In the billiard hall a kicked bomb follows the
-curved rails around the corner. In the porcelain baths a curtain of water stops the fire, while people and bombs go
-through. In the shadow theatre small screens stop the fire as well, and every time they do, they swing round and guard
-the other way. The letterpress is a dungeon set in metal type: I is a pillar, X a box, O a bomb and a red ! means run. At
-the low tide docks nobody and nothing gets across the water. On kite hill thin cords stop a rolling bomb, and you throw over
-them. The rainy rooftops come as a small court and as a long street. Three maps were drawn in the workshop of the game: Paper
-Pinwheel with its four bent ponds, Cloud Steps with water that stops the fire and screens that turn, and Shuttle Bridge
-with three ways across. Windsock Square has four new ones at once: cheese that lets the fire through, crates that only open from
-one side, spikes you can push, and a wind that moves everybody one step every eight seconds, bombs included. Random mosaic is a
-board nobody has seen: a new one for every round, in three sizes, with up to three of the ten tricks there are.
-BOMBER is a working title.
+There are fourteen maps. Seven have no tricks, only walls that stand in another way each time: the jungle, the night post office
+with its shifted rows, the shadow theatre with two galleries around a stage, the letterpress, a dungeon set in metal type (I is a
+pillar, X a box, O a bomb and a red ! means run), the low tide docks with three bridges between the shallows, and the rainy
+rooftops as a small court and as a long street. The other seven put two tricks together that get in each other's way:
+
+- **Crescent Billiards**: a kicked bomb follows the rail around the corner and goes off at the prism behind it.
+- **Windsock Square**: every eight seconds a gust moves everybody one step, bombs included. A bomb pushed against a prism goes off.
+- **Kite Hill**: a cord stops the bomb that rolls towards you, and the next gust carries it across.
+- **Porcelain Baths**: gutters lead a kicked bomb to the tiles under the spray. Wet, it only splashes. Once the tile is dry, it blows up.
+- **Cloud Steps**: rain clouds move from place to place. In the rain a bomb against a prism fizzles, a few seconds later it does not.
+- **Paper Pinwheel**: the wind blows a bomb onto a paper blade, and a kick sends it around the bend.
+- **Shuttle Bridge**: a cord guards one face of each prism. From any other side a bomb goes off at once.
+
+While the countdown runs, a few words for each trick on the board tell you what it does. Random mosaic is a board nobody has
+seen, a new one for every round in three sizes: one in three is plain, the others have one of these pairs. BOMBER is a working title.
 
 | | |
 |---|---|
-| ![Title](docs/images/title.jpg) | ![Bombs setting each other off](docs/images/chain.jpg) |
+| ![The title](docs/images/title.jpg) | ![Bombs set each other off](docs/images/chain.jpg) |
 | The title | Bombs set each other off, one after another |
-| ![A bomb in the air](docs/images/throw.jpg) | ![Result](docs/images/result.jpg) |
-| Thrown over a pillar, with the landing place marked | The end of a match |
-| ![The jungle made of cubes](docs/images/pixel.jpg) | ![The night post office](docs/images/post_office.jpg) |
-| The same jungle made of cubes | The night post office |
-| ![An egg on its way down](docs/images/eggs.jpg) | ![Choosing a map](docs/images/maps.jpg) |
-| An egg on its way down, and both want it | Choosing a map |
-| ![Crescent Billiards](docs/images/cue_hall.jpg) | ![Porcelain Baths](docs/images/bathhouse.jpg) |
-| Crescent Billiards: a bomb takes the bend | Porcelain Baths: the water stops the fire |
-| ![Letterpress](docs/images/letterpress.jpg) | ![Shadow Theatre](docs/images/shadow_theatre.jpg) |
-| Letterpress: a dungeon in metal type | Shadow Theatre: screens that stop the fire and turn |
-| ![Low Tide Docks](docs/images/dockyard.jpg) | ![Kite Hill](docs/images/kite_hill.jpg) |
-| Low Tide Docks: two ponds and a narrow way between | Kite Hill: the cords stop a bomb that rolls |
-| ![Rainy Rooftops, the street](docs/images/rooftops_wide.jpg) | ![Rainy Rooftops, the court](docs/images/rooftops.jpg) |
-| Rainy Rooftops: the long street | And the small court |
-| ![A tournament](docs/images/arena.jpg) | ![The standings](docs/images/standings.jpg) |
-| The arena: four computer players, six matches | The standings after three of them |
-| ![Random mosaic](docs/images/mosaic.jpg) | ![Paper Pinwheel](docs/images/pinwheel.jpg) |
-| Random mosaic: four rounds, four boards | Paper Pinwheel: the gold box always holds something |
-| ![Cloud Steps](docs/images/cloudstep.jpg) | ![Shuttle Bridge](docs/images/shuttle.jpg) |
-| Cloud Steps: the screens turn when they stop the fire | Shuttle Bridge: throw twice at an envelope and the second bomb hops on |
-| ![Windsock Square](docs/images/windsock.jpg) | ![The field guide](docs/images/guide.jpg) |
-| Windsock Square: yellow edges, the wind comes in a second | The four new ones, explained in the game |
-| ![Treasure](docs/images/treasure.jpg) | ![Sweep](docs/images/sweep.jpg) |
-| Treasure: three more points and Orange has it | Sweep: every beetle you hit lands on the other side |
+| ![A duel](docs/images/duel.jpg) | ![The end of a duel](docs/images/duel_result.jpg) |
+| A duel: Orange stands in the rain, Sky did not | The end of a duel |
+| ![Thrown over a pillar](docs/images/throw.jpg) | ![An egg on its way down](docs/images/eggs.jpg) |
+| Thrown over a pillar, with the landing place marked | An egg on its way down, and both want it |
+| ![Choosing a map](docs/images/maps.jpg) | ![Before it starts](docs/images/opening.jpg) |
+| Choosing a map | Before it starts: what this board can do |
+| ![The same jungle made of cubes](docs/images/pixel.jpg) | ![Letterpress](docs/images/letterpress.jpg) |
+| The same jungle made of cubes | Letterpress: a dungeon in metal type |
+| ![The night post office](docs/images/post_office.jpg) | ![Shadow Theatre](docs/images/shadow_theatre.jpg) |
+| The night post office: open rows, no straight columns | Shadow Theatre: two galleries around the stage |
+| ![Low Tide Docks](docs/images/dockyard.jpg) | ![Rainy Rooftops](docs/images/rooftops_wide.jpg) |
+| Low Tide Docks: bridges between the shallows | Rainy Rooftops: the long street |
+| ![And the small court](docs/images/rooftops.jpg) | ![The five tricks](docs/images/guide.jpg) |
+| And the small court | The five tricks, explained in the game |
+| ![Crescent Billiards](docs/images/cue_hall.jpg) | ![Windsock Square](docs/images/windsock.jpg) |
+| Crescent Billiards: around the bend and into the prism | Windsock Square: the gust pushes two bombs into the prisms |
+| ![Kite Hill](docs/images/kite_hill.jpg) | ![Porcelain Baths](docs/images/bathhouse.jpg) |
+| Kite Hill: the gust carries a bomb over the cord | Porcelain Baths: the fire stops at the wet tile |
+| ![Cloud Steps](docs/images/cloudstep.jpg) | ![Paper Pinwheel](docs/images/pinwheel.jpg) |
+| Cloud Steps: dry, the prism sets the bomb off | Paper Pinwheel: many bombs, few ways out |
+| ![Shuttle Bridge](docs/images/shuttle.jpg) | ![Random mosaic](docs/images/mosaic.jpg) |
+| Shuttle Bridge: both cords have just caught a bomb | Random mosaic: four rounds, four boards |
+| ![The arena](docs/images/arena.jpg) | ![The standings after three of them](docs/images/standings.jpg) |
+| The arena: four computer players, six duels | The standings after three of them |
 
 ## Running it (Windows)
 
-Download `BOMBER-v1.1.0-windows.zip` from the [Releases page](../../releases), unzip it and double-click
+Download `BOMBER-v2.0.0-windows.zip` from the [Releases page](../../releases), unzip it and double-click
 `bomber-game.exe`. On the title press Enter twice to start a match against the computer. To play with a friend, change
 the right player from Basic bot to Keyboard in the match setup. The game speaks English, Chinese and Japanese and starts in
 the language of your Windows.
@@ -97,7 +99,7 @@ target/release/bomber-game.exe
 Alone at the keyboard you may use either set. All of them can be changed under Settings, Controls.
 
 - Fire kills whoever stands in it, its owner included. The last one standing wins the round, dying together is a draw.
-  First to three rounds.
+  First to three rounds. Mode in the match setup switches to the duel, three minutes long, two or five if you like.
 - Boxes hide pickups: a small coconut for one more bomb, a chili for longer fire, a feather for quicker feet. The big
   painted eggs in the middle always hold something.
 - To kick, walk into a bomb. To throw, push squarely against a pillar and press the bomb key.
@@ -138,7 +140,7 @@ That line is for the unpacked download. After building it yourself, in the folde
 
 - Written in Rust. The [rules](docs/rules.md) are a library of their own that uses whole numbers only. The same keys
   always give the same round, so a replay is just the seed and the keys, and every saved round is played again to check
-  it.
+  it. A recording made before 2.0.0 on a map that has changed since asks for v1.1.0.
 - The picture is made with [Bevy](https://bevyengine.org/) 0.20.1. It reads the state of the rules and never changes it,
   see [how](docs/display.md).
 - The [models and movements](assets/voxel/README.md) are text files. Change a letter, and a cube changes its color. The

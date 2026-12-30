@@ -9,6 +9,7 @@ use bevy::{
 };
 use bomber_core::{Dir, paint::Tool};
 use std::collections::HashMap;
+mod marks;
 
 pub type Ink = [u8; 3];
 pub const CREAM: Ink = [248, 244, 236];
@@ -317,12 +318,6 @@ pub struct Skin {
     stamps: Stamps,
 }
 impl Skin {
-    pub fn brush(&mut self, images: &mut Assets<Image>, tool: Tool) -> Handle<Image> {
-        self.icons
-            .entry(format!("brush_{}", tool as usize))
-            .or_insert_with(|| images.add(self.stamps.get(tool).clone()))
-            .clone()
-    }
     pub fn board(
         &mut self,
         images: &mut Assets<Image>,
@@ -347,6 +342,9 @@ impl Skin {
         self.icons
             .entry(name.into())
             .or_insert_with(|| {
+                if let Some(symbol) = name.strip_prefix("sign_") {
+                    return images.add(marks::render(symbol));
+                }
                 if matches!(
                     name,
                     "kick_left" | "kick_right" | "kick_up" | "kick_down" | "roll_rim"
@@ -396,20 +394,17 @@ impl Stamps {
 }
 
 fn mark(f: &bomber_core::Features, at: bomber_core::Point) -> Option<(Tool, Dir)> {
-    if f.cheese.contains(&at) {
-        return Some((Tool::Cheese, Dir::Up));
+    if f.spray
+        .as_ref()
+        .is_some_and(|s| s.groups.iter().any(|g| g.contains(&at)))
+    {
+        return Some((Tool::Spray, Dir::Up));
     }
-    if let Some(dir) = f.face(at) {
-        return Some((Tool::Shutter, dir));
+    if f.prism(at) {
+        return Some((Tool::Prism, Dir::Up));
     }
     if let Some(wind) = f.breeze.filter(|wind| wind.anchors.contains(&at)) {
         return Some((Tool::Breeze, wind.dir));
-    }
-    if f.spike(at) {
-        return Some((Tool::Spike, Dir::Up));
-    }
-    if f.sorting.contains(&at) {
-        return Some((Tool::Sort, Dir::Up));
     }
     f.grooves.iter().find(|g| g.at == at).map(|g| {
         let [a, b] = g.ends;
@@ -531,15 +526,10 @@ fn sketch(plan: &bomber_core::mosaic::Blueprint, stamps: &mut Stamps) -> Image {
             p.fill(u, v + if b > 0 { size } else { 0 } - 2, size, 4, ink, 255);
         }
     };
-    for (edges, ink) in [(&f.curtains, [6, 116, 163]), (&f.lines, [185, 52, 55])] {
-        for link in edges {
-            for n in 0..link.len {
-                edge(link.near(n), link.dir, ink);
-            }
+    for link in &f.lines {
+        for n in 0..link.len {
+            edge(link.near(n), link.dir, [185, 52, 55]);
         }
-    }
-    for screen in &f.screens {
-        edge(screen.at, screen.dir, [109, 52, 138]);
     }
     let mut image = p.image();
     image.sampler = ImageSampler::linear();
@@ -552,23 +542,41 @@ mod tests {
     use bomber_core::{DIRS, mosaic::Blueprint, paint::paint};
 
     #[test]
-    fn workshop_cards_keep_the_face_of_each_shutter_and_the_direction_of_both_flags() {
+    fn cards_mark_every_spray_outlet_even_before_the_first_warning() {
+        let mut stamps = Stamps::default();
+        let mut plan = Blueprint {
+            layout: vec!["_".repeat(11); 9],
+            features: Default::default(),
+        };
+        let plain = sketch(&plan, &mut stamps).data;
+        let groups = vec![
+            vec![[3, 1], [7, 7]],
+            vec![[2, 4], [8, 4]],
+            vec![[1, 2], [9, 6]],
+        ];
+        plan.features.spray = Some(bomber_core::Spray::new(groups.clone()));
+        for p in groups.into_iter().flatten() {
+            assert_eq!(mark(&plan.features, p), Some((Tool::Spray, Dir::Up)));
+        }
+        assert_eq!(mark(&plan.features, [0, 0]), None);
+        assert_ne!(sketch(&plan, &mut stamps).data, plain);
+        assert_eq!(stamps.0.len(), 1);
+    }
+
+    #[test]
+    fn workshop_cards_preserve_the_prism_and_both_wind_directions() {
         let mut stamps = Stamps::default();
         let mut images = Vec::new();
-        for tool in [Tool::Cheese, Tool::Shutter, Tool::Breeze, Tool::Spike] {
+        for tool in [Tool::Breeze, Tool::Prism] {
             for (turn, &dir) in DIRS.iter().enumerate() {
                 let mut plan = Blueprint {
                     layout: vec!["_".repeat(17); 9],
                     features: Default::default(),
                 };
                 paint(&mut plan, tool, [3, 2], turn as u8).unwrap();
-                let facing = matches!(tool, Tool::Shutter | Tool::Breeze);
+                let facing = tool == Tool::Breeze;
                 let first = if facing { dir } else { Dir::Up };
-                let second = if tool == Tool::Shutter {
-                    dir.opposite()
-                } else {
-                    first
-                };
+                let second = first;
                 assert_eq!(mark(&plan.features, [3, 2]), Some((tool, first)));
                 assert_eq!(mark(&plan.features, [13, 6]), Some((tool, second)));
                 let pixels = sketch(&plan, &mut stamps).data.unwrap();
@@ -582,6 +590,6 @@ mod tests {
                 }
             }
         }
-        assert_eq!(stamps.0.len(), 4);
+        assert_eq!(stamps.0.len(), 2);
     }
 }

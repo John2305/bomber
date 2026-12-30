@@ -1,24 +1,18 @@
 use super::*;
 
 const PALETTE: [&str; TOOLS.len()] = [
-    "Erase", "Pillar", "Box", "Pool", "Sorter", "Bend", "Curtain", "Type", "Screen", "Cord",
-    "Cheese", "Shutter", "Breeze", "Spike",
+    "Erase", "Pillar", "Box", "Pool", "Bend", "Cord", "Breeze", "Prism", "Spray",
 ];
 const TIPS: [&str; TOOLS.len()] = [
     "Remove a tile or a pair of mechanisms",
     "Throw a charge over a pillar",
     "Break a case to look for a pickup",
     "Blocks walking and landing",
-    "Throw twice across a pillar to bounce",
     "Turns a rolling charge",
-    "Stops fire but lets players through",
-    "Pick an off-center crossing two or more tiles from all edges",
-    "The arrow marks the fire stop. The dots show where it swings.",
     "Stops a rolling charge",
-    "Fire passes through and breaks the cheese",
-    "The arrow points to the only side that can take fire",
     "Both markers point downwind. A gust moves players and charges every 8 seconds.",
-    "Push the spiked pillar. Rolling charges explode on contact.",
+    "Fixed points on four sides detonate incoming charges. You cannot throw over them.",
+    "Paint 2–3 groups on open tiles. Switch groups. Each sprays for 6s, then rests for 4s.",
 ];
 const ACTIONS: [&str; 8] = [
     "Turn", "Undo", "Redo", "Size", "Save", "Open", "Try it", "Back",
@@ -29,11 +23,25 @@ fn filename(id: &str) -> String {
 }
 fn status(e: &Editor, words: &Labels) -> (String, u32) {
     let msg = |key, fallback| label(words, key, fallback).to_owned();
-    if e.invalid || matches!(e.notice, Some(Notice::Conflict(_))) {
+    if !matches!(e.notice, Some(Notice::Migrated))
+        && (e.invalid || matches!(e.notice, Some(Notice::Conflict(_))))
+    {
         let text = match e.problems.first().map(|p| p.kind) {
             Some(Problem::Start) => msg("ed_start", "Leave two exits at each start"),
             Some(Problem::Escape) => msg("ed_escape", "Leave a turn to escape the first blast"),
             Some(Problem::Unreachable) => msg("ed_blocked", "The marked tiles are unreachable"),
+            None if e.group_count() == 1 && !matches!(e.notice, Some(Notice::Conflict(_))) => msg(
+                "ed_spray_needed",
+                "Spray needs 2–3 groups. Switch groups and paint another pair.",
+            ),
+            None if bomber_core::workshop::needs_partner(&e.board)
+                && !matches!(e.notice, Some(Notice::Conflict(_))) =>
+            {
+                msg(
+                    "ed_line_needed",
+                    "Add another mechanism to go with the cord.",
+                )
+            }
             None => msg("ed_invalid", "Make room for the entire pair"),
         };
         return (text, 0xffb69a);
@@ -46,6 +54,13 @@ fn status(e: &Editor, words: &Labels) -> (String, u32) {
         Some(Notice::Loaded(id)) => (
             format!("{}  {}", msg("ed_loaded", "Opened"), filename(id)),
             MINT,
+        ),
+        Some(Notice::Migrated) => (
+            msg(
+                "ed_migrated",
+                "Updated drawing. The original file is unchanged.",
+            ),
+            GOLD,
         ),
         Some(Notice::Missing) => (msg("ed_no_file", "No drawings to open"), GOLD),
         Some(Notice::Io) => (msg("ed_io", "Could not read or write a drawing"), RED),
@@ -99,6 +114,46 @@ impl Canvas<'_, '_, '_> {
                 INK,
             );
         }
+        let spray = TOOLS[e.brush] == Tool::Spray;
+        let group_label = label(words, "ed_group", "Group");
+        let slot = geometry::tool(TOOLS.len());
+        self.chip(slot, 11., 0x433442, 0x32212e);
+        self.text(Area(slot.0, slot.1, slot.2, 33.), group_label, 20., PAPER);
+        for i in 0..3 {
+            let area = geometry::group(i);
+            let [x, y] = area.center();
+            let selected = spray && e.spray_group == i;
+            let ready = i < e.group_choices();
+            let color = if ready { MINT } else { 0x947e85 };
+            let circle = Area(x - 15., y - 25., 30., 30.);
+            if selected {
+                self.block(circle.pad(-2.), 17., GOLD);
+            }
+            self.block(circle, 15., if selected { GOLD } else { DARK });
+            self.text(
+                circle,
+                &(i + 1).to_string(),
+                22.,
+                if selected { INK } else { color },
+            );
+            let count = e
+                .board
+                .features
+                .spray
+                .as_ref()
+                .and_then(|s| s.groups.get(i as usize))
+                .map_or(0, |g| g.len() / 2);
+            let capacity = if w * h >= 143 { 2 } else { 1 };
+            for j in 0..capacity {
+                let offset = (j as f32 - (capacity - 1) as f32 * 0.5) * 13.;
+                let dot = Area(x + offset - 4., y + 14., 8., 8.);
+                if j < count {
+                    self.block(dot, 4., MINT);
+                } else {
+                    self.border(dot, 4., 1.5, color);
+                }
+            }
+        }
         let keys = if pad {
             ["Y", "LT", "RT", "Back+A", "Back+X", "Back+Y", "Start", "B"]
         } else {
@@ -107,6 +162,7 @@ impl Canvas<'_, '_, '_> {
         for (i, &key) in keys.iter().enumerate() {
             let a = geometry::button(i);
             let ready = match i {
+                0 if spray => e.group_choices() > 1,
                 1 => !e.undo.is_empty(),
                 2 => !e.redo.is_empty(),
                 4 | 6 => !e.invalid,
@@ -121,7 +177,11 @@ impl Canvas<'_, '_, '_> {
             self.chip(a, 12., face, side);
             self.text(
                 Area(a.0 + 7., a.1, 130., a.3),
-                part(words, "ed_actions", i, ACTIONS[i]),
+                if i == 0 && spray {
+                    group_label
+                } else {
+                    part(words, "ed_actions", i, ACTIONS[i])
+                },
                 24.,
                 ink,
             );
@@ -133,7 +193,9 @@ impl Canvas<'_, '_, '_> {
                 if ready { PAPER } else { ink },
             );
         }
-        let dir = if directional(TOOLS[e.brush]) {
+        let dir = if spray {
+            [" 1", " 2", " 3"][e.spray_group as usize]
+        } else if directional(TOOLS[e.brush]) {
             [" ↑", " →", " ↓", " ←"][e.turn as usize]
         } else {
             ""

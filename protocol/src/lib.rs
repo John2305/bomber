@@ -69,7 +69,7 @@ pub struct BombView {
 #[derive(Debug, Serialize, Deserialize)]
 pub struct State {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub objective: Option<Objective>,
+    pub duel: Option<Duel>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub eggs: Option<Vec<Burning>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -191,7 +191,7 @@ impl State {
             .map(|([x, y], t)| Thorn { x, y, r#in: t })
             .collect();
         Self {
-            objective: w.objective.clone(),
+            duel: w.duel,
             eggs: r.eggs.then(|| {
                 w.eggs
                     .iter()
@@ -204,7 +204,10 @@ impl State {
             }),
             features: (r.map_id() != "jungle").then(|| w.features.state()),
             tick: w.tick,
-            time_left: (r.minutes > 0).then(|| r.limit().saturating_sub(w.tick)),
+            time_left: w
+                .duel
+                .map(|d| d.left)
+                .or_else(|| (r.minutes > 0).then(|| r.limit().saturating_sub(w.tick))),
             you,
             grid,
             burning,
@@ -220,8 +223,38 @@ impl State {
 }
 
 #[test]
-fn moving_posts_and_wind_are_visible_to_both_seats_without_changing_the_opening() {
-    use bomber_core::{Action, Breeze, Dir, Features, Rules, Spike, World, mosaic::Blueprint};
+fn bots_receive_target_groups_and_live_spray_phase() {
+    let mut r = Rules::default();
+    r.map.id = "example".into();
+    r.map.features.prisms = vec![[3, 3], [9, 7]];
+    r.map.features.spray = Some(Spray::new(vec![
+        vec![[2, 2], [10, 8]],
+        vec![[4, 2], [8, 8]],
+    ]));
+    let opening = serde_json::to_value(&r).unwrap();
+    assert_eq!(
+        opening["map"]["features"]["prisms"][0],
+        serde_json::json!([3, 3])
+    );
+    assert_eq!(opening["map"]["features"]["spray"]["warning"], 90);
+    let mut w = World::new(r, 330, 0);
+    for t in 0..=600 {
+        for seat in 0..2 {
+            let s = State::read(&w, seat, vec![], w.events.clone());
+            assert_eq!(&s.grid[3][3..4], "#");
+            assert_eq!(
+                s.features.unwrap().spray,
+                Some(w.rules.map.features.spray.as_ref().unwrap().state(t))
+            );
+        }
+        w.step(&[]);
+    }
+    assert_eq!(serde_json::to_value(&w.rules).unwrap(), opening);
+}
+
+#[test]
+fn prism_positions_remain_fixed_in_the_public_grid_when_wind_changes() {
+    use bomber_core::mosaic::Blueprint;
     let mut layout = vec!["_".repeat(11); 9];
     layout[2] = "___#_______".into();
     layout[6] = "_______#___".into();
@@ -233,7 +266,7 @@ fn moving_posts_and_wind_are_visible_to_both_seats_without_changing_the_opening(
             layout,
             features: Features {
                 breeze: Some(Breeze::new([[5, 1], [5, 7]], Dir::Right)),
-                spikes: vec![Spike::new(a), Spike::new([7, 6])],
+                prisms: vec![a, [7, 6]],
                 ..Default::default()
             },
         },
@@ -246,36 +279,18 @@ fn moving_posts_and_wind_are_visible_to_both_seats_without_changing_the_opening(
         dir: Dir::Right,
         ..Default::default()
     }];
-    let hold = w.features.spikes[0].hold;
-    for n in 1..=hold {
+    for n in 1..=482 {
         w.step(&input);
         for seat in 0..2 {
             let s = State::read(&w, seat, vec![], w.events.clone());
-            let sent = serde_json::to_string(&s).unwrap();
-            let read: State = serde_json::from_str(&sent).unwrap();
-            let live = read.features.unwrap();
             assert_eq!(
-                live.breeze,
+                s.features.unwrap().breeze,
                 Some(w.rules.map.features.breeze.unwrap().state(n))
             );
-            let pose = live.spikes[0];
-            if n == hold {
-                assert_eq!(pose.at, [4, 2]);
-                assert!(pose.push.is_none());
-                assert_eq!(&read.grid[2][3..5], ".#");
-                assert!(
-                    read.events
-                        .iter()
-                        .any(|e| e.feature.as_deref() == Some("spike"))
-                );
-            } else {
-                assert_eq!(pose.at, a);
-                assert_eq!(pose.push.unwrap().ticks, n);
-                assert_eq!(&read.grid[2][3..5], "#.");
-            }
+            assert_eq!(&s.grid[2][3..5], "#.");
+            assert_eq!(w.at(w.players[0].pos), [2, 2]);
         }
     }
-    assert_eq!(w.rules.map.features.spikes[0].at, a);
     assert_eq!(w.rules.digest(), expected);
 }
 
@@ -423,28 +438,6 @@ mod map_tests {
         assert_eq!(s.grid[1].as_bytes()[1], b'#');
     }
 
-    #[test]
-    fn screen_poses_are_in_layout_order_and_do_not_mutate_the_opening() {
-        let mut r = Rules::default();
-        r.map.id = "test".into();
-        r.map.features.screens.push(bomber_core::Screen {
-            at: [2, 0],
-            pillar: [1, 1],
-            dir: Dir::Left,
-            left: 0,
-        });
-        let mut w = World::new(r, 22, 0);
-        w.features.screens[0].dir = Dir::Down;
-        w.features.screens[0].left = 8;
-        let json = serde_json::to_value(State::read(&w, 0, vec![], vec![])).unwrap();
-        assert_eq!(
-            json["features"]["screens"],
-            serde_json::json!([{"dir":"down","left":8}])
-        );
-        let opening = serde_json::to_value(&w.rules.map.features).unwrap();
-        assert_eq!(opening["screens"][0]["dir"], "left");
-        assert!(opening["screens"][0].get("left").is_none());
-    }
     #[test]
     fn only_map_interactions_identify_a_feature() {
         let mut w = World::new(Rules::default(), 71, 0);

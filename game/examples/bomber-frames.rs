@@ -98,7 +98,12 @@ fn choose_board(s: &mut Session) {
 /// A match between two people, starting with the countdown.
 fn board(r: Rules, seed: u64) -> Session {
     let text = std::fs::read_to_string("config/zh.toml").expect("Run it from an installation");
-    let mut s = Session::with(r, toml::from_str(&text).unwrap(), vec![], seed - 1);
+    let mut s = Session::with(
+        r,
+        toml::from_str(&text).unwrap(),
+        vec![],
+        seed.wrapping_sub(1),
+    );
     choose_board(&mut s);
     s.staged = true;
     s.pages = vec![(Page::Title, 0), (Page::Setup, 0)];
@@ -192,8 +197,8 @@ fn scene(name: &str, option: &str, seed: u64) -> (Session, Script, f64) {
         "paused" => (board(rules(|_| ()), 5), vec![(3.0, Escape, 3.05)], 3.8),
         "options" => (menu(&[ArrowDown, Enter]), vec![], 1.5),
         "help" => (menu(&[ArrowDown, ArrowDown, Enter]), vec![], 1.5),
-        "count" => (board(rules(|_| ()), 5), vec![], 1.1),
-        "opening" => (board(rules(|_| ()), 5), vec![], GO + 0.2),
+        "count" => (board(rules(|_| ()), seed), vec![], 1.1),
+        "opening" => (board(rules(|_| ()), seed), vec![], GO + 0.2),
         "replay" => (Session::new(Some(option.as_ref())), vec![], GO),
         // Both players use the two nearest cushions. Only key events are
         // scripted. The referee decides the path and emits each bend.
@@ -217,48 +222,6 @@ fn scene(name: &str, option: &str, seed: u64) -> (Session, Script, f64) {
                 }
             }
             keys.sort_by(|a, b| a.0.total_cmp(&b.0));
-            (s, keys, 0.)
-        }
-        // Cross each water curtain immediately after planting. Each player
-        // tries the near side, then the opposite side of the same edge.
-        "jets" => {
-            let mut s = board(Rules::default(), 73);
-            assert_eq!(s.world.rules.map_id(), "bathhouse");
-            s.staged = false;
-            s.advance(0.);
-            s.events.clear();
-            s.cues.clear();
-            let keys = [
-                (30, KeyD, 75),
-                (60, Space, 63),
-                (78, ArrowLeft, 123),
-                (123, Enter, 126),
-                (123, ArrowRight, 138),
-                (158, Space, 161),
-                (158, KeyA, 173),
-                (222, Enter, 225),
-                (222, ArrowLeft, 237),
-                // After four harmless charges the next two leave live fire.
-                (260, Space, 263),
-                (260, KeyD, 275),
-                (330, Enter, 333),
-                (330, ArrowRight, 345),
-                (358, Space, 361),
-                (358, KeyA, 373),
-                (428, Enter, 431),
-                (428, ArrowLeft, 443),
-                (456, Space, 459),
-                (456, KeyD, 471),
-                (526, Enter, 529),
-                (526, ArrowRight, 541),
-                (656, Space, 659),
-                (656, KeyA, 671),
-                (742, Enter, 745),
-                (742, ArrowLeft, 757),
-            ]
-            .into_iter()
-            .map(|(a, code, b)| (a as f64 / 60., code, b as f64 / 60.))
-            .collect();
             (s, keys, 0.)
         }
         "fieldwork" => fieldwork::visit(seed),
@@ -622,7 +585,11 @@ fn main() {
         &option("--file").unwrap_or_default(),
         option("--seed")
             .map(|n| n.parse().expect("seed"))
-            .unwrap_or(120),
+            .unwrap_or(if matches!(name.as_str(), "count" | "opening") {
+                5
+            } else {
+                120
+            }),
     );
     if let Some(tag) = option("--lang") {
         session.set_language(bomber_game::language::Language::detect(&tag));

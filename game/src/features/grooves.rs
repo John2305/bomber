@@ -10,6 +10,8 @@ use bomber_core::{Dir, Point, Tile};
 
 pub(super) fn draw(
     view: Res<Snapshot>,
+    theme: Res<crate::theme::Theme>,
+    art: Option<Res<super::RailArt>>,
     mut props: Props,
     mut glow: ResMut<Glow>,
     mut rails: Local<Roster<(u64, Point, i32), Entity>>,
@@ -107,6 +109,11 @@ pub(super) fn draw(
                 turn as f32 * std::f32::consts::FRAC_PI_2,
             ))
             .with_scale(Vec3::new(1., 0.28, 1.));
+        if matches!(theme.id.as_str(), "bathhouse" | "pinwheel")
+            && let Some(art) = &art
+        {
+            return (art.0)(props, &theme.id, line, place);
+        }
         props.thing(
             if line {
                 "cue_hall_trace"

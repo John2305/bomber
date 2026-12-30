@@ -115,8 +115,6 @@ impl FullscreenMaterial for Finish {
 pub struct Glow {
     /// Middle on the ground, half of its extent, color, reach in cells.
     lamps: Vec<(Vec2, Vec2, Vec3, f32)>,
-    /// Limit reflected firelight under an airborne spill.
-    spills: Vec<(Vec2, f32)>,
     /// Shade below something in the air: middle, radius, strength.
     blobs: Vec<(Vec2, f32, f32)>,
     /// Cells with something solid in them, as x, z and height in tiles.
@@ -143,13 +141,6 @@ const DEEP: usize = (CELLS.y * FINE) as usize;
 impl Glow {
     pub fn lamp(&mut self, at: Vec2, half: Vec2, color: Vec3, reach: f32) {
         self.lamps.push((at, half, color, reach))
-    }
-    pub fn spill(&mut self, at: Vec2, age: f32) {
-        // The gems land after 18 ticks. Ease out over the last eight.
-        let weight = ((0.30 - age) * 7.5).clamp(0., 1.);
-        if weight > 0. {
-            self.spills.push((at, weight));
-        }
     }
     pub fn blob(&mut self, at: Vec2, radius: f32, strength: f32) {
         self.blobs.push((at, radius, strength))
@@ -200,18 +191,6 @@ impl Glow {
                 }
             }
         }
-        // Compress only the bright reflection, keeping its hue. The flames
-        // themselves still mark every dangerous cell at full brightness.
-        for &(at, weight) in &self.spills {
-            let (xs, ys) = Self::span(at, Vec2::splat(1.75));
-            for y in ys {
-                for x in xs.clone() {
-                    let fade = (1.75 - Self::texel(x, y).distance(at)).clamp(0., 1.);
-                    let rgb = &mut light[y * WIDE + x];
-                    *rgb /= 1. + 1.75 * weight * fade * rgb.max_element();
-                }
-            }
-        }
         let mut shade = vec![0f32; WIDE * DEEP];
         for &(at, radius, strength) in &self.blobs {
             let (xs, ys) = Self::span(at, Vec2::splat(radius * 1.5));
@@ -246,7 +225,6 @@ impl Glow {
 /// Forget the lamps of the last frame.
 pub fn clear(mut glow: ResMut<Glow>) {
     glow.lamps.clear();
-    glow.spills.clear();
     glow.blobs.clear();
     glow.solids.clear();
 }
@@ -303,7 +281,6 @@ impl Plugin for ShadePlugin {
             .add(material);
         app.insert_resource(Glow {
             lamps: vec![],
-            spills: vec![],
             blobs: vec![],
             solids: vec![],
             image,

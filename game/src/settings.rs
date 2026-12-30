@@ -6,8 +6,9 @@ use std::path::Path;
 #[derive(Clone, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct MatchOptions {
-    // Objective rounds have a fixed arena. Keep the classic board separately.
+    // Duels share the board but have an independent time limit.
     pub mode: Option<String>,
+    pub duel_minutes: Option<u32>,
     pub board: String,
     pub opponents: Vec<String>,
     pub roles: Vec<usize>,

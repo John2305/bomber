@@ -105,10 +105,7 @@ impl Session {
             Page::Setup => (0..self.input.len())
                 .flat_map(|i| [Control(i), Role(i)])
                 .chain([Wins, Minutes, Fuse, Shrink, Eggs, Mode, Map, Begin, Back])
-                .filter(|row| {
-                    self.world.rules.map.goal.is_none()
-                        || !matches!(row, Minutes | Shrink | Eggs | Map)
-                })
+                .filter(|row| !self.world.rules.duel || !matches!(row, Wins | Shrink))
                 .collect(),
             Page::Maps => vec![Map; self.map_cards().count() + 1],
             Page::Options => vec![
@@ -292,6 +289,7 @@ impl Session {
                 }
             }
             Row::Wins => r.wins = cycle(&r.targets, r.wins, delta),
+            Row::Minutes if r.duel => r.minutes = cycle(&[2, 3, 5], r.minutes, delta),
             Row::Minutes => r.minutes = cycle(&r.durations, r.minutes, delta),
             Row::Fuse => r.fuse = cycle(&r.fuses, r.fuse, delta),
             Row::Shrink => r.shrink = !r.shrink,
@@ -302,10 +300,7 @@ impl Session {
                 r.eggs = !r.eggs;
             }
             Row::Mode => {
-                if let Err(e) = self.switch_mode(delta) {
-                    bomber_protocol::report(&e);
-                    self.error = Some("error");
-                }
+                self.switch_mode();
                 self.point(Row::Mode);
             }
             Row::Map => {

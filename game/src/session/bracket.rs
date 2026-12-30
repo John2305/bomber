@@ -15,6 +15,7 @@ pub(crate) struct Standing {
     pub player: usize,
     pub rank: usize,
     pub wins: u32,
+    pub draws: u32,
     pub losses: u32,
     pub won: u32,
     pub lost: u32,
@@ -25,6 +26,7 @@ impl Standing {
         self.won = self.won.checked_add(won).ok_or("Round total overflow")?;
         self.lost = self.lost.checked_add(lost).ok_or("Round total overflow")?;
         self.wins += u32::from(won > lost);
+        self.draws += u32::from(won == lost);
         self.losses += u32::from(won < lost);
         Ok(self)
     }
@@ -34,7 +36,12 @@ impl Standing {
     fn order(&self) -> (usize, i64, i64, i64) {
         let won = i64::from(self.won);
         if self.rank == 0 {
-            (0, -i64::from(self.wins), i64::from(self.lost) - won, -won)
+            (
+                0,
+                -i64::from(2 * self.wins + self.draws),
+                i64::from(self.lost) - won,
+                -won,
+            )
         } else {
             (self.rank, 0, 0, 0)
         }
@@ -96,11 +103,16 @@ impl Bracket {
     /// Scores count rounds won by the left and right players. Validate both
     /// updated rows before consuming the match, including when loading a save.
     pub(crate) fn record(&mut self, score: [u32; 2]) -> Result<(), String> {
-        let [a, b] = self.next().ok_or("No pending match")?;
-        let [x, y] = score;
-        if x == y {
+        if score[0] == score[1] {
             return Err("A match needs a winner".into());
         }
+        self.record_score(score)
+    }
+
+    /// Timed matches can end level. Count a draw for both entrants and use
+    /// their original seed only for advancement through an elimination draw.
+    pub(crate) fn record_score(&mut self, [x, y]: [u32; 2]) -> Result<(), String> {
+        let [a, b] = self.next().ok_or("No pending match")?;
         let left = self.rows[a].scored(x, y)?;
         let right = self.rows[b].scored(y, x)?;
         self.rows[a] = left;
@@ -108,7 +120,7 @@ impl Bracket {
         self.pending.pop_front();
         self.played += 1;
         if let Some(alive) = &mut self.survivors {
-            let loser = if x < y { a } else { b };
+            let loser = if x < y || (x == y && a > b) { a } else { b };
             alive.retain(|&p| p != loser);
             // Each pending match in this round will eliminate one more player.
             self.rows[loser].rank = alive.len() - self.pending.len() + 1;
@@ -121,7 +133,7 @@ impl Bracket {
         Ok(())
     }
 
-    /// Active entrants lead on matches won, round difference, then rounds won.
+    /// Sort by points (two per win, one per draw), difference, then score.
     /// Ties use competition ranks (1, 1, 3) and preserve the entry list order.
     pub(crate) fn standings(&self) -> Vec<Standing> {
         let mut table = self.rows.clone();

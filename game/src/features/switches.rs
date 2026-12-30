@@ -1,26 +1,14 @@
-//! The marked bricks and movable pillars replace their ordinary terrain
-//! models. Their collision and timing always come from the current snapshot.
+//! Wind dials, warnings and moving gusts.
 use crate::{
-    effects::Cloud,
     scene::{Look, PITCH, Props, Roster},
     session::Phase,
     shade::Glow,
-    theme::Style,
     view::{Happening, Snapshot, heading},
 };
 use bevy::prelude::*;
-use bomber_core::{Dir, EventKind, Features, Point, Tile};
+use bomber_core::{Dir, EventKind, Point, Tile};
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
-pub(crate) fn replaces(f: &Features, p: Point, tile: Tile) -> bool {
-    match tile {
-        Tile::Box | Tile::Burning => f.cheese.contains(&p) || f.face(p).is_some(),
-        Tile::Pillar => f.spikes.iter().any(|s| s.at == p),
-        _ => false,
-    }
-}
-
-// Local +Z points at the source that can open the shutter.
 fn turns(dir: Dir) -> i32 {
     match dir {
         Dir::Right => 1,
@@ -41,80 +29,7 @@ type Pieces = Vec<(Key, Transform)>;
 pub(super) struct Stage {
     round: Option<u64>,
     objects: Roster<Key, Entity>,
-    burning: Vec<(Point, &'static str, i32)>,
-    slides: Vec<(Point, Dir, f32)>,
     gust: Option<(Dir, f32)>,
-}
-
-fn bricks(v: &Snapshot, stage: &mut Stage, props: &Props, cloud: &mut Cloud, pieces: &mut Pieces) {
-    stage.burning.retain(|&(p, name, turn)| {
-        if v.burning.iter().any(|b| b.0 == p) {
-            return true;
-        }
-        if v.tiles.contains(&(p, Tile::Floor)) {
-            cloud.shatter(&props.kit, name, turn, v.tile(p, 0.));
-        }
-        false
-    });
-    let cheese = v.features.cheese.iter().map(|&p| (p, "switch_cheese", 0));
-    let shutters = v
-        .features
-        .shutters
-        .iter()
-        .map(|s| (s.at, "switch_shutter", turns(s.dir)));
-    for (p, name, turn) in cheese.chain(shutters) {
-        let mut place = Transform::from_translation(v.tile(p, 0.))
-            .with_rotation(Quat::from_rotation_y(turn as f32 * FRAC_PI_2));
-        if let Some(&(_, left)) = v.burning.iter().find(|b| b.0 == p) {
-            if !stage.burning.iter().any(|b| b.0 == p) {
-                stage.burning.push((p, name, turn));
-            }
-            // Use the same clip as an ordinary crate, keeping the arrow
-            // in its authored orientation throughout the last shake.
-            let pose = props.kit.clip("burn").sample(18. - left * 60.);
-            if let Some(part) = pose.part(props.kit.library.model(name), 0) {
-                place = place.mul_transform(part);
-            }
-        } else if !v.tiles.contains(&(p, Tile::Box)) {
-            continue;
-        }
-        pieces.push(((v.round, p, name, 0), place));
-    }
-}
-
-fn spikes(v: &Snapshot, stage: &mut Stage, pieces: &mut Pieces, glow: &mut Glow) {
-    const SLIDE: f32 = 0.13;
-    stage.slides.retain(|&(_, _, born)| v.now - born < SLIDE);
-    for s in &v.features.spikes {
-        if !v.tiles.contains(&(s.at, Tile::Pillar)) {
-            continue;
-        }
-        let mut at = v.tile(s.at, 0.);
-        if let Some(&(_, dir, born)) = stage.slides.iter().rev().find(|t| t.0 == s.at) {
-            let u = ((v.now - born) / SLIDE).clamp(0., 1.);
-            at -= heading(dir) * (0.94 * (1. - u).powi(2));
-            at.y += 0.045 * (u * PI).sin();
-        } else if let Some(push) = s.push {
-            let t = (push.ticks as f32 / s.hold.max(1) as f32).min(1.);
-            let dir = heading(push.dir);
-            at += dir * (0.06 * t);
-            let front = at + dir * (0.22 + t * 0.21) + Vec3::new(0., 0.91, 0.3);
-            let arrow = Transform::from_translation(front)
-                .with_rotation(facing(push.dir))
-                .with_scale(Vec3::splat(0.32 + 0.36 * t));
-            pieces.push(((v.round, s.at, "switch_alert", 1), arrow));
-            glow.lamp(
-                front.xz(),
-                Vec2::splat(0.14),
-                Vec3::new(1.25, 0.52, 0.09) * t,
-                0.58,
-            );
-        }
-        pieces.push((
-            (v.round, s.at, "switch_spike", 0),
-            Transform::from_translation(at),
-        ));
-    }
 }
 
 const STREAK: f32 = 0.32;
@@ -224,14 +139,11 @@ pub(super) fn draw(
     mut props: Props,
     mut events: MessageReader<Happening>,
     mut glow: ResMut<Glow>,
-    mut cloud: ResMut<Cloud>,
     mut stage: Local<Stage>,
 ) {
     let round = (v.phase != Phase::Menu).then_some(v.round);
     if round != stage.round {
         stage.round = round;
-        stage.burning.clear();
-        stage.slides.clear();
         stage.gust = None;
     }
     for message in events.read() {
@@ -239,23 +151,12 @@ pub(super) fn draw(
         if Some(message.round) != round || event.kind != EventKind::Feature {
             continue;
         }
-        match (event.feature.as_deref(), event.dir, event.land) {
-            (Some("spike"), Some(dir), Some(to)) => {
-                stage.slides.push((to, dir, v.now));
-                cloud.dust(v.tile([event.x, event.y], 0.04), 3, 0.55);
-            }
-            (Some("spike_hit"), Some(dir), Some(to)) => {
-                let at = v.tile(to, 0.34) - heading(dir) * 0.42;
-                cloud.sparks("cue_hall_glint", at, 5, 1.9, 2.6);
-            }
-            (Some("breeze"), Some(dir), _) => stage.gust = Some((dir, v.now)),
-            _ => {}
+        if let (Some("breeze"), Some(dir)) = (event.feature.as_deref(), event.dir) {
+            stage.gust = Some((dir, v.now));
         }
     }
     let mut pieces = Vec::new();
     if round.is_some() {
-        bricks(&v, &mut stage, &props, &mut cloud, &mut pieces);
-        spikes(&v, &mut stage, &mut pieces, &mut glow);
         let visible = visible_gust(stage.gust, v.now);
         dials(&v, visible.map(|g| g.0), &mut pieces, &mut glow);
         if let Some((dir, age)) = visible {
@@ -263,23 +164,12 @@ pub(super) fn draw(
         }
     }
     let keys: Vec<_> = pieces.iter().map(|piece| piece.0).collect();
-    let solid = |name: &str| matches!(name, "switch_cheese" | "switch_shutter" | "switch_spike");
     stage
         .objects
         .sync(&mut props, &keys, |props, (_, _, name, _)| {
-            let look = if solid(name) { Look::LIVE } else { Look::LIGHT };
-            props.thing(name, 0, look, Transform::default())
+            props.thing(name, 0, Look::LIGHT, Transform::default())
         });
     for (key, place) in pieces {
-        if solid(key.2) {
-            if props.kit.style == Style::Smooth {
-                glow.blob(place.translation.xz(), 0.43, 0.72);
-            }
-            glow.solid(
-                v.tile(key.1, 0.).xz(),
-                if key.2 == "switch_spike" { 0.62 } else { 0.8 },
-            );
-        }
         props.put(*stage.objects.get(key), place);
     }
 }
@@ -287,7 +177,7 @@ pub(super) fn draw(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bomber_core::{DIRS, Shutter};
+    use bomber_core::DIRS;
 
     #[test]
     fn vanes_hold_the_event_direction_through_the_last_streak() {
@@ -303,20 +193,9 @@ mod tests {
     }
 
     #[test]
-    fn arrow_faces_the_incoming_fire() {
-        let p = [2, 3];
+    fn arrows_point_downwind() {
         for dir in DIRS {
-            let f = Features {
-                shutters: vec![Shutter { at: p, dir }],
-                ..Default::default()
-            };
             assert!((facing(dir) * Vec3::Z - heading(dir)).length() < 1e-5);
-            assert!(f.opens(p, dir.opposite()));
-            assert!(replaces(&f, p, Tile::Box));
-            assert!(replaces(&f, p, Tile::Burning));
-            assert!(!replaces(&f, p, Tile::Pillar));
-            assert!(!replaces(&f, p, Tile::Floor));
-            assert!(!replaces(&f, [3, 2], Tile::Box));
         }
     }
 }

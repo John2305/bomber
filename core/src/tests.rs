@@ -1,6 +1,9 @@
 use super::*;
 use Dir::*;
+mod layouts;
+mod pairs;
 mod switches;
+mod targets;
 
 fn board() -> World {
     let mut w = World::new(Rules::default(), 42, 0);
@@ -242,63 +245,6 @@ fn neutral_drop_uses_an_independent_deck_and_excludes_future_thorns() {
     assert_eq!(w.eggs[0].at, [3, 8]);
 }
 
-#[test]
-fn sorting_lane_interception_changes_touchdown() {
-    let path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../config/maps/post_office.toml");
-    if !path.exists() {
-        return;
-    }
-    let mut r = Rules::default();
-    r.apply_map(
-        "post_office",
-        false,
-        &std::fs::read_to_string(path).unwrap(),
-    )
-    .unwrap();
-    for intercept in [false, true] {
-        let mut w = World::new(r.clone(), 42, 0);
-        let mut events = vec![];
-        for t in 0..180 {
-            let a = match t {
-                8 => press(Down),
-                9..96 => go(Down),
-                104..112 => go(Up),
-                124 | 136 => press(Right),
-                112..148 => go(Right),
-                _ => Action::default(),
-            };
-            if intercept && t == 150 {
-                move_to(&mut w, 1, [2, 0]);
-            }
-            let b = if intercept && t == 150 {
-                go(Down)
-            } else {
-                go(Stay)
-            };
-            w.step(&[a, b]);
-            events.extend(w.events.iter().cloned());
-        }
-        assert_eq!(w.players[0].bombs, 2);
-        assert_eq!(
-            events
-                .iter()
-                .filter(|e| e.kind == EventKind::Throw && e.quick == Some(true))
-                .count(),
-            2
-        );
-        assert_eq!(
-            events.iter().any(|e| e.kind == EventKind::Bounce),
-            !intercept
-        );
-        let last = events
-            .iter()
-            .rev()
-            .find(|e| e.kind == EventKind::Land)
-            .unwrap();
-        assert_eq!([last.x, last.y], if intercept { [2, 1] } else { [4, 1] });
-    }
-}
 fn board_rules(id: &str, wide: bool) -> Option<Rules> {
     let path =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../config/maps/{id}.toml"));
@@ -348,8 +294,8 @@ fn all_four_type_tracks_start_full_and_clear_to_straight_floor() {
 }
 
 #[test]
-fn one_rooftop_has_two_proportional_layouts_and_open_throwing_entrances() {
-    for (wide, width, boxes, items) in [(false, 11, 44, 16), (true, 17, 68, 24)] {
+fn both_rooftops_keep_open_throwing_entrances() {
+    for (wide, width, boxes, items) in [(false, 11, 44, 16), (true, 17, 56, 24)] {
         let Some(mut r) = board_rules("rooftops", wide) else {
             return;
         };
@@ -370,7 +316,6 @@ fn one_rooftop_has_two_proportional_layouts_and_open_throwing_entrances() {
                 boxes
             );
             assert_eq!(w.hidden.iter().flatten().count(), items);
-            assert_eq!(boxes * 9, w.tiles.len() * 4);
             if !wide {
                 for p in [[2, 0], [width - 3, 8]] {
                     assert_eq!(w.tile(p), Tile::Egg);
@@ -518,15 +463,18 @@ fn strings_allow_people_fire_throws_and_bounces_to_cross() {
 }
 
 #[test]
-fn dockyard_keeps_both_routes_and_their_refuges_clear_of_boxes_and_fire() {
+fn dockyard_has_three_clear_bridges_and_shallow_bays() {
     let Some(mut r) = board_rules("dockyard", false) else {
         return;
     };
     r.shrink = true;
     for seed in 1..=32 {
         let mut w = World::new(r.clone(), seed, 0);
-        for x in [2, 10] {
+        for x in [2, 6, 10] {
             for y in 0..11 {
+                if x == 6 && y == 5 {
+                    continue;
+                }
                 assert_eq!(w.tile([x, y]), Tile::Floor)
             }
         }
@@ -534,7 +482,7 @@ fn dockyard_keeps_both_routes_and_their_refuges_clear_of_boxes_and_fire() {
             for x in 2..=10 {
                 assert_eq!(w.tile([x, y]), Tile::Floor)
             }
-            for x in [4, 8] {
+            for x in [2, 10] {
                 assert_eq!(w.tile([x, refuge]), Tile::Floor)
             }
         }
@@ -544,9 +492,9 @@ fn dockyard_keeps_both_routes_and_their_refuges_clear_of_boxes_and_fire() {
                 assert!(w.growth.iter().all(|&(_, p)| w.index(p) != i));
             }
         }
-        assert_eq!(w.tiles.iter().filter(|&&t| t == Tile::Wall).count(), 38);
-        move_to(&mut w, 0, [4, 1]);
-        move_to(&mut w, 1, [8, 9]);
+        assert_eq!(w.tiles.iter().filter(|&&t| t == Tile::Wall).count(), 16);
+        move_to(&mut w, 0, [2, 1]);
+        move_to(&mut w, 1, [10, 9]);
         for y in [0, 10] {
             spawn(&mut w, [6, y], 1, false);
             w.bombs.last_mut().unwrap().fire = 8;
@@ -577,25 +525,27 @@ fn water_stops_slides_walks_and_arms_and_never_accepts_a_throw() {
         w
     };
     let mut w = empty();
-    move_to(&mut w, 0, [2, 2]);
+    move_to(&mut w, 0, [3, 2]);
     for _ in 0..28 {
         w.step(&[go(Right)])
     }
-    assert_eq!(w.players[0].pos, w.middle([2, 2]));
+    assert_eq!(w.players[0].pos, w.middle([3, 2]));
     assert_eq!(w.players[0].pushing, None);
     let mut w = empty();
     move_to(&mut w, 0, [0, 2]);
     spawn(&mut w, [1, 2], 100, true);
     w.step(&[go(Right)]);
     advance(&mut w, 15);
-    assert_eq!(w.bombs[0].pos, w.middle([2, 2]));
+    assert_eq!(w.bombs[0].pos, w.middle([3, 2]));
     assert_eq!(w.bombs[0].motion, Motion::Rest);
-    assert_eq!(w.forecast()[w.index([3, 2])], None);
+    assert_eq!(w.forecast()[w.index([4, 2])], None);
     advance(&mut w, 84);
-    assert!(w.flames.iter().any(|f| f.at == [2, 2]));
-    assert!(w.flames.iter().all(|f| f.at != [3, 2]));
+    assert!(w.flames.iter().any(|f| f.at == [3, 2]));
+    assert!(w.flames.iter().all(|f| f.at != [4, 2]));
     for (p, d, valid) in [([4, 5], Up, false), ([3, 4], Right, true)] {
         let mut w = empty();
+        let i = w.index([4, 4]);
+        w.tiles[i] = Tile::Pillar;
         move_to(&mut w, 0, p);
         w.step(&[go(d)]);
         assert_eq!(w.players[0].pushing, Some(d));
@@ -613,185 +563,6 @@ fn water_stops_slides_walks_and_arms_and_never_accepts_a_throw() {
 fn a_bay_cannot_isolate_a_landing_even_after_all_boxes_break() {
     assert!(water::check_shores(5, 3, b"..~....~....~..").is_err());
     assert!(water::check_shores(5, 3, b"..~....+....~..").is_ok());
-}
-
-#[test]
-fn hinged_fire_stops_are_symmetric_and_only_switch_after_the_last_flame() {
-    let Some(r) = board_rules("shadow_theatre", false) else {
-        return;
-    };
-    let hot = r.flame;
-    let mut w = World::new(r, 2026, 0);
-    for p in [[2, 0], [1, 0], [2, 1]] {
-        assert!(w.features.occupies(p));
-        assert_eq!(w.tile(p), Tile::Floor);
-    }
-    w.step(&[press(Stay), press(Stay)]);
-    let fuse = w.bombs[0].fuse;
-    advance(&mut w, fuse);
-    assert!(
-        w.flames
-            .iter()
-            .all(|f| f.quick && !matches!(f.at, [2, 0] | [10, 10]))
-    );
-    assert_eq!(
-        w.events
-            .iter()
-            .filter(|e| e.feature.as_deref() == Some("screen"))
-            .count(),
-        2
-    );
-    assert_eq!(w.features.screens[0].left, hot - 1);
-    advance(&mut w, hot - 2);
-    assert_eq!(w.features.screens[0].dir, Left);
-    // Touch from both sides on the previous flame's very last tick.
-    spawn(&mut w, [2, 0], 1, true);
-    spawn(&mut w, [1, 0], 1, true);
-    w.step(&[]);
-    assert_eq!(w.features.screens[0].left, hot - 1);
-    assert_eq!(w.features.screens[0].dir, Left);
-    assert_eq!(
-        w.events
-            .iter()
-            .filter(|e| e.feature.as_deref() == Some("pivot"))
-            .count(),
-        1
-    );
-    assert_eq!(w.features.screens[4].dir, Up);
-    advance(&mut w, hot - 1);
-    assert_eq!(
-        w.events
-            .iter()
-            .filter(|e| e.feature.as_deref() == Some("pivot"))
-            .count(),
-        1
-    );
-    assert_eq!(w.features.screens[0].dir, Down);
-    assert!(w.flames.is_empty());
-    // The opposite face of the new position now protects the diagonal cell.
-    spawn(&mut w, [2, 1], 1, false);
-    spawn(&mut w, [2, 0], 100, false);
-    assert_eq!(w.forecast()[w.index([2, 0])], Some(100));
-    w.step(&[]);
-    assert!(w.flames.iter().all(|f| f.at != [2, 0]));
-    advance(&mut w, hot - 1);
-    assert_eq!(w.features.screens[0].dir, Left);
-    assert_eq!(w.rules.map.features.screens[0].left, 0);
-}
-
-#[test]
-fn hinge_is_no_obstacle_to_a_person_or_charge() {
-    let Some(r) = board_rules("shadow_theatre", false) else {
-        return;
-    };
-    let mut w = World::new(r, 39, 0);
-    move_to(&mut w, 0, [1, 0]);
-    for _ in 0..15 {
-        w.step(&[go(Right)])
-    }
-    assert_eq!(w.at(w.players[0].pos), [2, 0]);
-    move_to(&mut w, 0, [0, 0]);
-    spawn(&mut w, [1, 0], 100, true);
-    w.step(&[go(Right)]);
-    advance(&mut w, 6);
-    assert_eq!(w.at(w.bombs[0].pos), [2, 0]);
-    w.bombs.clear();
-    move_to(&mut w, 0, [0, 1]);
-    w.step(&[go(Right)]);
-    w.step(&[press(Right)]);
-    assert!(kinds(&w).contains(&EventKind::Throw));
-    advance(&mut w, 24);
-    assert_eq!(w.at(w.bombs[0].pos), [2, 1]);
-    assert_eq!(w.bombs[0].motion, Motion::Rest);
-}
-
-#[test]
-fn both_stops_need_a_free_cell_and_an_inward_normal() {
-    let Some(r) = board_rules("shadow_theatre", false) else {
-        return;
-    };
-    let mut duplicate = r.clone();
-    duplicate
-        .map
-        .features
-        .screens
-        .extend_from_slice(&r.map.features.screens);
-    assert!(duplicate.validate().is_err());
-    for d in [Right, Up, Stay] {
-        let mut bad = r.clone();
-        bad.map.features.screens[0].dir = d;
-        bad.map.features.screens[4].dir = d.opposite();
-        assert!(bad.validate().is_err());
-    }
-    let mut occupied = r;
-    occupied.map.layout[1].replace_range(2..3, ".");
-    occupied.map.layout[9].replace_range(10..11, ".");
-    assert!(occupied.validate().is_err());
-}
-
-#[test]
-fn curtains_cut_only_the_crossing_arm_and_prevent_chains_in_either_direction() {
-    let Some(r) = board_rules("bathhouse", false) else {
-        return;
-    };
-    for (from, to, dir) in [([2, 2], [3, 2], Right), ([3, 2], [2, 2], Left)] {
-        for quick in [false, true] {
-            let mut w = World::new(r.clone(), 17, 0);
-            w.tiles.fill(Tile::Floor);
-            spawn(&mut w, from, 1, quick);
-            spawn(&mut w, to, 100, false);
-            let future = w.forecast();
-            assert_eq!(future[w.index(to)], Some(100));
-            w.step(&[]);
-            assert_eq!(w.bombs[0].fuse, 99);
-            assert!(!w.flames.iter().any(|f| f.at == to));
-            assert!(w.flames.iter().any(|f| f.at == Down.offset(from, 2)));
-            let event = w
-                .events
-                .iter()
-                .find(|e| e.kind == EventKind::Feature)
-                .unwrap();
-            assert_eq!(
-                ([event.x, event.y], event.dir, event.quick),
-                (from, Some(dir), Some(quick))
-            );
-            assert_eq!(event.feature.as_deref(), Some("steam"));
-        }
-    }
-}
-
-#[test]
-fn curtains_pass_walks_kicks_and_a_bouncing_throw() {
-    let Some(r) = board_rules("bathhouse", false) else {
-        return;
-    };
-    let mut w = World::new(r, 27, 0);
-    for t in &mut w.tiles {
-        if *t != Tile::Pillar {
-            *t = Tile::Floor;
-        }
-    }
-    w.hidden.fill(None);
-    move_to(&mut w, 0, [2, 0]);
-    for _ in 0..15 {
-        w.step(&[go(Right)])
-    }
-    assert_eq!(w.at(w.players[0].pos), [3, 0]);
-    move_to(&mut w, 0, [1, 0]);
-    spawn(&mut w, [2, 0], 100, true);
-    w.step(&[go(Right)]);
-    advance(&mut w, 6);
-    assert_eq!(w.at(w.bombs[0].pos), [3, 0]);
-    w.bombs.clear();
-    move_to(&mut w, 0, [0, 1]);
-    w.players[0].bombs = 2;
-    spawn(&mut w, [2, 1], 120, false);
-    w.step(&[go(Right)]);
-    w.step(&[press(Right)]);
-    assert!(kinds(&w).contains(&EventKind::Throw));
-    advance(&mut w, 41);
-    assert_eq!(w.at(w.bombs[1].pos), [4, 1]);
-    assert_eq!(w.bombs[1].motion, Motion::Rest);
 }
 
 #[test]
@@ -842,7 +613,7 @@ fn a_blocked_mouth_stops_at_center_and_resumes_on_a_later_kick() {
 }
 
 #[test]
-fn cue_hall_opens_with_two_banks_or_a_stationary_throw() {
+fn cue_hall_opens_with_two_banks_into_a_prism_or_a_stationary_throw() {
     let Some(r) = board_rules("cue_hall", false) else {
         return;
     };
@@ -855,6 +626,7 @@ fn cue_hall_opens_with_two_banks_or_a_stationary_throw() {
     assert_eq!(w.bombs[0].pos, w.middle([2, 2]));
     let mut w = World::new(r, 73, 0);
     let mut turns = vec![];
+    let mut impact = None;
     for t in 0..108 {
         let a = match t {
             8..36 => go(Down),
@@ -865,6 +637,13 @@ fn cue_hall_opens_with_two_banks_or_a_stationary_throw() {
             _ => go(Stay),
         };
         w.step(&[a]);
+        if let Some(e) = w
+            .events
+            .iter()
+            .find(|e| e.feature.as_deref() == Some("prism"))
+        {
+            impact = Some(([e.x, e.y], e.land));
+        }
         turns.extend(
             w.events
                 .iter()
@@ -873,7 +652,8 @@ fn cue_hall_opens_with_two_banks_or_a_stationary_throw() {
         );
     }
     assert_eq!(turns, [([2, 2], Some(Down)), ([2, 6], Some(Right))]);
-    assert_eq!(w.tile([4, 6]), Tile::Burning);
+    assert_eq!(impact, Some(([4, 6], Some([3, 6]))));
+    assert_eq!(w.tile([4, 6]), Tile::Pillar);
 }
 
 #[test]

@@ -1,5 +1,4 @@
-//! Rooftop lanes are geometry, not a new surface type. Public layout rows
-//! also give the renderer a stable place for the two strips of wet tiles.
+//! Clear lanes along both roof ridges.
 use super::*;
 
 impl Map {

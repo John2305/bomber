@@ -1,5 +1,5 @@
 //! Night shift. A felt piano in front of brushed paper and low strings.
-//! The piano pulls its upbeats behind the beat; the sorting mechanism doesn't.
+//! The piano pulls its upbeats behind the beat.
 use crate::{
     music::{CHANGES, TUNE},
     synth::*,

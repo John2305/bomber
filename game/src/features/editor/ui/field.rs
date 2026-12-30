@@ -18,13 +18,9 @@ fn edge(cell: Area, d: Dir) -> [f32; 2] {
 fn tile_icon(board: &Blueprint, at @ [x, y]: Point) -> Option<(usize, u8)> {
     let f = &board.features;
     match board.layout[y as usize].as_bytes()[x as usize] {
-        b'#' if f.spikes.iter().any(|s| s.at == at) => Some((Tool::Spike as usize, 0)),
+        b'#' if f.prism(at) => Some((Tool::Prism as usize, 0)),
         b'#' => Some((Tool::Pillar as usize, 0)),
-        b'+' if f.cheese.contains(&at) => Some((Tool::Cheese as usize, 0)),
-        b'+' => match f.shutters.iter().find(|s| s.at == at) {
-            Some(s) => Some((Tool::Shutter as usize, turn(s.dir))),
-            None => Some((Tool::Crate as usize, 0)),
-        },
+        b'+' => Some((Tool::Crate as usize, 0)),
         b'~' => Some((Tool::Pool as usize, 0)),
         b'E' | b'G' => Some((badges::REWARD, 0)),
         _ if at == [0, 0] => Some((badges::NEAR_START, 0)),
@@ -60,60 +56,35 @@ impl Canvas<'_, '_, '_> {
             }
         }
 
-        for &p in &f.sorting {
-            self.icon(4, g.cell(p), 0);
+        if let Some(jets) = &f.spray {
+            for (i, group) in jets.groups.iter().enumerate() {
+                for &p in group {
+                    let cell = g.cell(p);
+                    self.border(cell.pad(4.), 5., 2.5, 0x65eaff);
+                    self.icon(Tool::Spray as usize, cell.pad(step * 0.1), 0);
+                    let badge = Area(cell.0 + cell.2 - 24., cell.1 + cell.3 - 24., 22., 22.);
+                    self.block(badge, 11., 0x8deaff);
+                    self.text(badge, &(i + 1).to_string(), 18., DARK);
+                }
+            }
         }
         for groove in &f.grooves {
             let [a, b] = groove.ends.map(turn);
             let t = if (a + 1) % 4 == b { a } else { b };
-            self.icon(5, g.cell(groove.at), t);
+            self.icon(Tool::Groove as usize, g.cell(groove.at), t);
         }
-        for (edges, icon) in [(&f.curtains, 6), (&f.lines, 9)] {
-            for line in edges {
-                for n in 0..line.len {
-                    let [x, y] = edge(g.cell(line.near(n)), line.dir);
-                    self.icon(
-                        icon,
-                        Area(x - step * 0.5, y - step * 0.5, step, step),
-                        turn(line.dir) % 2,
-                    );
-                }
-            }
-        }
-        for s in &f.screens {
-            let [x, y] = edge(g.cell(s.at), s.dir);
-            let mut position = Area(x - step * 0.5, y - step * 0.5, step, step);
-            let d = if s.other() == bomber_core::DIRS[((turn(s.dir) + 1) % 4) as usize] {
-                s.dir
-            } else {
-                s.dir.opposite()
-            };
-            // The pivot belongs to the column corner. Mark the second stop
-            // sparsely so it cannot be read as another live screen.
-            let [xx, yy] = edge(g.cell(s.at), s.other());
-            for j in [-1., 0., 1.] {
-                let (dx, dy) = if s.other().axis() == 0 {
-                    (0., j)
-                } else {
-                    (j, 0.)
-                };
-                self.block(
-                    Area(
-                        xx - 2. + dx * step * 0.28,
-                        yy - 2. + dy * step * 0.28,
-                        4.,
-                        4.,
-                    ),
-                    2.,
-                    GOLD,
+        for line in &f.lines {
+            for n in 0..line.len {
+                let [x, y] = edge(g.cell(line.near(n)), line.dir);
+                self.icon(
+                    Tool::Line as usize,
+                    Area(x - step * 0.5, y - step * 0.5, step, step),
+                    turn(line.dir) % 2,
                 );
             }
-            position = position.pad(-1.);
-            self.icon(8, position, turn(d));
         }
-
         let tool = TOOLS[e.brush];
-        for p in paint::footprint(b, tool, e.at, e.turn) {
+        for p in paint::footprint(b, tool, e.at, e.brush_setting(tool)) {
             self.border(g.cell(p).pad(1.5), 5., 1.7, 0xb09f79);
         }
         let [x, y] = e.at;
@@ -127,7 +98,12 @@ impl Canvas<'_, '_, '_> {
             let cell = g.cell(p);
             let primary = p == e.at;
             self.border(cell.pad(1.3), 6., if primary { 4. } else { 2.3 }, ink);
-            let paired = matches!(tool, Tool::Shutter | Tool::Breeze);
+            let paired = tool == Tool::Breeze;
+            if tool == Tool::Spray {
+                let marker = Area(cell.0 + 3., cell.1 + 3., 22., 22.);
+                self.block(marker, 11., INK);
+                self.text(marker, &(e.spray_group + 1).to_string(), 18., ink);
+            }
             if directional(tool) && (primary || paired) {
                 let [x, y] = if paired {
                     [cell.0 + 11., cell.1 + cell.3 - 11.]
@@ -157,7 +133,7 @@ impl Canvas<'_, '_, '_> {
             for &p in cells {
                 mark(self, p)
             }
-        } else if e.invalid && e.problems.is_empty() {
+        } else if e.invalid && e.problems.is_empty() && e.group_count() != 1 {
             mark(self, e.at);
         }
     }
@@ -166,19 +142,19 @@ impl Canvas<'_, '_, '_> {
 #[test]
 fn tools_and_board_symbols_use_distinct_art_and_follow_the_saved_direction() {
     let mut board = super::super::blank([11, 9]);
-    for (i, tool, angle, mirror) in [
-        (10, Tool::Cheese, 0, 0),
-        (11, Tool::Shutter, 1, 3),
-        (12, Tool::Breeze, 1, 1),
-        (13, Tool::Spike, 0, 0),
+    for (x, tool, angle, mirror) in [
+        (2, Tool::Crate, 0, 0),
+        (4, Tool::Pillar, 0, 0),
+        (6, Tool::Breeze, 1, 1),
+        (8, Tool::Prism, 0, 0),
     ] {
-        let x = 2 + 2 * (i as i32 - 10);
+        let i = tool as usize;
         paint::paint(&mut board, tool, [x, 2], 1).unwrap();
         assert_eq!(tile_icon(&board, [x, 2]), Some((i, angle)));
         assert_eq!(tile_icon(&board, [10 - x, 6]), Some((i, mirror)));
     }
     paint::paint(&mut board, Tool::Crate, [5, 4], 0).unwrap();
-    assert_eq!(tile_icon(&board, [5, 4]), Some((14, 0)));
-    assert_eq!(tile_icon(&board, [0, 0]), Some((15, 0)));
-    assert_eq!(tile_icon(&board, [10, 8]), Some((16, 0)));
+    assert_eq!(tile_icon(&board, [5, 4]), Some((badges::REWARD, 0)));
+    assert_eq!(tile_icon(&board, [0, 0]), Some((badges::NEAR_START, 0)));
+    assert_eq!(tile_icon(&board, [10, 8]), Some((badges::FAR_START, 0)));
 }

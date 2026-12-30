@@ -30,7 +30,6 @@ pub fn installed(base: &Rules) -> Vec<String> {
     for id in names {
         let mut r = base.clone();
         if r.select_map(&id, false).is_err()
-            || r.map.goal.is_some()
             || (id != "jungle_pixel" && r.map.theme != id)
             || crate::theme::Theme::load(&id).is_err()
         {
@@ -62,13 +61,7 @@ impl Session {
         if self.playback || self.phase != Phase::Menu || self.maps.is_empty() {
             return;
         }
-        // Objective arenas are deliberately excluded from the classic gallery.
-        let available = if self.world.rules.map.goal.is_some() {
-            complete(self.theme_id())
-        } else {
-            self.maps.contains(&self.map)
-        };
-        if !available {
+        if !self.maps.contains(&self.map) {
             let fallback = self.maps[0].clone();
             if let Err(e) = self.select_map(&fallback, false) {
                 report(&e)
@@ -76,27 +69,33 @@ impl Session {
         }
     }
 
-    pub(crate) fn switch_mode(&mut self, delta: isize) -> Result<(), String> {
-        let at = match self.map.as_str() {
-            "treasure" => 1,
-            "sweep" => 2,
-            _ => 0,
-        };
-        match (at + delta).rem_euclid(3) {
-            1 => self.select_map("treasure", false),
-            2 => self.select_map("sweep", false),
-            _ => {
-                let board = self.settings.last.board.clone();
-                let selected = if self.maps.contains(&board) {
-                    &board
-                } else {
-                    "jungle"
-                };
-                self.select_map(selected, false)?;
-                self.random_map = board == "random" && !self.maps.is_empty();
-                Ok(())
-            }
+    /// The playlist is shared. Changing scoring never replaces the selected board.
+    pub(crate) fn switch_mode(&mut self) {
+        let mut r = self.world.rules.clone();
+        let last = &mut self.settings.last;
+        if r.duel {
+            last.duel_minutes = Some(r.minutes);
+            r.duel = false;
+            r.wins = last
+                .wins
+                .filter(|n| r.targets.contains(n))
+                .unwrap_or(self.base.wins);
+            r.minutes = last
+                .minutes
+                .filter(|n| r.durations.contains(n))
+                .unwrap_or(self.base.minutes);
+            r.shrink = last.shrink.unwrap_or(self.base.shrink);
+        } else {
+            last.wins = Some(r.wins);
+            last.minutes = Some(r.minutes);
+            last.shrink = Some(r.shrink);
+            r.duel = true;
+            r.minutes = last.duel_minutes.unwrap_or(3);
+            r.apply_duel_settings();
         }
+        self.world = Arena::new(r, self.seed, 0);
+        self.previous = self.world.clone();
+        self.serial += 1;
     }
     pub fn chosen_map(&self) -> &str {
         if self.random_map { "random" } else { &self.map }
@@ -213,15 +212,9 @@ impl Session {
         };
         let old = std::mem::replace(&mut self.map, wanted);
         let mut r = self.world.rules.clone();
-        if r.map.goal.is_some() {
-            self.classic_options(&mut r);
-        }
         if let Err(error) = self.prepare_map(&mut r) {
             self.map = old;
             return Err(error);
-        }
-        if self.world.rules.map.goal.is_none() && r.map.goal.is_some() {
-            self.keep_classic(old);
         }
         self.world = Arena::new(r, self.seed, 0);
         self.previous = self.world.clone();
@@ -330,62 +323,68 @@ mod checks {
 
     #[test]
     #[ignore = "needs installed config/maps and assets"]
-    fn objectives_keep_the_classic_pool_and_preferences_across_restarts() {
+    fn classic_and_duel_share_the_board_but_not_duration_or_target() {
         use KeyCode::*;
         let kit = crate::scene::Kit::load().unwrap();
         for board in ["windsock", "random", "rooftops_wide"] {
             let mut s = Session::with(Rules::default(), Labels::new(), vec![], 37);
             s.maps = installed(&s.world.rules);
-            assert!(
-                !s.maps
-                    .iter()
-                    .any(|id| matches!(id.as_str(), "treasure" | "sweep"))
-            );
-            if board == "random" {
-                s.random_map = true;
-            } else {
-                s.select_map(board, false).unwrap();
+            for mode in ["treasure", "sweep", "unrecognised"] {
+                s.settings.last.board = board.to_owned();
+                s.settings.last.mode = Some(mode.into());
+                s.settings.last.minutes = Some(5);
+                s.settings.last.wins = Some(3);
+                s.settings.last.shrink = Some(true);
+                s.settings.last.eggs = Some(true);
+                s.restore();
+                s.check_board_models(&kit);
+                assert_eq!(s.chosen_map(), board);
+                assert!(!s.world.rules.duel);
+                assert_eq!(s.settings.last.mode, None);
             }
-            s.world.rules.minutes = 5;
-            s.world.rules.shrink = true;
-            s.world.rules.eggs = true;
             s.open(Page::Setup);
-            s.point(Row::Begin);
-            s.page_key(ArrowUp);
-            assert_eq!(s.row(), Some(Row::Map));
-            s.page_key(ArrowUp);
-            for (id, key) in [("treasure", ArrowRight), ("sweep", Enter)] {
-                s.page_key(key);
-                assert_eq!(s.chosen_map(), id);
-                assert_eq!(s.row(), Some(Row::Mode));
-                assert!(s.world.objective.is_some());
-                assert!(!s.rows(Page::Setup).contains(&Row::Map));
-                let r = &s.world.rules;
-                assert_eq!((r.minutes, r.shrink, r.eggs), (3, false, false));
-                assert_eq!(s.settings.last.board, board);
-                assert_eq!(s.settings.last.mode.as_deref(), Some(id));
+            s.point(Row::Mode);
+            s.page_key(ArrowRight);
+            assert_eq!(s.chosen_map(), board);
+            assert_eq!(s.row(), Some(Row::Mode));
+            assert!(s.world.rules.duel);
+            assert_eq!(
+                (
+                    s.world.rules.minutes,
+                    s.world.rules.wins,
+                    s.world.rules.shrink
+                ),
+                (3, 1, false)
+            );
+            let rows = s.rows(Page::Setup);
+            assert!(rows.contains(&Row::Map) && rows.contains(&Row::Eggs));
+            assert!(!rows.contains(&Row::Shrink) && !rows.contains(&Row::Wins));
+            s.point(Row::Minutes);
+            s.page_key(ArrowLeft);
+            for _ in 0..2 {
                 let mut t = Session::with(Rules::default(), Labels::new(), vec![], 38);
                 t.maps = s.maps.clone();
                 t.settings = toml::from_str(&toml::to_string(&s.settings).unwrap()).unwrap();
                 t.restore();
                 t.check_board_models(&kit);
-                assert_eq!(t.chosen_map(), id);
+                assert_eq!(t.chosen_map(), board);
+                assert!(t.world.rules.duel);
+                assert_eq!(t.world.rules.minutes, 2);
                 t.remember();
-                assert_eq!(t.settings.last.mode.as_deref(), Some(id));
-                assert_eq!(t.settings.last.board, board);
                 s = t;
-                s.open(Page::Setup);
-                s.point(Row::Mode);
             }
-            s.page_key(ArrowRight);
-            assert_eq!(s.row(), Some(Row::Mode));
+            s.open(Page::Setup);
+            s.point(Row::Mode);
+            s.page_key(Enter);
             assert_eq!(s.chosen_map(), board);
             assert_eq!(s.settings.last.mode, None);
-            assert!(s.world.objective.is_none());
             let r = &s.world.rules;
-            assert_eq!((r.minutes, r.shrink, r.eggs), (5, true, true));
-            s.page_key(ArrowDown);
-            assert_eq!(s.row(), Some(Row::Map));
+            assert_eq!(
+                (r.duel, r.minutes, r.wins, r.shrink, r.eggs),
+                (false, 5, 3, true, true)
+            );
+            s.page_key(ArrowLeft);
+            assert_eq!(s.world.rules.minutes, 2);
         }
     }
 

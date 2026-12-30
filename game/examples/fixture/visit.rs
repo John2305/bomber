@@ -313,7 +313,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn workshop_sheet_triggers_all_four_mechanisms_and_leaves_the_draft_open() {
+    fn workshop_sheet_hits_a_prism_and_catches_the_wind_then_returns_to_the_draft() {
         use bomber_game::{sound::Score, theme::Theme};
         let mut sheet = Steps::parse(include_str!("workshop.txt"));
         let mut s = Session::with(Default::default(), Default::default(), vec![], 7);
@@ -348,8 +348,7 @@ mod tests {
             assert!(cues.next().is_none(), "Duplicate {name} in {heard:?}");
             first.0
         };
-        assert!(tick("spike") < tick("spike_hit"));
-        assert_eq!(tick("cheese"), tick("shutter"));
+        assert!(tick("prism") < tick("breeze_warning"));
         assert_eq!(tick("breeze") - tick("breeze_warning"), 60);
         assert_eq!(tick("breeze"), tick("breeze_tail"));
     }

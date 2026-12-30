@@ -71,44 +71,34 @@ impl Session {
                 report(&e)
             }
         }
-        if let Some(id @ ("treasure" | "sweep")) = last.mode.as_deref()
-            && let Err(e) = self.select_map(id, false)
-        {
-            report(&e)
-        }
-    }
-    pub(super) fn classic_options(&self, r: &mut Rules) {
-        let last = &self.settings.last;
-        r.minutes = last
-            .minutes
-            .filter(|n| r.durations.contains(n))
-            .unwrap_or(self.base.minutes);
-        r.shrink = last.shrink.unwrap_or(self.base.shrink);
-        r.eggs = last.eggs.unwrap_or(self.base.eggs);
-        if r.eggs && r.egg_timing.is_none() {
-            r.egg_timing = Rules::default().egg_timing;
-        }
-    }
-    pub(super) fn keep_classic(&mut self, board: String) {
-        let last = &mut self.settings.last;
-        let r = &self.world.rules;
-        last.board = if self.random_map {
-            "random".into()
+        if last.mode.as_deref() == Some("duel") {
+            if !self.world.rules.duel {
+                self.switch_mode();
+            }
         } else {
-            board
-        };
-        last.minutes = Some(r.minutes);
-        last.shrink = Some(r.shrink);
-        last.eggs = Some(r.eggs);
+            // Older modes used a fixed arena. Their board field is still
+            // the player's original classic selection.
+            self.settings.last.mode = None;
+        }
     }
     pub(crate) fn remember(&mut self) {
         if !self.playback && !self.testing_map() {
-            let special = self.world.rules.map.goal.is_some();
-            if !special {
-                self.keep_classic(self.map.clone());
-            }
+            let r = &self.world.rules;
             let last = &mut self.settings.last;
-            last.mode = special.then(|| self.map.clone());
+            last.board = if self.random_map {
+                "random".into()
+            } else {
+                self.map.clone()
+            };
+            last.mode = r.duel.then(|| "duel".to_owned());
+            last.eggs = Some(r.eggs);
+            if r.duel {
+                last.duel_minutes = Some(r.minutes);
+            } else {
+                last.wins = Some(r.wins);
+                last.minutes = Some(r.minutes);
+                last.shrink = Some(r.shrink);
+            }
             last.opponents = self
                 .input
                 .iter()
@@ -120,7 +110,6 @@ impl Session {
                 })
                 .collect();
             last.roles.clone_from(&self.roles);
-            last.wins = Some(self.world.rules.wins);
             last.fuse = Some(self.world.rules.fuse);
         }
         self.store_settings();

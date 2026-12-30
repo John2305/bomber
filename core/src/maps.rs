@@ -6,76 +6,49 @@ use std::{fs, sync::LazyLock};
 #[serde(deny_unknown_fields)]
 pub struct Features {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub sorting: Vec<Point>,
+    pub prisms: Vec<Point>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spray: Option<Spray>,
+    #[serde(skip)]
+    pub spray_tick: u32,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub grooves: Vec<Groove>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub curtains: Vec<Edge>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub letterpress: Option<Letterpress>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub screens: Vec<Screen>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub lines: Vec<Edge>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub cheese: Vec<Point>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub shutters: Vec<Shutter>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub breeze: Option<Breeze>,
     #[serde(skip)]
     pub wind_tick: u32,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub spikes: Vec<Spike>,
 }
 
 #[derive(Clone, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FeatureState {
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub screens: Vec<ScreenPose>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spray: Option<SprayState>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub breeze: Option<WindState>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub spikes: Vec<SpikePose>,
 }
 impl Features {
     pub fn occupies(&self, p: Point) -> bool {
-        self.spike(p) || self.reserved(p) || self.breeze.is_some_and(|b| b.anchors.contains(&p))
+        self.prism(p)
+            || self
+                .spray
+                .as_ref()
+                .is_some_and(|s| s.groups.iter().any(|g| g.contains(&p)))
+            || self.reserved(p)
+            || self.breeze.is_some_and(|b| b.anchors.contains(&p))
     }
-    pub(super) fn reserved(&self, [x, y]: Point) -> bool {
-        self.cheese.contains(&[x, y])
-            || self.shutters.iter().any(|s| s.at == [x, y])
-            || self.grooves.iter().any(|g| g.at == [x, y])
-            || self.curtains.iter().any(|e| e.touches([x, y]))
-            || self.lines.iter().any(|e| e.touches([x, y]))
-            || self.screens.iter().any(|s| s.touches([x, y]))
-            || self
-                .letterpress
-                .is_some_and(|tracks| tracks.contains([x, y]))
-            || self
-                .sorting
-                .iter()
-                .any(|&[a, b]| b == y && (x - a).abs() <= 2)
+    pub(super) fn reserved(&self, p: Point) -> bool {
+        self.grooves.iter().any(|g| g.at == p)
+            || self.lines.iter().any(|e| e.touches(p))
+            || self.letterpress.is_some_and(|l| l.contains(p))
     }
     pub fn state(&self) -> FeatureState {
         FeatureState {
+            spray: self.spray_state(),
             breeze: self.wind(),
-            spikes: self
-                .spikes
-                .iter()
-                .map(|s| SpikePose {
-                    at: s.at,
-                    push: s.push,
-                })
-                .collect(),
-            screens: self
-                .screens
-                .iter()
-                .map(|s| ScreenPose {
-                    dir: s.dir,
-                    left: s.left,
-                })
-                .collect(),
         }
     }
 }
@@ -87,8 +60,6 @@ pub struct Map {
     pub wide: bool,
     pub layout: Vec<String>,
     pub features: Features,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub goal: Option<Goal>,
 }
 
 #[derive(Deserialize)]
@@ -107,8 +78,6 @@ struct Board {
     per_half: Vec<usize>,
     #[serde(default)]
     features: Features,
-    #[serde(default)]
-    goal: Option<Goal>,
 }
 
 const ORIGINAL: &str = include_str!("../../config/maps/jungle.toml");
@@ -120,7 +89,6 @@ static JUNGLE: LazyLock<Map> = LazyLock::new(|| {
         wide: false,
         layout: file.boards[0].layout.clone(),
         features: Features::default(),
-        goal: None,
     }
 });
 
@@ -147,28 +115,27 @@ impl Map {
             return Err("Expected an odd rectangular layout".into());
         }
         let cells: Vec<_> = self.layout.iter().flat_map(|s| s.bytes()).collect();
+        self.features.validate_targets(w, h, &cells)?;
+        // Imported drawings may place former posts closer to a corner.
+        let posts = &self.features.prisms;
+        if !mosaic::custom_id(&self.id)
+            && !posts.is_empty()
+            && (!(2..=6).contains(&posts.len())
+                || posts
+                    .iter()
+                    .any(|&[x, y]| x + y < 3 || w + h - 2 - x - y < 3))
+        {
+            return Err("Place two to six prisms at least three steps from a start".into());
+        }
         self.features.validate_grooves(w, h, &cells)?;
-        Edge::validate_all(&self.features.curtains, w, h, &cells)?;
         self.features.validate_lines(w, h, &cells)?;
-        self.features.validate_screens(w, h, &cells)?;
         if let Some(tracks) = self.features.letterpress {
             tracks.validate(w, h, &cells)?;
-        }
-        for &[x, y] in &self.features.sorting {
-            if !(2..w - 2).contains(&x)
-                || !(1..h - 1).contains(&y)
-                || &cells[(y * w + x - 2) as usize..=(y * w + x + 2) as usize] != b"_#_#_"
-                || cells[((y - 1) * w + x) as usize] != b'_'
-                || cells[((y + 1) * w + x) as usize] != b'_'
-                || !self.features.sorting.contains(&[w - x - 1, h - y - 1])
-            {
-                return Err("A sorting lane needs two counters and open side aisles".into());
-            }
         }
         let mid = cells.len() / 2;
         if !cells.iter().eq(cells.iter().rev())
             || !cells.iter().all(|c| b"_.#+EG~".contains(c))
-            || !(b"E_".contains(&cells[mid]) || self.split_river() && cells[mid] == b'~')
+            || !b"E_".contains(&cells[mid])
             || cells
                 .iter()
                 .enumerate()
@@ -177,13 +144,8 @@ impl Map {
         {
             return Err("Check the symbols, symmetry, center and starts".into());
         }
-        self.check_goal(r, &cells)?;
-        if !self.split_river() {
-            water::check_shores(w, h, &cells)?;
-        }
-        self.features.validate_bricks(w, h, &cells)?;
+        water::check_shores(w, h, &cells)?;
         self.features.validate_breeze(w, h, &cells)?;
-        self.features.validate_spikes(w, h, &cells)?;
         let [l, t, right, b] = r.egg_zone;
         let mut forced = 0;
         let mut candidates = 0;
@@ -280,9 +242,8 @@ impl Rules {
             wide,
             layout: b.layout,
             features: b.features,
-            goal: b.goal,
         };
-        r.apply_goal_settings();
+        r.apply_duel_settings();
         r.validate()?;
         *self = r;
         Ok(())

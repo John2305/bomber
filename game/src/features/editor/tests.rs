@@ -92,8 +92,8 @@ fn test_and_resize_preserve_the_original_drawing() {
     for (stamp, p) in [
         (Tool::Crate, [6, 5]),
         (Tool::Pool, [3, 2]),
-        (Tool::Screen, [5, 3]),
-        (Tool::Curtain, [4, 5]),
+        (Tool::Prism, [5, 3]),
+        (Tool::Breeze, [4, 5]),
         (Tool::Groove, [9, 2]),
     ] {
         click(&mut e, tool(stamp as usize), &r);
@@ -136,7 +136,8 @@ fn islands_and_rejected_stamps_remain_editable() {
     );
     e.input(Command::Erase, &r);
     assert!(!e.invalid);
-    e.input(Command::Next, &r);
+    // A prism cannot occupy the first step out of a starting corner.
+    click(&mut e, tool(Tool::Prism as usize), &r);
     let before = e.board.clone();
     assert_eq!(click(&mut e, g.cell([0, 1]), &r), Reply::Error);
     assert_eq!(e.board, before);
@@ -178,7 +179,12 @@ fn bindings_cycle_all_brush_orientations() {
         assert_eq!(e.brush, i);
         for n in 1..=4 {
             e.input(Command::Turn, &r);
-            assert_eq!(e.turn, n % 4);
+            if TOOLS[i] == Tool::Spray {
+                assert_eq!(e.spray_group, 0);
+                assert_eq!(e.turn, 0);
+            } else {
+                assert_eq!(e.turn, n % 4);
+            }
         }
     }
 }
@@ -194,12 +200,7 @@ fn new_brushes_share_pointer_keyboard_undo_and_playtest_paths() {
         };
         click(&mut e, tool(Tool::Line as usize), &r);
         e.input(Command::Turn, &r);
-        for (brush, x) in [
-            (Tool::Cheese, 2),
-            (Tool::Shutter, 4),
-            (Tool::Breeze, 6),
-            (Tool::Spike, 8),
-        ] {
+        for (brush, x) in [(Tool::Breeze, 6), (Tool::Prism, 8)] {
             e.input(Command::Next, &r);
             assert_eq!(TOOLS[e.brush], brush);
             let before = e.board.clone();
@@ -220,8 +221,80 @@ fn new_brushes_share_pointer_keyboard_undo_and_playtest_paths() {
             panic!("paired tools must produce a playable drawing")
         };
         assert_eq!(test.blueprint().as_ref(), Some(&e.board));
-        assert_eq!(e.board.features.shutters[0].dir, Dir::Right);
+        assert_eq!(e.board.features.prisms.len(), 2);
         assert_eq!(e.board.features.breeze.unwrap().dir, Dir::Right);
+    }
+}
+
+#[test]
+fn a_single_cord_needs_a_second_device_before_a_playtest() {
+    let mut e = Editor::default();
+    let r = Rules::default();
+    let g = Grid::new(e.board.size());
+    click(&mut e, tool(Tool::Line as usize), &r);
+    e.input(Command::Turn, &r);
+    assert_eq!(click(&mut e, g.cell([3, 2]), &r), Reply::Changed);
+    assert_eq!(e.input(Command::Test, &r), Reply::Error);
+    assert_eq!(e.input(Command::Save, &r), Reply::Error);
+    click(&mut e, tool(Tool::Prism as usize), &r);
+    assert_eq!(click(&mut e, g.cell([4, 2]), &r), Reply::Changed);
+    assert!(matches!(e.input(Command::Test, &r), Reply::Test(_)));
+    assert_eq!(e.input(Command::Undo, &r), Reply::Changed);
+    assert!(e.invalid);
+}
+
+#[test]
+fn spray_picker_turn_and_autonumbering_share_the_playable_drawing() {
+    let r = Rules::default();
+    for [w, h] in SIZES {
+        let g = Grid::new([w, h]);
+        let mut e = Editor {
+            board: blank([w, h]),
+            turn: 3,
+            ..Editor::default()
+        };
+        assert_eq!(click(&mut e, geometry::group(2), &r), Reply::None);
+        assert_eq!(click(&mut e, tool(Tool::Spray as usize), &r), Reply::Moved);
+        assert_eq!(e.group_choices(), 1);
+        assert_eq!(e.input(Command::Paint, &r), Reply::Changed);
+        assert_eq!(e.group_choices(), 2);
+        assert!(e.invalid);
+        assert_eq!(e.input(Command::Test, &r), Reply::Error);
+        assert_eq!(e.input(Command::Save, &r), Reply::Error);
+        assert_eq!(click(&mut e, button(0), &r), Reply::Moved);
+        assert_eq!(e.spray_group, 1);
+        assert_eq!(click(&mut e, g.cell([4, 2]), &r), Reply::Changed);
+        assert!(!e.invalid);
+        let two = e.board.clone();
+        let Reply::Test(preview) = e.input(Command::Test, &r) else {
+            panic!("two groups must be playable");
+        };
+        assert_eq!(preview.blueprint(), Some(two.clone()));
+        assert_eq!(e.input(Command::Turn, &r), Reply::Moved);
+        assert_eq!(e.spray_group, 2);
+        assert_eq!(click(&mut e, g.cell([5, 2]), &r), Reply::Changed);
+        let three = e.board.clone();
+        assert_eq!(e.input(Command::Turn, &r), Reply::Moved);
+        assert_eq!(e.spray_group, 0);
+        assert_eq!(e.turn, 3);
+        assert_eq!(e.input(Command::Undo, &r), Reply::Changed);
+        assert_eq!(e.board, two);
+        assert_eq!(e.input(Command::Redo, &r), Reply::Changed);
+        assert_eq!(e.board, three);
+        click(&mut e, tool(Tool::Groove as usize), &r);
+        assert_eq!(click(&mut e, geometry::group(2), &r), Reply::Moved);
+        assert_eq!(TOOLS[e.brush], Tool::Spray);
+        assert_eq!(e.spray_group, 2);
+        let mirror = |x| g.cell([w - x - 1, h - 3]).center();
+        assert_eq!(e.pointer(mirror(5), SIZE, true, &r), Reply::Changed);
+        assert_eq!(e.board, two);
+        assert_eq!(e.pointer(mirror(2), SIZE, true, &r), Reply::Changed);
+        assert_eq!(e.spray_group, 1);
+        assert!(e.invalid);
+        assert_eq!(e.pointer(mirror(4), SIZE, true, &r), Reply::Changed);
+        assert_eq!(e.spray_group, 0);
+        assert_eq!(e.board, blank([w, h]));
+        assert!(!e.invalid);
     }
 }
 
@@ -255,6 +328,7 @@ fn repeated_shortcuts_cannot_bypass_drawing_checks_or_change_only_one_side() {
         e.at = [pick(w as usize) as i32, pick(h as usize) as i32];
         e.brush = pick(TOOLS.len());
         e.turn = pick(4) as u8;
+        e.spray_group = pick(e.group_choices() as usize) as u8;
         let cmd = match pick(64) {
             0 => Command::Size,
             1..=5 => Command::Undo,
@@ -291,11 +365,9 @@ fn windsock_round_trip_uses_the_same_brushes_as_playtesting() {
     assert_eq!(e.board.size(), [11, 9]);
     let g = Grid::new(e.board.size());
     for (brush, turn, positions) in [
-        (Tool::Cheese, 0, &[[2, 0], [6, 3]][..]),
-        (Tool::Shutter, 3, &[[4, 2]][..]),
-        (Tool::Shutter, 0, &[[2, 5]][..]),
+        (Tool::Crate, 0, &[[2, 0], [6, 3], [4, 2], [2, 5]][..]),
         (Tool::Breeze, 1, &[[5, 1]][..]),
-        (Tool::Spike, 0, &[[3, 3]][..]),
+        (Tool::Prism, 0, &[[3, 3]][..]),
         (
             Tool::Pillar,
             0,

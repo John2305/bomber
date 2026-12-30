@@ -13,13 +13,17 @@ impl World {
         // Trace every arm first. The list is committed only after the last ray.
         let mut hits: Vec<Flame> = Vec::new();
         let mut blasts = Vec::new();
-        let mut blocked = Vec::new();
-        let mut bricks = Vec::new();
+        let mut fizzles = Vec::new();
+        let mut soaked = false;
         for (j, b) in self.bombs.iter().enumerate() {
             if b.fuse != 0 || !b.grounded() {
                 continue;
             }
             let origin = self.at(b.pos);
+            if self.features.wet(origin) {
+                fizzles.push((j, origin));
+                continue;
+            }
             let flame = |at, dir, reach| Flame {
                 at,
                 left: self.rules.flame,
@@ -34,37 +38,18 @@ impl World {
             let arms = DIRS.map(|d| {
                 let mut length = 0;
                 for n in 1..=b.fire {
-                    let from = d.offset(origin, n - 1);
-                    let screen = self
-                        .features
-                        .screens
-                        .iter()
-                        .position(|s| s.crosses(from, d));
-                    if screen.is_some() || self.features.curtain(from, d) {
-                        blocked.push((from, d, b.owner, b.id, b.quick, screen));
-                        break;
-                    }
                     let p = d.offset(origin, n);
                     let t = self.tile(p);
+                    if self.features.wet(p) {
+                        soaked = true;
+                        break;
+                    }
                     if matches!(t, Tile::Wall | Tile::Pillar | Tile::Thorn) {
                         break;
                     }
-                    let through =
-                        matches!(t, Tile::Box | Tile::Burning) && self.features.cheese.contains(&p);
-                    if t == Tile::Box {
-                        if through {
-                            bricks.push((j, p, d, "cheese", true));
-                        } else if let Some(face) = self.features.face(p) {
-                            let open = face == d.opposite();
-                            bricks.push((j, p, d, "shutter", open));
-                            if !open {
-                                break;
-                            }
-                        }
-                    }
                     hits.push(flame(p, d, n));
                     length = n;
-                    if t != Tile::Floor && !through
+                    if t != Tile::Floor
                         || self.bomb_at(p).is_some()
                         || self.items.iter().any(|v| v.0 == p)
                     {
@@ -78,35 +63,19 @@ impl World {
             });
             blasts.push((j, arms));
         }
+        self.contacts.spray |= soaked || !fizzles.is_empty();
+        for (j, at) in fizzles {
+            let b = &self.bombs[j];
+            let (owner, id, quick) = (b.owner, b.id, b.quick);
+            let e = self.emit_cell(EventKind::Feature, at);
+            e.feature = Some("fizzle".into());
+            (e.seat, e.id, e.quick) = (Some(owner), Some(id), Some(quick));
+        }
         for &(j, arms) in &blasts {
             let b = &self.bombs[j];
             let (pos, owner, id, quick) = (b.pos, b.owner, b.id, b.quick);
             let e = self.emit(EventKind::Explode, pos);
             (e.seat, e.id, e.quick, e.arms) = (Some(owner), Some(id), Some(quick), Some(arms));
-        }
-        for (from, dir, owner, id, quick, screen) in blocked {
-            let duration = self.rules.flame;
-            let hinge = screen.map(|i| {
-                self.features.screens[i].left = duration;
-                self.features.screens[i].pillar
-            });
-            let e = self.emit_cell(EventKind::Feature, from);
-            if let Some(pillar) = hinge {
-                e.feature = Some("screen".into());
-                e.land = Some(pillar);
-                e.ticks = Some(duration);
-            } else {
-                e.feature = Some("steam".into());
-            }
-            (e.id, e.seat, e.quick, e.dir) = (Some(id), Some(owner), Some(quick), Some(dir));
-        }
-        for (j, p, dir, kind, open) in bricks {
-            let b = &self.bombs[j];
-            let (id, owner, quick) = (b.id, b.owner, b.quick);
-            let e = self.emit_cell(EventKind::Feature, p);
-            e.feature = Some(kind.into());
-            e.land = open.then_some(p);
-            (e.id, e.seat, e.quick, e.dir) = (Some(id), Some(owner), Some(quick), Some(dir));
         }
         self.bombs.retain(|b| b.fuse != 0 || !b.grounded());
         for f in hits {
@@ -133,7 +102,6 @@ impl World {
         }
     }
     pub(super) fn cool(&mut self) {
-        self.advance_screens();
         if self.flames.is_empty() {
             return;
         }
@@ -152,12 +120,9 @@ impl World {
             let i = self.index(at);
             if self.tiles[i] == Tile::Burning && !self.flames.iter().any(|f| f.at == at) {
                 self.tiles[i] = Tile::Floor;
-                self.features.clear_brick(at);
                 if let Some(kind) = self.hidden[i].take() {
                     self.items.push((at, kind));
                     self.emit_cell(EventKind::Reveal, at).item = Some(kind);
-                } else if matches!(self.rules.map.goal, Some(Goal::Treasure { .. })) {
-                    self.gem_under_crate(at);
                 }
             }
         }
@@ -175,6 +140,7 @@ impl World {
         while !view.bombs.is_empty() {
             delay += 1;
             view.grow();
+            view.sprinkle();
             view.blow();
             view.transport();
             view.detonate();

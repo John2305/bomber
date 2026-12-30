@@ -166,36 +166,6 @@ fn effects(dir: &Path) {
         s.air(0.009, 0.115, 385., 2279., 0.013, 0.051, 0.67);
         save(&format!("stage_{i}"), &mut s, 0.39)
     }
-    for quick in [true, false] {
-        let mut s = Sound::new(0.425, 925);
-        let f = if quick { 484. } else { 249. };
-        s.air(0., 0.191, 600., 6070., 0.026, 0.074, 0.97);
-        s.air(0.046, 0.18, 112., 1103., 0.006, 0.042, 0.95);
-        s.shell(0.041, f, 0.139, 0.67);
-        s.wood(0.057, f * 1.49, 0.166, 0.44);
-        s.grains(0.084, 0.151, 1743., 15, 0.26);
-        if !quick {
-            s.drum(0.055, 134., 0.42)
-        }
-        save(
-            if quick { "paper_tap" } else { "paper_thump" },
-            &mut s,
-            0.78,
-        )
-    }
-    // Match the visible fifth-of-a-second quarter turn, ending on its stop.
-    let mut hinge = Sound::new(0.518, 931);
-    hinge.wood(0.002, 681., 0.071, 0.35);
-    hinge.tone(0.004, 0.184, 423., 726., 0.051, 0.133, 0.12);
-    hinge.air(0., 0.192, 582., 3862., 0.104, 0.126, 0.46);
-    for (i, t) in [0.017, 0.053, 0.081, 0.104, 0.137].into_iter().enumerate() {
-        hinge.wood(t, 790. + i as f32 * 36., 0.047, 0.18);
-    }
-    hinge.wood(0.183, 948., 0.083, 0.7);
-    hinge.shell(0.199, 273., 0.164, 0.81);
-    hinge.wood(0.203, 491., 0.169, 0.96);
-    hinge.air(0.198, 0.072, 1227., 6904., 0.001, 0.013, 0.83);
-    save("hinge", &mut hinge, 0.9);
     let mut case = Sound::new(0.54, 876);
     case.wood(0.001, 187., 0.247, 0.81);
     case.wood(0.042, 369., 0.16, 0.48);

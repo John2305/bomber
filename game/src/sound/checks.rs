@@ -23,83 +23,116 @@ fn mechanism(s: &Session, name: &str, x: i32) -> Event {
 }
 
 #[test]
-fn objective_loops_keep_the_menu_and_accept_custom_music() {
-    let (_, mut t, _) = board();
-    for (name, old) in [("treasure", "letterpress"), ("sweep", "kite_hill")] {
-        t.id = name.into();
-        t.music.battle = format!("{old}_battle");
-        t.music.tense = format!("{old}_tense");
-        let [menu, play, tense] = tracks(&t);
-        assert_eq!(menu, "jungle_menu");
-        assert_eq!(play, format!("{name}_battle"));
-        assert_eq!(tense, format!("{name}_tense"));
-        t.music.tense = "custom_tense".into();
-        assert_eq!(tracks(&t)[2], "custom_tense");
-    }
-}
-
-#[test]
-fn objective_contacts_follow_the_bank_and_only_the_actual_landing() {
+fn duel_knockouts_and_respawns_follow_the_correct_positions() {
     let (mut s, t, mut score) = board();
-    s.world.objective = Some(bomber_core::Objective {
+    s.world.duel = Some(bomber_core::Duel {
         home: [[10, 8], [0, 0]],
-        score: [2, 6],
+        left: 6000,
         ..Default::default()
     });
     let v = s.snapshot();
-    let hit = mechanism(&s, "bug_hit", 1);
-    let arrival = mechanism(&s, "bug_in", 9);
-    let hits = score.frame(&s, &v, &t, [&hit, &hit], []).1;
-    assert_eq!(hits.len(), 1);
-    assert!(hits[0].pan < 0. && hits[0].name == "bug_hit");
-    assert!(score.frame(&s, &v, &t, [], []).1.is_empty());
-    let hits = score.frame(&s, &v, &t, [&arrival], []).1;
-    assert_eq!(hits.len(), 1);
-    assert!(hits[0].pan > 0. && hits[0].name == "bug_in");
-    for name in ["gem1", "gem2", "gem3", "spill", "respawn"] {
-        let e = mechanism(&s, name, 3);
-        assert_eq!(score.frame(&s, &v, &t, [&e], []).1[0].name, name);
-    }
-    let mut e = hit;
-    e.seat = Some(0);
-    e.kind = EventKind::Death;
-    assert_eq!(score.frame(&s, &v, &t, [&e], []).1[0].name, "knocked");
-    e.kind = EventKind::End;
-    assert!(score.frame(&s, &v, &t, [&e], []).1[0].pan > 0.);
+    let mut hit = mechanism(&s, "respawn", 1);
+    let hits = score.frame(&s, &v, &t, [&hit], []).1;
+    assert!(hits[0].pan < 0. && hits[0].name == "respawn");
+    hit.seat = Some(0);
+    hit.kind = EventKind::Death;
+    assert_eq!(score.frame(&s, &v, &t, [&hit], []).1[0].name, "knocked");
+    hit.kind = EventKind::End;
+    assert!(score.frame(&s, &v, &t, [&hit], []).1[0].pan > 0.);
 }
 
 #[test]
-fn workshop_bricks_replace_breaks_only_at_the_same_place_and_tick() {
-    let (s, _, mut score) = board();
-    let t = Theme::load("mosaic").unwrap();
+fn last_ten_ticks_do_not_repeat_and_reset_in_overtime() {
+    let (mut s, t, mut score) = board();
     let v = s.snapshot();
-    let left = mechanism(&s, "cheese", 1);
-    let right = mechanism(&s, "cheese", 11);
-    let back = mechanism(&s, "shutter", 4);
-    let mut front = back.clone();
-    front.land = Some([front.x, front.y]);
-    let mut normal = left.clone();
-    normal.kind = EventKind::Break;
-    normal.feature = None;
-    let mut other = normal.clone();
-    other.tick += 1;
-    let mut door = normal.clone();
-    door.x = front.x;
-    let hits = score
-        .frame(
-            &s,
-            &v,
-            &t,
-            [&normal, &left, &left, &right, &back, &front, &door, &other],
-            [],
-        )
-        .1;
-    let names: Vec<_> = hits.iter().map(|h| h.name.as_str()).collect();
-    assert_eq!(names, ["cheese", "cheese", "shutter", "mosaic_break"]);
-    assert!(hits[0].pan < -0.4 && hits[1].pan > 0.4);
-    assert_eq!(
-        score.frame(&s, &v, &t, [&back], []).1[0].name,
-        "shutter_stop"
+    s.world.duel = Some(bomber_core::Duel::default());
+    for overtime in [false, true] {
+        let mut ticks = Vec::new();
+        let mut extra = 0;
+        for n in (1..=660).rev() {
+            let d = s.world.duel.as_mut().unwrap();
+            d.left = n;
+            d.overtime = overtime;
+            for _ in 0..2 {
+                for hit in score.frame(&s, &v, &t, [], []).1 {
+                    match hit.name.as_str() {
+                        "duel_tick" | "duel_final" => ticks.push((n, hit.name)),
+                        "duel_extra" => extra += 1,
+                        _ => {}
+                    }
+                }
+            }
+        }
+        assert_eq!(ticks.len(), 10);
+        assert_eq!(ticks[0], (600, "duel_tick".to_owned()));
+        assert_eq!(ticks[7], (180, "duel_final".to_owned()));
+        assert_eq!(extra, u32::from(overtime));
+    }
+}
+
+#[test]
+fn spray_and_prism_are_audible_on_every_theme() {
+    let (s, t, mut score) = board();
+    let v = s.snapshot();
+    for name in [
+        "prism",
+        "spray_warning",
+        "spray_on",
+        "spray_fade",
+        "spray_off",
+        "fizzle",
+    ] {
+        let e = mechanism(&s, name, 1);
+        let hits = score.frame(&s, &v, &t, [&e], []).1;
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].name, name);
+        if name.starts_with("spray_") {
+            assert_eq!(hits[0].pan, 0.);
+        }
+    }
+}
+
+#[test]
+fn paired_contacts_keep_each_boards_material_and_wet_rules() {
+    let (s, _, mut score) = board();
+    let v = s.snapshot();
+    for (id, kind, name) in [
+        ("cue_hall", "prism", "cue_strike"),
+        ("windsock", "prism", "prism"),
+        ("bathhouse", "bend", "channel_bend"),
+        ("pinwheel", "bend", "paper_bend"),
+        ("cloudstep", "spray_on", "cloud_rain"),
+        ("cloudstep", "spray_fade", "spray_fade"),
+        ("cloudstep", "fizzle", "fizzle"),
+        ("shuttle", "snag", "shuttle_catch"),
+        ("shuttle", "prism", "shuttle_strike"),
+        ("mosaic", "bend", "rail"),
+    ] {
+        let t = Theme::load(id).unwrap();
+        let hits = score.frame(&s, &v, &t, [&mechanism(&s, kind, 4)], []).1;
+        assert_eq!(hits.len(), 1, "{id} {kind}");
+        assert_eq!(hits[0].name, name);
+    }
+}
+
+#[test]
+fn only_charges_carried_over_a_cord_get_the_rising_slide() {
+    let (s, _, mut score) = board();
+    let t = Theme::load("kite_hill").unwrap();
+    let v = s.snapshot();
+    let gust = mechanism(&s, "breeze", 0);
+    let mut crossing = mechanism(&s, "wind_over_line", 1);
+    crossing.land = Some([2, 2]);
+    let hits = score.frame(&s, &v, &t, [&gust, &crossing], []).1;
+    assert_eq!(hits.len(), 3);
+    assert_eq!(hits[2].name, "cord_lift");
+    assert!(hits[2].pan < -0.25);
+    assert!(
+        score
+            .frame(&s, &v, &t, [&gust], [])
+            .1
+            .iter()
+            .all(|hit| hit.name != "cord_lift")
     );
 }
 
@@ -129,25 +162,6 @@ fn workshop_wind_warns_once_and_crosses_from_upwind_to_downwind() {
     s.paused = false;
     s.league.skipping = true;
     assert!(score.frame(&s, &v, &t, [&e], []).1.is_empty());
-}
-
-#[test]
-fn workshop_spike_slide_and_impact_are_distinct_and_keep_the_blast() {
-    let (s, mut t, mut score) = board();
-    t.id = "windsock".into();
-    assert_eq!(tracks(&t)[1..], ["mosaic_battle", "mosaic_tense"]);
-    let v = s.snapshot();
-    let push = mechanism(&s, "spike", 1);
-    let hit = mechanism(&s, "spike_hit", 10);
-    let mut explosion = hit.clone();
-    explosion.kind = EventKind::Explode;
-    explosion.feature = None;
-    let hits = score.frame(&s, &v, &t, [&push, &hit, &explosion], []).1;
-    assert_eq!(hits.len(), 3);
-    assert_eq!(&hits[0].name, "spike");
-    assert_eq!(&hits[1].name, "spike_hit");
-    assert!(hits[2].name.starts_with("blast_"));
-    assert!(hits[0].pan < 0. && hits[1].pan > 0.);
 }
 
 #[test]
@@ -324,43 +338,7 @@ fn roofs_use_tile_clay_and_gutter_recordings() {
 }
 
 #[test]
-#[ignore = "needs installed config/maps and assets"]
-fn installed_roofs_only_splash_on_horizontal_stops_in_the_two_open_lanes() {
-    use bomber_core::Dir;
-    let (mut s, _, mut score) = board();
-    let theme = Theme::load("rooftops").unwrap();
-    for wide in [false, true] {
-        s.phase = Phase::Menu;
-        s.select_map("rooftops", wide).unwrap();
-        s.phase = Phase::Play;
-        let v = s.snapshot();
-        let mut e = s.world.events[0].clone();
-        for y in 0..9 {
-            for dir in [Dir::Left, Dir::Right, Dir::Up, Dir::Down] {
-                for quick in [true, false] {
-                    e.dir = Some(dir);
-                    e.y = y;
-                    e.quick = Some(quick);
-                    e.kind = EventKind::Stop;
-                    let hits = score.frame(&s, &v, &theme, [&e], []).1;
-                    assert_eq!(hits.len(), 1);
-                    let expected = if matches!(y, 2 | 6) && matches!(dir, Dir::Left | Dir::Right) {
-                        if quick { "ridge_light" } else { "ridge_stop" }
-                    } else {
-                        "stop"
-                    };
-                    assert_eq!(hits[0].name, expected);
-                }
-            }
-        }
-        e.kind = EventKind::Place;
-        e.y = 2;
-        assert_eq!(score.frame(&s, &v, &theme, [&e], []).1[0].name, "place");
-    }
-}
-
-#[test]
-fn rapid_rooftop_blasts_leave_room_for_splashes() {
+fn rapid_rooftop_blasts_stay_under_control() {
     let (s, _, mut score) = board();
     let theme = Theme::load("rooftops").unwrap();
     let mut v = s.snapshot();
@@ -510,41 +488,6 @@ fn waves_wait_for_a_lull_and_stop_for_the_last_thirty_seconds() {
 }
 
 #[test]
-fn paper_catches_fire_and_waits_for_the_hinge_signal() {
-    let (s, _, mut score) = board();
-    let theme = Theme::load("shadow_theatre").unwrap();
-    let mut v = s.snapshot();
-    let mut e = s.world.events[0].clone();
-    e.kind = EventKind::Feature;
-    e.feature = Some("screen".into());
-    e.px = s.world.middle([1, 0])[0];
-    e.quick = Some(true);
-    let mut other = e.clone();
-    other.px = s.world.middle([11, 10])[0];
-    other.quick = Some(false);
-    let hits = score.frame(&s, &v, &theme, [&e, &e, &other], []).1;
-    assert_eq!(hits.len(), 2);
-    assert_eq!(hits[0].name, "paper_tap");
-    assert_eq!(hits[1].name, "paper_thump");
-    assert!(hits[0].pan < -0.4 && hits[1].pan > 0.4);
-    assert!(score.frame(&s, &v, &theme, [], []).1.is_empty());
-    e.feature = Some("pivot".into());
-    let hits = score.frame(&s, &v, &theme, [&e, &e], []).1;
-    assert_eq!(hits.len(), 1);
-    assert_eq!(hits[0].name, "hinge");
-    e.kind = EventKind::Break;
-    assert_eq!(score.frame(&s, &v, &theme, [&e], []).1[0].name, "lacquer");
-    e.egg = Some(true);
-    assert_eq!(score.frame(&s, &v, &theme, [&e], []).1[0].name, "lantern");
-    v.actors[0].travel = 1.;
-    assert!(
-        score.frame(&s, &v, &theme, [], []).1[0]
-            .name
-            .starts_with("stage_")
-    );
-}
-
-#[test]
 fn a_single_press_stroke_under_multiple_pieces_of_type() {
     let (s, _, mut score) = board();
     let theme = Theme::load("letterpress").unwrap();
@@ -583,20 +526,15 @@ fn each_side_hisses_once_per_frame_and_the_duck_squeaks() {
     let mut v = s.snapshot();
     let mut e = s.world.events[0].clone();
     e.kind = EventKind::Feature;
-    e.feature = Some("steam".into());
+    e.feature = Some("fizzle".into());
     e.px = s.world.middle([2, 0])[0];
     let mut right = e.clone();
     right.px = s.world.middle([10, 10])[0];
     let hits = score.frame(&s, &v, &t, [&e, &e, &right, &right], []).1;
     assert_eq!(hits.len(), 2);
-    assert!(hits.iter().all(|h| h.name == "steam"));
+    assert!(hits.iter().all(|h| h.name == "fizzle"));
     assert!(hits[0].pan < -0.4 && hits[1].pan > 0.4);
     assert_eq!(score.frame(&s, &v, &t, [&e], []).1.len(), 1);
-    e.quick = Some(true);
-    for (id, sound) in [(2, "water_mist"), (3, "water_drop")] {
-        e.id = Some(id);
-        assert_eq!(score.frame(&s, &v, &t, [&e], []).1[0].name, sound);
-    }
     e.kind = EventKind::Break;
     for duck in [false, true] {
         e.egg = Some(duck);
@@ -609,22 +547,6 @@ fn each_side_hisses_once_per_frame_and_the_duck_squeaks() {
             .name
             .starts_with("wet_")
     );
-}
-#[test]
-fn sorting_desk_stamps_only_the_middle_rebound() {
-    let (s, _, mut score) = board();
-    let t = Theme::load("post_office").unwrap();
-    let mut v = s.snapshot();
-    v.features.sorting.push([2, 1]);
-    let mut e = s.world.events[0].clone();
-    e.kind = EventKind::Bounce;
-    e.y = 1;
-    for x in [0, 2, 4] {
-        e.x = x;
-        let (_, hits) = score.frame(&s, &v, &t, [&e], []);
-        assert_eq!(hits[0].name, "bounce");
-        assert_eq!(hits.iter().any(|h| h.name == "stamp"), x == 2);
-    }
 }
 #[test]
 fn a_strike_takes_the_place_of_a_footstep() {

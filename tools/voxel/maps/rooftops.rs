@@ -1,5 +1,4 @@
-//! Twilight on a row of tiled houses. The wet patches, ripple and spray
-//! have separate meshes so a moving reflection never distorts a tile.
+//! Twilight on a row of tiled houses.
 use super::Form;
 use std::f32::consts::TAU;
 
@@ -249,84 +248,6 @@ fn outside() {
     }
 }
 
-fn reflections() {
-    let mut f = Form::default();
-    f.block([-12, 0, -3], [12, 1, 3], 'm');
-    f.block([-12, 0, -2], [12, 1, 2], '7');
-    f.block([-12, 0, -2], [12, 1, -1], 'h');
-    f.save("rooftops_seam");
-    let mut f = Form::default();
-    f.orb([0; 3], [1, 2, 1], 'I');
-    f.save("rooftops_drip");
-    for i in 0..2 {
-        let mut f = Form::default();
-        // Broken shorelines and streaks of sky reflected between overlaps.
-        let d = if i == 0 { 1 } else { -1 };
-        for (x, z, a, b) in [
-            (-14, 3, 10, 4),
-            (-7, -4, 9, 5),
-            (1, 0, 15, 7),
-            (9, 4, 7, 6),
-            (15, -2, 10, 4),
-        ] {
-            f.orb([x, 0, z * d], [a, 1, b], 'm');
-        }
-        for (x, z, a, b) in [
-            (-14, 3, 9, 3),
-            (-7, -4, 7, 4),
-            (1, 0, 14, 6),
-            (9, 4, 6, 5),
-            (15, -2, 9, 3),
-        ] {
-            f.orb([x, 0, z * d], [a, 1, b], 'J');
-        }
-        f.orb([2, 0, d], [11, 1, 5], '8');
-        f.block([-17, 0, 3 * d], [-4, 1, 3 * d + 1], 'I');
-        f.block([-7, 0, 2 * d], [5, 1, 2 * d + 1], '9');
-        f.block(
-            [6, 0, -3 * d],
-            [18, 1, -3 * d + 2],
-            if i == 0 { '9' } else { 't' },
-        );
-        f.block(
-            [-11, 0, -5 * d],
-            [-4, 1, -5 * d + 2],
-            if i == 0 { 't' } else { 'I' },
-        );
-        f.block([10, 0, 4 * d], [13, 1, 4 * d + 1], 'I');
-        f.orb([-23, 0, -2 * d], [3, 1, 2], 'J');
-        f.orb([23, 0, 3 * d], [4, 1, 2], 'm');
-        f.save(&format!("rooftops_puddle{i}"));
-    }
-    let mut f = Form::default();
-    f.block([-6, 0, -1], [4, 1, 1], 'T');
-    f.block([5, 0, -1], [7, 1, 1], 'I');
-    f.block([2, 0, 2], [6, 1, 3], 't');
-    f.save("rooftops_shine");
-    let mut f = Form::default();
-    for n in 0..40 {
-        if !matches!(n,7..=9|22..=24) {
-            f.line(
-                around(n, 40, 9., 0),
-                around(n + 1, 40, 9., 0),
-                0.94,
-                if n < 16 { 'I' } else { 'T' },
-            );
-        }
-    }
-    f.save("rooftops_ripple");
-    let mut f = Form::default();
-    for side in [-1, 1] {
-        f.line([9, 0, 0], [7, 0, 5 * side], 1.2, 'I');
-        f.line([7, 0, 5 * side], [2, 0, 7 * side], 1.2, 'T');
-        f.line([2, 0, 3 * side], [-5, 0, 6 * side], 1.55, 'T');
-        f.line([-5, 0, 6 * side], [-13, 0, 8 * side], 1.35, 'I');
-        f.line([-13, 0, 8 * side], [-24, 0, 10 * side], 1., 'J');
-        f.line([-12, 0, 4 * side], [-19, 0, 5 * side], 1., 'I');
-    }
-    f.save("rooftops_wake");
-}
-
 pub(super) fn build() {
     for i in 0..4 {
         tile(i as usize).save(&format!("rooftops_tile{i}"));
@@ -339,5 +260,4 @@ pub(super) fn build() {
     lamp().crate_model("rooftops_lamp");
     spire().save("rooftops_spire");
     outside();
-    reflections();
 }

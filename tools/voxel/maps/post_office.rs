@@ -170,19 +170,4 @@ pub(super) fn build() {
     f.block([-3, 0, -2], [3, 1, 2], 'v');
     f.block([1, 0, -2], [3, 1, 0], 'r');
     f.save("post_office_stamp");
-    // Insets are separate from the floor so they stay aligned with a lane.
-    let mut f = Form::default();
-    for r in [9, 6] {
-        f.disk([0, 0, 0], r, 1, 'z');
-        f.disk([0, 0, 0], r - 1, 1, '.');
-    }
-    for z in [-3, 0, 3] {
-        f.line([0, 0, z], [10, 0, z + 1], 0.95, 'G');
-    }
-    f.save("post_office_sort");
-    let mut f = Form::default();
-    f.disk([0, 0, 0], 10, 1, 'z');
-    f.disk([0, 0, 0], 8, 1, 'g');
-    envelope(&mut f, 1);
-    f.save("post_office_mark");
 }

@@ -4,6 +4,7 @@ use crate::{
     scene::{Look, Props, Roster},
     session::Phase,
     shade::Glow,
+    theme::Theme,
     view::{Snapshot, heading},
 };
 use bevy::prelude::*;
@@ -24,6 +25,18 @@ fn inside([x, y]: Point, [w, h]: Point) -> bool {
 
 fn berth(wet: &BTreeSet<Point>, [x, y]: Point, width: i32) -> bool {
     x == width / 2 && (-1..=1).all(|i| (-1..=1).all(|j| wet.contains(&[x + i, y + j])))
+}
+
+// The narrow inlets have one recessed cell on the seaward side. The
+// opposite pair leaves the center bridge and the other two pools open.
+fn short_berth(wet: &BTreeSet<Point>, [x, y]: Point, [w, h]: Point) -> bool {
+    let side = (y - h / 2).signum();
+    side != 0
+        && (x - w / 2).signum() == side
+        && (-1..=1).all(|i| wet.contains(&[x + i, y]))
+        && [-2, 2].iter().all(|i| !wet.contains(&[x + i, y]))
+        && wet.contains(&[x, y + side])
+        && !wet.contains(&[x, y - side])
 }
 
 // Join equal rows into a sheet so a boat never straddles a seam.
@@ -52,6 +65,7 @@ fn sheet(wet: &BTreeSet<Point>, [x, y]: Point) -> Option<Point> {
 
 pub(super) fn draw(
     v: Res<Snapshot>,
+    theme: Res<Theme>,
     mut props: Props,
     mut glow: ResMut<Glow>,
     mut water: Local<Water>,
@@ -127,16 +141,27 @@ pub(super) fn draw(
             Quat::from_rotation_y(side * 0.09),
             Vec3::new(0.83 + 0.21 * swell, 1., 1.),
         );
-        if berth(wet, p, v.size[0]) {
+        let small = theme.id == "dockyard" && short_berth(wet, p, v.size);
+        if small || berth(wet, p, v.size[0]) {
+            let scale = if small { 0.56 } else { 1. };
             let roll = (t * 1.36 + side).sin();
             let bob = (t * 2.2 + side * 2.3).sin();
-            let at = v.tile(p, 0.089 + 0.018 * bob)
-                + Vec3::new(
-                    0.36 * side + 0.09 * roll,
-                    0.,
-                    0.13 + 0.037 * (phase * 0.61).cos(),
-                );
-            let yaw = if side > 0. { 0.1 } else { PI + 0.09 };
+            let (drift, yaw) = if small {
+                (
+                    Vec3::new(0.05 * roll, 0., 0.025 * (phase * 0.61).cos()),
+                    if side > 0. { 0.03 } else { PI + 0.03 },
+                )
+            } else {
+                (
+                    Vec3::new(
+                        0.36 * side + 0.09 * roll,
+                        0.,
+                        0.13 + 0.037 * (phase * 0.61).cos(),
+                    ),
+                    if side > 0. { 0.1 } else { PI + 0.09 },
+                )
+            };
+            let at = v.tile(p, 0.089 + 0.018 * bob) + drift;
             let turn =
                 Quat::from_euler(EulerRot::YXZ, yaw + 0.022 * roll, 0.038 * roll, 0.016 * bob);
             let tug = if side > 0. {
@@ -144,9 +169,9 @@ pub(super) fn draw(
             } else {
                 "dockyard_tug1"
             };
-            put(tug, 0, at, turn, Vec3::ONE);
+            put(tug, 0, at, turn, Vec3::splat(scale));
             for k in [-1., 0., 1.] {
-                glow.blob(at.xz() + Vec2::X * k * 0.69, 0.43, 0.44);
+                glow.blob(at.xz() + Vec2::X * k * 0.69 * scale, 0.43 * scale, 0.44);
             }
         }
     }
@@ -173,6 +198,29 @@ pub(super) fn draw(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn short_berths_stay_on_opposite_banks() {
+        let top = [
+            [4, 2],
+            [9, 2],
+            [3, 3],
+            [4, 3],
+            [5, 3],
+            [7, 3],
+            [8, 3],
+            [9, 3],
+        ];
+        let water: BTreeSet<_> = top
+            .into_iter()
+            .flat_map(|[x, y]| [[x, y], [12 - x, 10 - y]])
+            .collect();
+        let docks: Vec<_> = water
+            .iter()
+            .copied()
+            .filter(|&p| short_berth(&water, p, [13, 11]))
+            .collect();
+        assert_eq!(docks, [[4, 3], [8, 7]]);
+    }
     #[test]
     fn the_boundary_and_the_refuges_never_carry_a_boat() {
         assert!(!inside([-1, 4], [13, 11]));

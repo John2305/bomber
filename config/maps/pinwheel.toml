@@ -2,27 +2,31 @@ theme = "pinwheel"
 
 [[boards]]
 layout = [
-  "__++_+_++__",
-  "___#_~~_#+_",
-  "_#+_+~___+_",
-  "++~_+_+_+#_",
-  "_+~~_E_~~+_",
-  "_#+_+_+_~++",
-  "_+___~+_+#_",
-  "_+#_~~_#___",
-  "__++_+_++__",
+  "___++++_+++",
+  "_#_#~+#_##+",
+  "____~___+++",
+  "+~#_#+~+##_",
+  "+_~_+E+_~_+",
+  "_##+~+#_#~+",
+  "+++___~____",
+  "+##_#+~#_#_",
+  "+++_++++___",
 ]
-boxes = 30
+boxes = 34
 egg_pairs = 0
 egg_zone = [0, 0, 10, 8]
 per_half = [3, 3, 2]
 
-[[boards.features.screens]]
-pillar = [8, 1]
-at = [7, 2]
-dir = "up"
+[boards.features]
+grooves = [
+  { at = [3, 2], ends = ["left", "down"] },
+  { at = [7, 6], ends = ["right", "up"] },
+  { at = [7, 2], ends = ["up", "left"] },
+  { at = [3, 6], ends = ["down", "right"] },
+]
 
-[[boards.features.screens]]
-pillar = [2, 7]
-at = [3, 6]
-dir = "down"
+[boards.features.breeze]
+anchors = [[5, 2], [5, 6]]
+dir = "right"
+period = 480
+warning = 60

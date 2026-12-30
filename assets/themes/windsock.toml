@@ -51,10 +51,10 @@ tense = "jungle_tense"
 menu = [
     { model = "mosaic_pencils", x = -4.8, z = -3.7 },
     { model = "mosaic_lens", x = -5.1, z = -2.55, turn = 1 },
-    { model = "switch_cheese", x = -4.1, z = -2.9 },
+    { model = "mosaic_chest2", x = -4.1, z = -2.9 },
     { model = "mosaic_jade", x = -3.25, z = -3.7, turn = 3 },
     { model = "mosaic_die1", x = 4.6, z = -3.7 },
-    { model = "switch_shutter", x = 5.0, z = -2.55, turn = 2 },
+    { model = "mosaic_chest0", x = 5.0, z = -2.55, turn = 2 },
     { model = "mosaic_flower", x = 3.7, z = -3.05, clip = "egg" },
     { model = "mosaic_plum", x = 4.3, z = -1.65, turn = 1 },
     { model = "bomb_1", x = -2.05, z = -1.35, clip = "swell" },
@@ -63,11 +63,11 @@ menu = [
 podium = [
     { model = "mosaic_die0", x = -2.3, z = -2.4 },
     { model = "mosaic_pencils", x = -4.9, z = -4.4 },
-    { model = "switch_spike", x = -3.8, z = -4.3 },
+    { model = "mosaic_die2", x = -3.8, z = -4.3 },
     { model = "mosaic_jade", x = -2.65, z = -4.55, turn = 2 },
     { model = "mosaic_flower", x = -1.6, z = -4.25, clip = "egg" },
     { model = "mosaic_lens", x = 0.0, z = -3.8 },
-    { model = "switch_cheese", x = 1.45, z = -4.35, turn = 1 },
-    { model = "switch_shutter", x = 2.5, z = -4.45 },
+    { model = "mosaic_chest0", x = 1.45, z = -4.35, turn = 1 },
+    { model = "mosaic_chest2", x = 2.5, z = -4.45 },
     { model = "mosaic_pencils", x = 4.0, z = -4.15, turn = 3 },
 ]

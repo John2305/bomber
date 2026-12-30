@@ -133,27 +133,6 @@ fn pool(s: &mut Ink, p: Vec2) {
     s.fill(panel(Vec2::new(p.x - 8., y - 13.), 20., 3., 3.), 0x9eeaff);
 }
 
-fn sorting(s: &mut Ink, p: Vec2) {
-    // Two hops over the counters meet on a sealed envelope.
-    let q = Vec2::new(p.x.abs(), p.y);
-    let arc = ((q - Vec2::new(27., -14.)).length() - 27.)
-        .abs()
-        .max(q.y + 13.);
-    s.fill(arc - 7., INK);
-    s.fill(arc - 4., GOLD);
-    let post = q - Vec2::new(44., 14.);
-    let body = panel(post, 12., 25., 7.);
-    s.fill(body - 4., INK);
-    s.shade(body, 0.5 + post.x / 24., 0xdfe6e9, 0x707383);
-    s.bead(post + Vec2::Y * 17., 12., 0xe6e7e0, 0x757a8f);
-    s.fill(panel(post + Vec2::Y * 17., 8., 3., 2.), INK);
-    let mail = panel(p - Vec2::Y * 14., 23., 21., 5.);
-    s.fill(mail - 4., INK);
-    s.shade(mail, 0.25 + p.y / 42., CREAM, 0xffce7b);
-    s.fill(line(q, Vec2::new(0., 15.), Vec2::new(21., 0.)) - 3., BRASS);
-    s.bead(p - Vec2::Y * 16., 7., 0xff8152, 0xad263a);
-}
-
 fn bend(s: &mut Ink, p: Vec2) {
     // The lane meets the north and east edges at their midpoints.
     let q = p - Vec2::new(43., -43.);
@@ -173,56 +152,6 @@ fn bend(s: &mut Ink, p: Vec2) {
     s.bead(p - Vec2::new(13., -13.), 10., CREAM, GOLD);
 }
 
-fn curtain(s: &mut Ink, p: Vec2) {
-    let q = Vec2::new(p.x.abs(), p.y);
-    for (x, height) in [(0., -36.), (22., -21.), (44., -29.)] {
-        let a = Vec2::new(x, height);
-        let jet = line(q, a, Vec2::new(x, 26.));
-        s.fill(jet - 9., 0x193a58);
-        s.shade(jet - 6., (p.y - height) / 45., 0xc2fffc, 0x22b7e1);
-        s.bead(q - a + Vec2::Y * 16., 5., 0xd0ffff, 0x36b8ea);
-    }
-    let pipe = panel(p - Vec2::Y * 24., 50., 10., 10.);
-    s.fill(pipe - 4., INK);
-    s.shade(pipe, (p.y - 18.) / 13., 0x8bfafa, 0x1979ab);
-    let nozzle = q - Vec2::new(45., 23.);
-    s.bead(nozzle, 13., GOLD, BRASS);
-    s.bead(nozzle + Vec2::Y * 4., 9., 0x9dffff, 0x12a2ce);
-}
-
-fn grid(s: &mut Ink, p: Vec2) {
-    let base = panel(p, 48., 48., 14.);
-    s.fill(base - 4., INK);
-    s.shade(base, 0.5 + p.y / 92., 0x805354, 0x4d2c42);
-    let q = p.abs() - Vec2::splat(18.);
-    let bars = panel(q, 6., 34., 5.).min(panel(q, 34., 6., 5.));
-    s.fill(bars - 3., INK);
-    s.shade(bars, 0.5 + p.y / 88., 0xffec89, 0xf5a225);
-    s.fill(bars + 4., 0xfff1ae);
-}
-
-fn screen(s: &mut Ink, p: Vec2) {
-    let q = p + Vec2::X * 6.;
-    let silk = panel(q, 45., 30., 5.);
-    s.fill(silk - 5., INK);
-    s.shade(silk, 0.5 + p.y / 56., 0xff9a59, 0xc83932);
-    let lattice = ((q.x.abs() - 20.).abs() + q.y.abs() - 18.).abs();
-    s.fill((lattice - 4.).max(silk + 3.), 0x8f2929);
-    let rail = panel(Vec2::new(q.x, q.y.abs() - 29.), 45., 5., 4.);
-    s.fill(rail - 3., INK);
-    s.shade(rail, (q.y.abs() - 24.) / 10., 0xffef99, 0xe38b21);
-    let pivot = p - Vec2::X * 38.;
-    let pin = panel(pivot, 11., 43., 9.);
-    s.fill(pin - 4., INK);
-    s.shade(pin, 0.55 + pivot.x / 22., 0xffed88, 0xd87916);
-    s.bead(
-        Vec2::new(pivot.x, pivot.y.abs() - 36.),
-        14.,
-        0xfff289,
-        0xe39119,
-    );
-}
-
 fn kite(s: &mut Ink, p: Vec2) {
     let cord = panel(p, 57., 5., 5.);
     s.fill(cord - 4., INK);
@@ -238,48 +167,6 @@ fn kite(s: &mut Ink, p: Vec2) {
     s.fill(ribbon - 3., INK);
     s.shade(ribbon, 0.5 + bow.y / 35., CREAM, 0xff8b39);
     s.bead(bow, 6., GOLD, BRASS);
-}
-
-fn cheese(s: &mut Ink, p: Vec2) {
-    let notch = (p - Vec2::new(47., -12.)).length();
-    let rim = panel(p - Vec2::Y * 6., 49., 44., 10.).max(13. - notch);
-    s.fill(rim - 4., INK);
-    s.shade(rim, 0.5 + p.y / 90., 0xffaa21, 0xb05116);
-    let q = p + Vec2::Y * 6.;
-    let face = panel(q, 49., 43., 10.).max(16. - notch);
-    s.fill(face - 3., INK);
-    s.shade(face, 0.5 + (q.x * 0.25 + q.y) / 85., 0xffef86, 0xffb82e);
-    for (x, y, r) in [
-        (-22., -14., 13.),
-        (12., -24., 8.),
-        (15., 14., 15.),
-        (-25., 21., 7.),
-    ] {
-        let v = q - Vec2::new(x, y);
-        s.fill((v - Vec2::Y * 2.5).length() - r, 0xffef96);
-        s.shade(v.length() - r, 0.5 + v.y / (r * 1.7), 0x93421c, 0xee8716);
-    }
-}
-
-fn shutter(s: &mut Ink, p: Vec2) {
-    let rim = panel(p, 47., 49., 10.);
-    s.fill(rim - 4., INK);
-    s.shade(rim, 0.5 + p.y / 96., 0xe1baff, 0x67478e);
-    s.fill(rim + 7., INK);
-    for y in [-19., 3., 25.] {
-        let q = p - Vec2::Y * y;
-        s.shade(panel(q, 37., 9., 3.), 0.5 + q.y / 17., 0xaf80ce, 0x583e79);
-    }
-    // Highlight the face that admits the flame.
-    s.fill(panel(p + Vec2::Y * 44., 40., 6., 5.), GOLD);
-    let q = Vec2::new(p.x.abs(), p.y);
-    let arrow = line(q, Vec2::new(0., -24.), Vec2::new(22., -2.)).min(line(
-        p,
-        Vec2::new(0., -23.),
-        Vec2::new(0., 23.),
-    ));
-    s.fill(arrow - 12., INK);
-    s.shade(arrow - 8., 0.5 + p.y / 58., CREAM, GOLD);
 }
 
 fn breeze(s: &mut Ink, p: Vec2) {
@@ -300,26 +187,40 @@ fn breeze(s: &mut Ink, p: Vec2) {
     s.fill(arrow - 3., 0xf2ffff);
 }
 
-fn spike(s: &mut Ink, p: Vec2) {
-    let base = panel(p, 48., 48., 13.);
-    s.fill(base - 4., INK);
-    s.shade(base, 0.5 + p.y / 93., 0xff8f4f, 0xb32738);
-    s.fill(base + 8., INK);
-    s.shade(base + 12., 0.5 + p.y / 75., 0x817f9b, 0x4f506b);
-    // A row of steel points over a red collar.
-    for (x, top) in [(-31., -20.), (31., -20.), (0., -45.)] {
-        let q = Vec2::new(p.x - x, p.y);
-        let height = 24. - top;
-        let d = (q.x.abs() - 16. * (q.y - top) / height)
-            .max(q.y - 24.)
-            .max(top - q.y);
-        s.fill(d - 3., INK);
-        s.shade(d, 0.5 + q.x / 25., 0xf2ffff, 0x697893);
-        s.fill(d.max(q.x), CREAM);
+fn prism(s: &mut Ink, p: Vec2) {
+    let mut q = p;
+    for _ in 0..4 {
+        let point = (q.x.abs() - (q.y + 53.) * 0.5).max(q.y + 12.);
+        s.fill(point - 3.5, INK);
+        s.shade(point, 0.5 + q.x / 30., 0xf2ffff, 0x697893);
+        s.fill(point.max(q.x), CREAM);
+        q = Vec2::new(-q.y, q.x);
     }
-    let bar = panel(p - Vec2::Y * 28., 48., 8., 6.);
-    s.fill(bar - 4., INK);
-    s.shade(bar, (p.y - 22.) / 13., 0xff8965, 0xcd3442);
+    let core = panel(p, 26., 26., 8.);
+    s.fill(core - 4., INK);
+    s.shade(core, 0.5 + p.y / 46., 0xff994f, 0xb32738);
+    s.fill(p.length() - 14., INK);
+    s.shade(p.length() - 9., 0.5 + p.y / 16., 0xffef96, 0xfa973f);
+}
+
+fn spray(s: &mut Ink, p: Vec2) {
+    // A falling drop and its ripple read differently from the square pool.
+    let ripple = Vec2::new(p.x * 0.43, p.y - 31.).length();
+    s.fill(ripple - 25., INK);
+    s.shade(ripple - 21., (p.y - 19.) / 29., 0xd4ffff, 0x2675bd);
+    s.fill(ripple - 15., 0x115991);
+    s.fill(ripple - 10., 0x65eaff);
+    let q = p + Vec2::Y * 2.;
+    let drop = if q.y < -15. {
+        q.x.abs() * 0.84 - (q.y + 52.) * 0.54
+    } else {
+        q.length() - 28.
+    };
+    s.fill(drop - 4., INK);
+    s.shade(drop, 0.58 + (q.y + q.x * 0.55) / 64., 0x70ffff, 0x1170c0);
+    let shine = line(q, Vec2::new(-7., -17.), Vec2::new(-14., -3.));
+    s.fill(shine - 4., 0xf1ffff);
+    s.bead(Vec2::new(p.x.abs() - 42., p.y + 6.), 7., 0xbeffff, 0x379cfa);
 }
 
 fn reward(s: &mut Ink, p: Vec2) {
@@ -366,16 +267,11 @@ pub(super) fn image(index: usize) -> Image {
         Some(Tool::Pillar) => die,
         Some(Tool::Crate) => chest,
         Some(Tool::Pool) => pool,
-        Some(Tool::Sort) => sorting,
         Some(Tool::Groove) => bend,
-        Some(Tool::Curtain) => curtain,
-        Some(Tool::Press) => grid,
-        Some(Tool::Screen) => screen,
         Some(Tool::Line) => kite,
-        Some(Tool::Cheese) => cheese,
-        Some(Tool::Shutter) => shutter,
         Some(Tool::Breeze) => breeze,
-        Some(Tool::Spike) => spike,
+        Some(Tool::Prism) => prism,
+        Some(Tool::Spray) => spray,
         None if index == NEAR_START => |s, p| start(s, p, true),
         None if index == FAR_START => |s, p| start(s, p, false),
         None => reward,

@@ -7,6 +7,7 @@ use bomber_protocol::{
     replay::Replay,
 };
 use std::{
+    collections::BTreeMap,
     io,
     path::{Path, PathBuf},
     thread,
@@ -30,6 +31,11 @@ struct Totals {
     corners: Vec<u32>,
     draws: u32,
     self_kills: Vec<u32>,
+    knocked_out: Vec<u32>,
+    match_wins: Vec<u32>,
+    match_draws: u32,
+    overtime: u32,
+    contact_rounds: BTreeMap<&'static str, u32>,
     ticks: u64,
     late: u32,
     invalid: u32,
@@ -45,12 +51,19 @@ impl Totals {
             (&mut self.wins, other.wins),
             (&mut self.corners, other.corners),
             (&mut self.self_kills, other.self_kills),
+            (&mut self.knocked_out, other.knocked_out),
+            (&mut self.match_wins, other.match_wins),
         ] {
             out.resize(src.len(), 0);
             for (a, b) in out.iter_mut().zip(src) {
                 *a += b
             }
         }
+        for (name, n) in other.contact_rounds {
+            *self.contact_rounds.entry(name).or_default() += n;
+        }
+        self.match_draws += other.match_draws;
+        self.overtime += other.overtime;
         self.rounds += other.rounds;
         self.draws += other.draws;
         self.ticks += other.ticks;
@@ -132,6 +145,8 @@ fn worker(o: &Options, r: &Rules, job: u32) -> io::Result<Totals> {
         wins: vec![0; seats],
         corners: vec![0; seats],
         self_kills: vec![0; seats],
+        knocked_out: vec![0; seats],
+        match_wins: vec![0; seats],
         ..Default::default()
     };
     let mut index = job;
@@ -167,7 +182,11 @@ fn worker(o: &Options, r: &Rules, job: u32) -> io::Result<Totals> {
                     if e.kind == EventKind::Death
                         && let Some(seat) = e.seat
                     {
-                        stats.self_kills[seat] += u32::from(w.players[seat].self_kill);
+                        if w.players[seat].self_kill {
+                            stats.self_kills[seat] += 1;
+                        } else {
+                            stats.knocked_out[seat] += 1;
+                        }
                     }
                     stats.kicks += u32::from(e.kind == EventKind::Kick);
                     stats.throws += u32::from(e.kind == EventKind::Throw);
@@ -192,8 +211,9 @@ fn worker(o: &Options, r: &Rules, job: u32) -> io::Result<Totals> {
             if repeat.tick != w.tick
                 || repeat.result != w.result
                 || repeat.events != w.events
+                || repeat.contacts != w.contacts
                 || repeat.features != w.features
-                || repeat.objective != w.objective
+                || repeat.duel != w.duel
                 || repeat.eggs != w.eggs
                 || repeat.items != w.items
                 || repeat.players.iter().zip(&w.players).any(|(a, b)| {
@@ -209,6 +229,19 @@ fn worker(o: &Options, r: &Rules, job: u32) -> io::Result<Totals> {
                     path.display()
                 )));
             }
+            let c = w.contacts;
+            for (name, active) in [
+                ("prism", c.prism),
+                ("spray", c.spray),
+                ("groove", c.groove),
+                ("line", c.line),
+                ("wind", c.wind),
+                ("wind_over_line", c.wind_over_line),
+                ("wind_into_prism", c.wind_into_prism),
+            ] {
+                *stats.contact_rounds.entry(name).or_default() += u32::from(active);
+            }
+            stats.overtime += u32::from(w.duel.is_some_and(|d| d.overtime));
             stats.verified += 1;
             stats.rounds += 1;
             stats.ticks += w.tick as u64;
@@ -227,6 +260,14 @@ fn worker(o: &Options, r: &Rules, job: u32) -> io::Result<Totals> {
             }
             if done {
                 break;
+            }
+        }
+        // A fixed round budget can truncate the last match on each worker.
+        if o.rounds.is_none() {
+            if let Some(winner) = host.winner(r) {
+                stats.match_wins[winner] += 1;
+            } else {
+                stats.match_draws += 1;
             }
         }
         host.close(r);
@@ -275,6 +316,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         let w = verify(Path::new(file), &r).map_err(|e| format!("{file}: {e}"))?;
         println!("tick={} result={:?}", w.tick, w.result.unwrap());
         return Ok(());
+    }
+    if parsed.contains_key("--duel") {
+        r.duel = true;
+        r.minutes = arg("--minutes").unwrap_or("3").parse()?;
+        r.apply_duel_settings();
+        r.validate()?;
     }
     check_start(&r)?;
     let bots = discover();
@@ -328,6 +375,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         all.add(result)
     }
     let summary = serde_json::json!({"rounds":all.rounds,"wins":all.wins,"corner_wins":all.corners,"draws":all.draws,
+        "knocked_out":all.knocked_out, "overtime":all.overtime,"contact_rounds":all.contact_rounds,
+        "match_wins":all.match_wins,"match_draws":all.match_draws,
         "self_kills":all.self_kills,"kicks":all.kicks,"throws":all.throws,"mean_seconds":all.ticks as f64/r.tick_rate as f64/all.rounds.max(1) as f64,
         "ticks":all.ticks,"late":all.late,"invalid":all.invalid,"crashes":all.crashes,"verified":all.verified,
         "core_ticks_per_second":all.ticks as u128*1_000_000_000/all.core_ns.max(1)});

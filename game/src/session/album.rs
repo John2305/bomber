@@ -22,6 +22,8 @@ pub(crate) struct Album {
     pub entrants: Vec<String>,
     pub knockout: bool,
     pub target: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duel_minutes: Option<u32>,
     pub maps: Vec<String>,
     pub bouts: Vec<Bout>,
 }
@@ -48,6 +50,7 @@ impl Album {
             entrants,
             knockout,
             target,
+            duel_minutes: None,
             maps,
             bouts: Vec::new(),
         }
@@ -58,6 +61,9 @@ impl Album {
         if self.version != VERSION
             || !(3..=8).contains(&n)
             || !(1..=5).contains(&self.target)
+            || self
+                .duel_minutes
+                .is_some_and(|m| self.target != 1 || !matches!(m, 2 | 3 | 5))
             || !(1..=256).contains(&self.maps.len())
             || !self.maps.iter().all(|m| map_id(m))
             || self.entrants.iter().any(|s| {
@@ -86,8 +92,13 @@ impl Album {
                 a < n
                     && opponent < n
                     && a != opponent
-                    && left != right
-                    && left.max(right) == self.target
+                    && if let Some(minutes) = self.duel_minutes {
+                        // Even an immediate KO still needs a two-second return.
+                        left.max(right) <= 1 + 30 * (minutes + 1)
+                            && b.rounds.len() <= 1 && (!b.forfeit || left != right)
+                    } else {
+                        left != right && left.max(right) == self.target
+                    }
                     && self.maps.contains(&b.map)
                     // A failed replay save must not lose the match result.
                     && b.rounds.len() <= MAX_ROUNDS

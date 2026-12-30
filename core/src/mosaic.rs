@@ -85,24 +85,11 @@ impl Blueprint {
             return Err("A drawing must use a supported size and fixed tiles".into());
         }
         let f = &self.features;
-        if [
-            f.sorting.len(),
-            f.grooves.len(),
-            f.lines.len(),
-            f.screens.len(),
-            f.curtains.len(),
-            f.cheese.len(),
-            f.shutters.len(),
-            f.spikes.len(),
-        ]
-        .into_iter()
-        .any(|len| len > (w * h) as usize)
-            || f.sorting
-                .iter()
-                .enumerate()
-                .any(|(i, p)| f.sorting[..i].contains(p))
+        if [f.grooves.len(), f.lines.len(), f.prisms.len()]
+            .into_iter()
+            .any(|n| n > (w * h) as usize)
         {
-            return Err("Too many features or a repeated lane".into());
+            return Err("Too many features".into());
         }
         Ok(())
     }
@@ -161,8 +148,8 @@ impl Rules {
             wide: false,
             layout: board.layout.clone(),
             features: board.features.clone(),
-            goal: None,
         };
+        r.apply_duel_settings();
         r.validate()?;
         if let Some(problem) = access::issues(&r.map.layout, &r.map.features).first() {
             return Err(format!("{:?} at {:?}", problem.kind, problem.at));

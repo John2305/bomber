@@ -26,6 +26,8 @@ pub struct Forecast<'a> {
     fire: Vec<Vec<(u32, u32, bool)>>,
     /// Errors in the estimated walking times that a walk must tolerate.
     margin: u32,
+    /// Walking can retain a shield. Attacks always use an unshielded board.
+    shield: u32,
     /// Nothing changes any more after this.
     pub end: u32,
 }
@@ -44,6 +46,7 @@ impl<'a> Forecast<'a> {
             shut: vec![],
             gust: s.features.as_ref().and_then(|f| f.breeze),
             margin,
+            shield: 0,
             end: 0,
         };
         for b in &s.burning {
@@ -54,16 +57,20 @@ impl<'a> Forecast<'a> {
             f.burn([t.x, t.y], t.r#in, NEVER, true);
         }
         for v in &s.flames {
-            f.burn([v.x, v.y], 0, v.left, !v.quick);
+            let p = [v.x, v.y];
+            if let Some(end) = dry_through(s, rules, p, 0, v.left) {
+                f.burn(p, 0, end, !v.quick);
+            }
         }
         f.blast(s, charges.to_vec());
         f
     }
+    pub fn shielded(mut self, ticks: u32) -> Self {
+        self.shield = ticks;
+        self
+    }
     fn blast(&mut self, s: &State, mut charges: Vec<Charge>) {
-        let mut screens = self.rules.map.features.live_screens(s.features.as_ref());
         let mut gust = self.gust;
-        // A pending shutter still blocks the ray on its last hot tick.
-        let mut tick = 1;
         // Always take the next charge to go off. It may hurry others along.
         while let Some(i) = (0..charges.len()).min_by_key(|&i| charges[i].time) {
             if let Some(wind) = gust
@@ -74,10 +81,6 @@ impl<'a> Forecast<'a> {
                 continue;
             }
             let c = charges.swap_remove(i);
-            for screen in &mut screens {
-                screen.advance(c.time.saturating_sub(tick));
-            }
-            tick = c.time;
             let gone = c.time + self.rules.flame;
             self.end = self.end.max(gone);
             let start = if let Some(w) = self.gust
@@ -88,33 +91,25 @@ impl<'a> Forecast<'a> {
                 0
             };
             self.shut.push((c.at, start, c.time));
+            // A wet charge still occupies its cell until its fuse runs out.
+            if wet(s, self.rules, c.at, c.time) {
+                continue;
+            }
             let mut cells = vec![c.at];
             for d in DIRS {
                 for n in 1..=c.power {
-                    let from = d.offset(c.at, n - 1);
-                    if let Some(screen) = screens.iter_mut().find(|screen| screen.crosses(from, d))
-                    {
-                        screen.left = self.rules.flame;
-                        break;
-                    }
-                    if self.rules.map.features.curtain(from, d) {
-                        break;
-                    }
                     let p = d.offset(c.at, n);
                     let Some(k) = self.id(p) else { break };
                     let solid = self.open[k] > c.time;
-                    if solid
-                        && (matches!(tile(s, p), b'#' | b'^' | b'~')
-                            || !self.rules.map.features.opens(p, d))
+                    if solid && matches!(tile(s, p), b'#' | b'^' | b'~')
+                        || wet(s, self.rules, p, c.time)
                     {
                         break;
                     }
                     cells.push(p);
                     if solid {
                         self.open[k] = self.open[k].min(gone);
-                        if !self.rules.map.features.cheese.contains(&p) {
-                            break;
-                        }
+                        break;
                     }
                     // A pickup would stop the fire, but somebody may take it first.
                     if charges.iter().any(|o| o.at == p) {
@@ -126,7 +121,9 @@ impl<'a> Forecast<'a> {
                 for o in charges.iter_mut().filter(|o| o.at == p) {
                     o.time = o.time.min(c.time + self.rules.chain)
                 }
-                self.burn(p, c.time, gone, !c.quick)
+                if let Some(end) = dry_through(s, self.rules, p, c.time, gone) {
+                    self.burn(p, c.time, end, !c.quick);
+                }
             }
         }
     }
@@ -156,11 +153,21 @@ impl<'a> Forecast<'a> {
             })
             .collect();
         for (c, moved) in charges.iter_mut().zip(moving) {
-            if moved {
+            // Lines snare rolling charges only. A prism still punctures one
+            // pressed against it by the wind, even across a string.
+            if c.ground <= tick && self.rules.map.features.prism(wind.dir.offset(c.at, 1)) {
+                c.time = tick;
+            } else if moved {
                 self.shut.push((c.at, 0, tick.saturating_sub(1)));
                 c.at = wind.dir.offset(c.at, 1);
                 c.ground = tick;
-                if self.lit(c.at, tick) {
+                // A movement margin is for footwork only. It must not
+                // ignite a charge after a jet has already put the fire out.
+                if self.id(c.at).is_some_and(|i| {
+                    self.fire[i]
+                        .iter()
+                        .any(|&(a, b, _)| (a..=b).contains(&tick))
+                }) {
                     c.time = tick;
                 }
             }
@@ -214,7 +221,13 @@ impl<'a> Forecast<'a> {
     pub fn lit(&self, p: Point, time: u32) -> bool {
         self.burns(p, time, time, false)
     }
-    fn burns(&self, p: Point, from: u32, to: u32, only_deadly: bool) -> bool {
+    fn burns(&self, p: Point, mut from: u32, to: u32, only_deadly: bool) -> bool {
+        if only_deadly && self.shield > 0 {
+            if to <= self.shield {
+                return false;
+            }
+            from = from.max(self.shield + 1);
+        }
         self.id(p).is_none_or(|i| {
             self.fire[i].iter().any(|&(start, stop, deadly)| {
                 (deadly || !only_deadly)
@@ -232,23 +245,51 @@ pub fn tile(s: &State, [x, y]: Point) -> u8 {
         .copied()
         .unwrap_or(b'#')
 }
-/// Cells a charge would cover on the present board, center first.
-pub fn reach(s: &State, r: &Rules, at: Point, power: i32) -> Vec<Point> {
-    let screens = r.map.features.live_screens(s.features.as_ref());
+pub fn wet(s: &State, r: &Rules, p: Point, time: u32) -> bool {
+    r.map
+        .features
+        .spray
+        .as_ref()
+        .is_some_and(|spray| spray.covers(p, s.tick.saturating_add(time)))
+}
+
+/// A jet cuts short a flame already in progress. It never grows back.
+fn dry_through(s: &State, r: &Rules, p: Point, from: u32, to: u32) -> Option<u32> {
+    let Some(spray) = &r.map.features.spray else {
+        return Some(to);
+    };
+    let mut t = from;
+    loop {
+        let phase = spray.state(s.tick.saturating_add(t));
+        if phase.wet
+            && spray
+                .groups
+                .get(phase.group)
+                .is_some_and(|g| g.contains(&p))
+        {
+            return (t > from).then(|| t - 1);
+        }
+        if phase.left == 0 || phase.left > to - t {
+            return Some(to);
+        }
+        t += phase.left;
+    }
+}
+
+/// Cells threatened at detonation, using only visible obstacles.
+pub fn reach(s: &State, r: &Rules, at: Point, power: i32, time: u32) -> Vec<Point> {
+    if wet(s, r, at, time) {
+        return vec![];
+    }
     let mut out = vec![at];
     for d in DIRS {
         for n in 1..=power {
             let p = d.offset(at, n);
-            let from = d.offset(at, n - 1);
-            if r.map.features.curtain(from, d)
-                || screens.iter().any(|screen| screen.crosses(from, d))
-                || matches!(tile(s, p), b'#' | b'^' | b'~')
-                || tile(s, p) == b'+' && !r.map.features.opens(p, d)
-            {
+            if matches!(tile(s, p), b'#' | b'^' | b'~') || wet(s, r, p, time) {
                 break;
             }
             out.push(p);
-            let stops = tile(s, p) != b'.' && !r.map.features.cheese.contains(&p)
+            let stops = tile(s, p) != b'.'
                 || s.items.iter().any(|i| [i.x, i.y] == p)
                 || s.bombs.iter().any(|b| b.land.is_none() && [b.x, b.y] == p);
             if stops {
@@ -274,7 +315,7 @@ pub fn slide(s: &State, r: &Rules, b: &BombView, d: Dir, start: u32) -> (Point, 
     loop {
         let q = d.offset(p, 1);
         let time = start + (way / r.slide) as u32 + 1;
-        if crate::switches::spike(s, q) && !r.map.features.line(p, d) {
+        if r.map.features.prism(q) && !r.map.features.line(p, d) {
             // Contact is resolved at the center before entering the solid.
             let steps = ((way - r.unit / 2).max(0) as u32).div_ceil(r.slide as u32);
             return (p, b.fuse.min(start + steps.max(1)));
@@ -290,7 +331,9 @@ pub fn slide(s: &State, r: &Rules, b: &BombView, d: Dir, start: u32) -> (Point, 
             return (p, b.fuse);
         }
         // Rolling into any fire sets it off at once.
-        if s.flames.iter().any(|f| [f.x, f.y] == q && f.left >= time) {
+        if s.flames.iter().any(|f| {
+            [f.x, f.y] == q && f.left >= time && dry_through(s, r, q, 0, time) == Some(time)
+        }) {
             return (q, time);
         }
         p = q;
@@ -336,7 +379,7 @@ mod tests {
             ..b
         };
         assert_eq!(slide(&s, &r, &b, Dir::Right, 0), ([3, 2], 100));
-        assert!(reach(&s, &r, [3, 2], 3).contains(&[6, 2]));
+        assert!(reach(&s, &r, [3, 2], 3, 100).contains(&[6, 2]));
     }
 
     #[test]
@@ -360,64 +403,50 @@ mod tests {
         );
         assert!(!f.ever_open(f.id([3, 2]).unwrap()));
         assert!(f.safe([4, 2], 30, 70) && !f.lit([3, 2], 40));
-        assert!(!reach(&s, &r, [2, 2], 4).contains(&[3, 2]));
+        assert!(!reach(&s, &r, [2, 2], 4, 40).contains(&[3, 2]));
     }
 
     #[test]
-    fn the_shutter_protects_the_last_tick_and_remembers_earlier_impacts() {
+    fn jets_stop_rays_and_quench_flames_without_relighting_or_pausing_fuses() {
         let mut r = Rules::default();
-        r.map.features.screens.push(bomber_core::Screen {
-            at: [2, 0],
-            pillar: [1, 1],
-            dir: Dir::Left,
-            left: 0,
-        });
-        let w = World::new(r.clone(), 80, 0);
-        let mut s = State::read(&w, 0, vec![], vec![]);
+        let mut s = State::read(&World::new(r.clone(), 80, 0), 0, vec![], vec![]);
         s.grid = vec![".".repeat(13); 11];
-        let charge = |time| Charge {
-            at: [1, 0],
+        let wet = [2, 2];
+        let dry = [1, 2];
+        let spray = bomber_core::Spray::new(vec![vec![wet, [10, 8]], vec![[2, 3], [10, 7]]]);
+        let end = spray.wet + 3;
+        s.tick = spray.dry - 3;
+        r.map.features.spray = Some(spray);
+        let charge = |at, time| Charge {
+            at,
             ground: 0,
             time,
-            power: 2,
+            power: 4,
             quick: false,
         };
-        s.features = Some(w.features.state());
-        s.features.as_mut().unwrap().screens[0].left = 7;
-        for (time, covered) in [(7, true), (8, false)] {
-            let f = Forecast::new(&s, &r, &[charge(time)], 0);
-            assert_eq!(f.safe([2, 0], time, time), covered);
+        for (time, covered) in [(2, false), (3, true), (end - 1, true), (end, false)] {
+            let fire = Forecast::new(&s, &r, &[charge(wet, time)], 0);
+            assert_eq!(fire.safe(dry, time, time), covered);
+            assert!(!fire.enter(wet, time) && fire.enter(wet, time + 1));
+            let incoming = Forecast::new(&s, &r, &[charge(dry, time)], 0);
+            assert_eq!(incoming.safe([3, 2], time, time), covered);
+            assert_eq!(reach(&s, &r, dry, 4, time).contains(&[3, 2]), !covered);
+            assert_eq!(reach(&s, &r, wet, 4, time).is_empty(), covered);
         }
-        let f = Forecast::new(&s, &r, &[charge(7), charge(8)], 0);
-        assert!(f.safe([2, 0], 0, 100));
-        s.features.as_mut().unwrap().screens[0].dir = Dir::Down;
-        assert!(reach(&s, &r, [1, 0], 2).contains(&[2, 0]));
-        assert!(!reach(&s, &r, [2, 0], 2).contains(&[2, 1]));
-    }
-    #[test]
-    fn both_forecasts_respect_the_curtain_but_walks_can_cross() {
-        let mut r = Rules::default();
-        r.map.features.curtains = vec![bomber_core::Edge {
-            at: [2, 0],
-            dir: Dir::Right,
-            len: 4,
-        }];
-        let w = World::new(r.clone(), 10, 0);
-        let mut s = State::read(&w, 0, vec![], vec![]);
-        s.grid = vec![".".repeat(13); 11];
-        let charges = [Charge {
-            at: [3, 2],
-            ground: 0,
-            power: 3,
-            time: 50,
+        let f = Forecast::new(&s, &r, &[charge(dry, 2)], 0);
+        assert!(f.lit(wet, 2) && !f.lit(wet, 3) && f.lit([3, 2], 3));
+        s.flames.push(bomber_protocol::Fire {
+            x: 2,
+            y: 2,
+            left: end + 5,
             quick: false,
-        }];
-        let f = Forecast::new(&s, &r, &charges, 0);
-        assert!(f.enter([2, 2], 50) && f.safe([2, 2], 40, 80));
-        assert!(!f.safe([3, 0], 40, 80));
-        assert!(!reach(&s, &r, [2, 2], 3).contains(&[3, 2]));
-        assert!(reach(&s, &r, [2, 4], 3).contains(&[4, 4]));
+        });
+        let f = Forecast::new(&s, &r, &[], 0);
+        assert!(f.lit(wet, 2) && f.safe(wet, 3, end + 5));
+        let f = Forecast::new(&s, &r, &[charge(dry, 3), charge(wet, end)], 0);
+        assert!(!f.safe([2, 1], end, end));
     }
+
     #[test]
     fn the_kick_forecast_follows_both_marked_turns_and_respects_a_block() {
         let mut r = Rules::default();

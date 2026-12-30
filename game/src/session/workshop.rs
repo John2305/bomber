@@ -91,9 +91,7 @@ impl Session {
             }
             Reply::Error => Cue::Back,
             Reply::Test(mut rules) => {
-                if self.world.rules.map.goal.is_some() {
-                    self.classic_options(&mut rules);
-                }
+                rules.duel = self.world.rules.duel;
                 self.trial = Some(Box::new(Previous {
                     rules: self.world.rules.clone(),
                     map: self.map.clone(),
@@ -116,7 +114,12 @@ impl Session {
                     self.input[0] = 0;
                 }
                 rules.wins = 1;
-                rules.minutes = 3;
+                if rules.duel {
+                    rules.minutes = self.world.rules.minutes;
+                    rules.apply_duel_settings();
+                } else {
+                    rules.minutes = 3;
+                }
                 self.new_round(rules, true);
                 Cue::Confirm
             }

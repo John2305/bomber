@@ -51,7 +51,7 @@ impl World {
     fn available(&self, kind: Kind) -> bool {
         let r = &self.rules;
         self.players.iter().any(|p| {
-            p.alive
+            (p.alive || self.duel.is_some())
                 && match kind {
                     Kind::Bomb => p.bombs < r.capacity_limit,
                     Kind::Fire => p.fire < r.fire_limit,

@@ -48,6 +48,11 @@ pub fn tool(i: usize) -> Area {
         height - 8.,
     )
 }
+// Use the free slot opposite the spray brush for direct group selection.
+pub fn group(i: u8) -> Area {
+    let Area(x, y, w, h) = tool(TOOLS.len());
+    Area(x + w * f32::from(i) / 3., y + 30., w / 3., h - 30.)
+}
 pub fn button(i: usize) -> Area {
     Area(1312., 133. + 73. * i as f32, 236., 65.)
 }

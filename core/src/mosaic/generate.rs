@@ -1,367 +1,325 @@
-//! Stamp complete, reflected mechanisms first. Then add solid tiles in
-//! pairs, refusing any cut that would leave an isolated island.
+//! Build the two halves together. Keep the chosen interaction playable from
+//! the first frame, then vary the surrounding posts without cutting a route.
 use super::*;
 use crate::arena::Deck;
 
-#[derive(PartialEq, Eq, PartialOrd, Ord, Clone, Copy)]
-enum Piece {
-    Tracks,
-    Lane,
-    Panel,
-    Bend,
-    Spray,
-    Cord,
-    Cheese,
-    ShutterPair,
-    Gust,
-    Spikes,
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Pair {
+    Plain,
+    BendPrism,
+    WindPrism,
+    WindLine,
+    SprayBend,
+    SprayPrism,
+    WindBend,
+    LinePrism,
+}
+
+impl Pair {
+    fn pick(rng: &mut Deck) -> Self {
+        use Pair::*;
+        const PAIRS: [Pair; 7] = [
+            BendPrism, WindPrism, WindLine, SprayBend, SprayPrism, WindBend, LinePrism,
+        ];
+        if rng.pick(3) == 0 {
+            Plain
+        } else {
+            PAIRS[rng.pick(PAIRS.len())]
+        }
+    }
 }
 
 struct Canvas {
     w: i32,
     h: i32,
     cells: Vec<u8>,
-    occupied: Vec<bool>,
     f: Features,
 }
 
 impl Canvas {
     fn new([w, h]: Point) -> Self {
-        let n = (w * h) as usize;
         let mut c = Self {
             w,
             h,
-            cells: vec![b'?'; n],
-            occupied: vec![false; n],
+            cells: vec![b'?'; (w * h) as usize],
             f: Features::default(),
         };
-        c.pair(n / 2, b'E');
-        for i in [0, 1, w as usize] {
-            c.pair(i, b'_')
+        for y in (1..h).step_by(2) {
+            for x in (1..w).step_by(2) {
+                c.pair([x, y], b'#');
+            }
+        }
+        c.pair([w / 2, h / 2], b'E');
+        // Either opening run can turn after two steps. Only '?' may become a crate.
+        for p in [[0, 0], [1, 0], [2, 0], [0, 1], [2, 1], [0, 2], [1, 2]] {
+            c.pair(p, b'_');
         }
         c
     }
+
     fn flip(&self, [x, y]: Point) -> Point {
         [self.w - 1 - x, self.h - 1 - y]
     }
+
     fn xy(&self, i: usize) -> Point {
         [i as i32 % self.w, i as i32 / self.w]
     }
-    fn pair(&mut self, i: usize, c: u8) {
-        let j = self.cells.len() - 1 - i;
-        self.cells[i] = c;
-        self.cells[j] = c;
-    }
-    fn stamp(&mut self, tiles: &[(Point, u8)]) -> bool {
-        let mut half = Vec::with_capacity(tiles.len());
-        for &([x, y], tile) in tiles {
-            if !(0..self.w).contains(&x) || !(0..self.h).contains(&y) {
-                return false;
-            }
-            let i = (y * self.w + x) as usize;
-            let k = i.min(self.cells.len() - 1 - i);
-            if self.occupied[k]
-                || half.contains(&k)
-                || !matches!(self.cells[k], b'?' | b'_')
-                || (self.cells[k] == b'_' && tile != b'_')
-            {
-                return false;
-            }
-            half.push(k);
-        }
-        for (i, &(_, tile)) in half.into_iter().zip(tiles) {
-            self.pair(i, tile);
-            self.occupied[i] = true;
-        }
-        true
+
+    fn index(&self, [x, y]: Point) -> usize {
+        (y * self.w + x) as usize
     }
 
-    fn tracks(&mut self, rng: &mut Deck, sorting: bool) {
-        let a = if sorting {
-            3
-        } else {
-            2 + rng.pick((self.h / 2 - 2) as usize) as i32
-        };
-        let b = if sorting && self.w >= 13 {
-            5
-        } else if sorting {
-            2
-        } else {
-            2 + rng.pick((self.w / 2 - 2) as usize) as i32
-        };
-        let t = Letterpress {
-            rows: [a, self.h - 1 - a],
-            columns: [b, self.w - 1 - b],
-        };
-        for i in 0..self.cells.len() / 2 {
-            if t.contains(self.xy(i)) {
-                self.pair(i, b'+');
-            }
-        }
-        self.f.letterpress = Some(t);
+    fn pair(&mut self, p: Point, tile: u8) {
+        let i = self.index(p);
+        let j = self.cells.len() - 1 - i;
+        self.cells[i] = tile;
+        self.cells[j] = tile;
     }
-    fn stamp_piece(&mut self, piece: Piece, p: Point, d: Dir, other: Dir, len: i32) -> bool {
-        let [x, y] = p;
-        let q = self.flip(p);
-        match piece {
-            Piece::Lane => {
-                let mut tiles = vec![([x, y - 1], b'_'), ([x, y + 1], b'_')];
-                tiles.extend(
-                    b"_#_#_"
-                        .iter()
-                        .enumerate()
-                        .map(|(i, &t)| ([x + i as i32 - 2, y], t)),
-                );
-                if !self.stamp(&tiles) {
-                    return false;
-                }
-                self.f.sorting.extend([p, q]);
-                if p == [2, 1] {
-                    self.pair(2 * self.w as usize, b'G');
-                }
-            }
-            Piece::Bend => {
-                if !self.stamp(&[
-                    (p, b'_'),
-                    (d.offset(p, 1), b'_'),
-                    (other.offset(p, 1), b'_'),
-                ]) {
-                    return false;
-                }
-                self.f.grooves.extend([
-                    Groove {
-                        at: p,
-                        ends: [d, other],
-                    },
-                    Groove {
-                        at: q,
-                        ends: [d.opposite(), other.opposite()],
-                    },
-                ]);
-            }
-            Piece::Panel => {
-                let pillar = d.offset(other.offset(p, 1), 1);
-                if !self.stamp(&[
-                    (p, b'_'),
-                    (pillar, b'#'),
-                    (d.offset(p, 1), b'_'),
-                    (other.offset(p, 1), b'_'),
-                ]) {
-                    return false;
-                }
-                self.f.screens.extend([
-                    Screen {
-                        at: p,
-                        pillar,
-                        dir: d,
-                        left: 0,
-                    },
-                    Screen {
-                        at: q,
-                        pillar: self.flip(pillar),
-                        dir: d.opposite(),
-                        left: 0,
-                    },
-                ]);
-            }
-            Piece::Spray | Piece::Cord => {
-                let e = Edge {
-                    at: p,
-                    dir: if d.axis() == 0 { Dir::Right } else { Dir::Down },
-                    len,
-                };
-                let mut tiles = Vec::new();
-                for i in 0..len {
-                    let a = e.near(i);
-                    tiles.extend([(a, b'_'), (e.dir.offset(a, 1), b'_')]);
-                }
-                if !self.stamp(&tiles) {
-                    return false;
-                }
-                let pair = Edge {
-                    at: self.flip(e.dir.offset(e.near(len - 1), 1)),
-                    ..e
-                };
-                if piece == Piece::Spray {
-                    self.f.curtains.extend([e, pair]);
+
+    fn prism(&mut self, p: Point) {
+        self.pair(p, b'#');
+        self.f.prisms = vec![p, self.flip(p)];
+    }
+
+    fn spray(&mut self, a: Point, b: Point) {
+        self.f.spray = Some(Spray::new(vec![
+            vec![a, self.flip(a)],
+            vec![b, self.flip(b)],
+        ]));
+    }
+
+    fn wind(&mut self, p: Point, d: Dir) {
+        self.f.breeze = Some(Breeze::new([p, self.flip(p)], d));
+    }
+
+    fn line(&mut self, at: Point, dir: Dir) {
+        let edge = Edge { at, dir, len: 3 };
+        let other = Edge {
+            at: self.flip(dir.offset(edge.near(edge.len - 1), 1)),
+            ..edge
+        };
+        self.f.lines = vec![edge, other];
+    }
+
+    fn stamp(&mut self, pair: Pair, rng: &mut Deck) -> Dir {
+        use Pair::*;
+        // Work in either orientation. Both outer lanes remain long kick routes.
+        let (right, down, w) = if rng.pick(2) == 0 {
+            (Dir::Right, Dir::Down, self.w)
+        } else {
+            (Dir::Down, Dir::Right, self.h)
+        };
+        let at = |x, y| down.offset(right.offset([0, 0], x), y);
+        // A pocket at each non-starting corner.
+        self.pair(at(w - 1, 1), b'#');
+        let column = |first, rng: &mut Deck| {
+            let choices: Vec<_> = (first..w - 2).step_by(2).filter(|&x| x != w / 2).collect();
+            choices[rng.pick(choices.len())]
+        };
+        match pair {
+            Plain => {}
+            BendPrism | SprayBend | WindBend => {
+                let x = column(3, rng);
+                let step = if x == 3 || (x != w - 4 && rng.pick(2) == 0) {
+                    1
                 } else {
-                    self.f.lines.extend([e, pair]);
+                    -1
+                };
+                let exit = if step > 0 { right } else { right.opposite() };
+                let bend = at(x, 2);
+                let inlet = at(x, 3);
+                let outlet = at(x + step, 2);
+                let stop = at(x + 2 * step, 2);
+                // Shift the two flanking posts to open a perpendicular run-up.
+                for p in [at(x - 1, 3), at(x + 1, 3), stop] {
+                    self.pair(p, b'#');
                 }
-            }
-            Piece::Cheese => {
-                // A clear square on both sides makes the first piercing shot possible.
-                if !self.stamp(&[(p, b'+'), (d.offset(p, 1), b'_'), (d.offset(p, -1), b'_')]) {
-                    return false;
+                for p in [bend, inlet, outlet, at(x, 4)] {
+                    self.pair(p, b'_');
                 }
-                self.f.cheese.extend([p, q]);
-            }
-            Piece::ShutterPair => {
-                if !self.stamp(&[(p, b'+'), (d.offset(p, 1), b'_')]) {
-                    return false;
-                }
-                self.f.shutters.extend([
-                    Shutter { at: p, dir: d },
-                    Shutter {
-                        at: q,
-                        dir: d.opposite(),
+                self.f.grooves = vec![
+                    Groove {
+                        at: bend,
+                        ends: [down, exit],
                     },
-                ]);
+                    Groove {
+                        at: self.flip(bend),
+                        ends: [down.opposite(), exit.opposite()],
+                    },
+                ];
+                // One tile after turning, the bomb strikes the prism or comes
+                // to rest on the outlet, where the spray can quench it.
+                match pair {
+                    BendPrism => self.prism(stop),
+                    SprayBend => self.spray(outlet, inlet),
+                    _ => self.wind(at(x, 4), down.opposite()),
+                }
             }
-            Piece::Gust => {
-                if x == 0
-                    || y == 0
-                    || x == self.w - 1
-                    || y == self.h - 1
-                    || !self.stamp(&[(p, b'_')])
+            WindLine => {
+                let x = 3 + rng.pick((w - 6) as usize) as i32;
+                for i in x - 2..=x + 2 {
+                    self.pair(at(i, 2), b'_');
+                }
+                self.line(at(x, 1), right);
+                self.wind(at(x - 1, 2), right);
+            }
+            WindPrism | SprayPrism | LinePrism => {
+                let x = column(2, rng);
+                self.prism(at(x, 3));
+                for y in [1, 2, 4, 5] {
+                    self.pair(at(x, y), b'_');
+                }
+                match pair {
+                    WindPrism => self.wind(at(x, 2), down),
+                    SprayPrism => self.spray(at(x, 2), at(x, 4)),
+                    _ => {
+                        // The line covers one face, plus a gap two cells along
+                        // the span. A kick from the other side still detonates.
+                        self.pair(at(x, 6), b'_');
+                        let gap = if x < w / 2 { x - 2 } else { x + 2 };
+                        self.pair(at(gap, 3), b'_');
+                        self.pair(at(gap, 4), b'_');
+                        self.line(at(x.min(gap), 3), down);
+                    }
+                }
+            }
+        }
+        down
+    }
+
+    fn open(&self, p @ [x, y]: Point) -> bool {
+        (0..self.w).contains(&x)
+            && (0..self.h).contains(&y)
+            && Tile::fixed(self.cells[self.index(p)]).is_none()
+    }
+
+    fn playable(&self) -> bool {
+        // Symmetry lets us count in one half. The central tile cannot
+        // have exactly one exit, and is never a throw post.
+        let mut dead = 0;
+        let mut throws = 0;
+        for (i, &tile) in self.cells[..self.cells.len() / 2].iter().enumerate() {
+            let p @ [x, y] = self.xy(i);
+            if tile == b'#' && !self.f.prism(p) {
+                if [Dir::Right, Dir::Down]
+                    .into_iter()
+                    .any(|d| self.open(d.offset(p, -1)) && self.open(d.offset(p, 1)))
                 {
+                    throws += 1;
+                }
+            } else if self.open(p) && DIRS.iter().filter(|d| self.open(d.offset(p, 1))).count() == 1
+            {
+                if x + y <= 3 || self.w + self.h - 2 - x - y <= 3 {
                     return false;
                 }
-                self.f.breeze = Some(Breeze::new([p, q], d));
+                dead += 1;
             }
-            Piece::Spikes => {
-                // Save room to kick a charge against the post or push it instead.
-                if !self.stamp(&[
-                    (p, b'#'),
-                    (d.offset(p, -2), b'_'),
-                    (d.offset(p, -1), b'_'),
-                    (d.offset(p, 1), b'_'),
-                ]) {
-                    return false;
+        }
+        (1..=3).contains(&dead)
+            && throws >= 4
+            && water::check_connected(self.w, self.h, &self.cells).is_ok()
+    }
+
+    fn target(&self, rng: &mut Deck, [min, max]: [usize; 2]) -> usize {
+        let pct = min + rng.pick(max - min + 1);
+        (self.cells.len() / 2 * pct + 50) / 100
+    }
+
+    fn stagger(&mut self, rng: &mut Deck, range: [usize; 2], down: Dir) {
+        let goal = self.target(rng, range);
+        let mut posts = self.cells.iter().filter(|&&c| c == b'#').count() / 2;
+        let mut shifts = Vec::new();
+        for i in 0..self.cells.len() / 2 {
+            let p @ [x, y] = self.xy(i);
+            if x % 2 == 1 && y % 2 == 1 {
+                for d in [Dir::Right, Dir::Down] {
+                    let axis = d.axis();
+                    if d != down || (p[axis] > 1 && self.flip(p)[axis] > 1) {
+                        shifts.push((p, d));
+                    }
                 }
-                self.f.spikes.extend([Spike::new(p), Spike::new(q)]);
-            }
-            Piece::Tracks => unreachable!(),
-        }
-        true
-    }
-    fn mechanism(&mut self, piece: Piece, rng: &mut Deck) -> bool {
-        if piece == Piece::Lane && self.stamp_piece(piece, [2, 1], Dir::Right, Dir::Down, 1) {
-            return true;
-        }
-        for i in 0..160 {
-            let p = self.xy(rng.pick(self.cells.len()));
-            let d = DIRS[rng.pick(4)];
-            let other = DIRS[d.axis() + rng.pick(2) * 2];
-            let len = if i < 40 {
-                3 + rng.pick(3) as i32
-            } else if i < 100 {
-                2
-            } else {
-                1
-            };
-            if self.stamp_piece(piece, p, d, other, len) {
-                return true;
             }
         }
-        false
-    }
-    fn layout(&self) -> Vec<String> {
-        self.cells
-            .chunks(self.w as usize)
-            .map(|row| String::from_utf8(row.to_vec()).unwrap())
-            .collect()
-    }
-    fn clear(&self) -> bool {
-        // In a partial drawing, an unassigned tile may still become a box.
-        access::issues(&self.layout(), &self.f).is_empty()
-    }
-    fn fill(&mut self, rng: &mut Deck, range: [usize; 2], tile: u8) {
-        let pct = range[0] + rng.pick(range[1] - range[0] + 1);
-        let n = self.cells.len() / 2;
-        let mut goal = (n * pct + 50) / 100;
-        let mut placed = self.cells[..n]
-            .iter()
-            .filter(|&&c| c == tile || (tile == b'+' && c == b'G'))
-            .count();
-        // On a small field the four tracks can consume the entire box
-        // budget. Leave room in the budget for two loose pairs as well.
-        if tile == b'+' && self.f.letterpress.is_some() {
-            goal = goal.max(placed + 2);
-        }
-        let mut spots: Vec<_> = (0..n).filter(|&i| self.cells[i] == b'?').collect();
-        rng.shuffle(&mut spots);
-        if tile == b'#' {
-            // Favor spaced posts, keeping continuous kick and throw lanes.
-            spots.sort_by_key(|&i| {
-                let [x, y] = self.xy(i);
-                x % 2 == 0 || y % 2 == 0
-            });
-        }
-        for i in spots {
-            if placed >= goal {
+        rng.shuffle(&mut shifts);
+        // Replacing one post by its two neighbors keeps a solid tile in
+        // every 2x2 block. Never shift a mechanism or a reserved approach.
+        for (p, d) in shifts {
+            if posts >= goal {
                 break;
             }
-            self.pair(i, tile);
-            if tile != b'+' && !self.clear() {
-                self.pair(i, b'?');
+            let a = d.offset(p, -1);
+            let b = d.offset(p, 1);
+            let old = [a, b].map(|q| self.cells[self.index(q)]);
+            if self.cells[self.index(p)] != b'#'
+                || old.iter().any(|&c| !matches!(c, b'?' | b'#'))
+                || !old.contains(&b'?')
+            {
                 continue;
             }
-            placed += 1;
+            self.pair(p, b'?');
+            self.pair(a, b'#');
+            self.pair(b, b'#');
+            if self.playable() {
+                posts += usize::from(old == [b'?', b'?']);
+            } else {
+                self.pair(p, b'#');
+                self.pair(a, old[0]);
+                self.pair(b, old[1]);
+            }
+        }
+    }
+
+    fn water(&mut self, rng: &mut Deck, range: [usize; 2]) {
+        let mut goal = self.target(rng, range).min(self.cells.len() / 16);
+        let mut posts: Vec<_> = (0..self.cells.len() / 2)
+            .filter(|&i| self.cells[i] == b'#' && !self.f.occupies(self.xy(i)))
+            .collect();
+        rng.shuffle(&mut posts);
+        for i in posts {
+            if goal == 0 {
+                break;
+            }
+            let p = self.xy(i);
+            self.pair(p, b'~');
+            if self.playable() {
+                goal -= 1;
+            } else {
+                self.pair(p, b'#');
+            }
+        }
+    }
+
+    fn finish(mut self, rng: &mut Deck, range: [usize; 2]) -> Blueprint {
+        let count = self.target(rng, range);
+        let mut spots: Vec<_> = (0..self.cells.len() / 2)
+            .filter(|&i| self.cells[i] == b'?')
+            .collect();
+        rng.shuffle(&mut spots);
+        for (n, i) in spots.into_iter().enumerate() {
+            self.pair(self.xy(i), if n < count { b'+' } else { b'_' });
+        }
+        Blueprint {
+            layout: self
+                .cells
+                .chunks(self.w as usize)
+                .map(|row| String::from_utf8(row.to_vec()).unwrap())
+                .collect(),
+            features: self.f,
         }
     }
 }
 
 pub(super) fn draw(seed: u64, recipe: &Recipe) -> Result<Blueprint, String> {
     let mut rng = Deck(seed ^ 0x36ab_0945_c195_8763);
-    let size = SIZES[rng.pick(SIZES.len())];
-    use Piece::*;
-    let mut bag = [
-        Tracks,
-        Lane,
-        Panel,
-        Bend,
-        Spray,
-        Cord,
-        Cheese,
-        ShutterPair,
-        Gust,
-        Spikes,
-    ];
-    rng.shuffle(&mut bag);
-    let pieces = &mut bag[..rng.pick(4)];
-    pieces.sort();
-    for attempt in 0..24 {
-        let mut c = Canvas::new(size);
-        if attempt < 23 {
-            if pieces.contains(&Tracks) {
-                c.tracks(&mut rng, pieces.contains(&Lane));
-            }
-            if pieces.contains(&Lane) && !c.mechanism(Lane, &mut rng) {
-                continue;
-            }
-        }
-        // A short turn out of the first blast always stays unoccupied.
-        let turn = (c.w + 1) as usize;
-        if c.cells[turn] == b'?' {
-            c.pair(turn, b'_')
-        }
-        if attempt < 23
-            && !pieces
-                .iter()
-                .copied()
-                .filter(|&p| p > Lane)
-                .all(|p| c.mechanism(p, &mut rng))
-        {
-            continue;
-        }
-        if !c.clear() {
-            continue;
-        }
-        c.fill(&mut rng, recipe.water, b'~');
-        c.fill(&mut rng, recipe.pillars, b'#');
-        c.fill(&mut rng, recipe.boxes, b'+');
-        for b in &mut c.cells {
-            if *b == b'?' {
-                *b = b'_';
-            }
-        }
-        if c.f.validate_grooves(c.w, c.h, &c.cells).is_err() || !c.clear() {
-            continue;
-        }
-        return Ok(Blueprint {
-            layout: c.layout(),
-            features: c.f,
-        });
+    let mut c = Canvas::new(SIZES[rng.pick(SIZES.len())]);
+    let pair = Pair::pick(&mut rng);
+    let down = c.stamp(pair, &mut rng);
+    c.stagger(&mut rng, recipe.pillars, down);
+    if pair == Pair::LinePrism {
+        c.water(&mut rng, recipe.water);
     }
-    Err("Unable to connect the field".into())
+    if !c.playable() {
+        return Err("Unable to connect the field".into());
+    }
+    Ok(c.finish(&mut rng, recipe.boxes))
 }

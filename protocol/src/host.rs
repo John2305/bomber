@@ -264,6 +264,7 @@ impl Seat {
                     Instant::now() + Duration::from_millis(r.ready_ms),
                 ));
                 let mut public = r.clone();
+                public.boxes = r.opening_boxes();
                 if !r.eggs {
                     public.egg_timing = None;
                 }
@@ -538,7 +539,9 @@ impl Match {
             .iter()
             .map(|s| s.stats.crashes >= w.rules.crash_limit)
             .collect();
-        let done = lost.iter().any(|v| *v) || self.score.iter().any(|&v| v >= w.rules.wins);
+        let done = w.rules.duel
+            || lost.iter().any(|v| *v)
+            || self.score.iter().any(|&v| v >= w.rules.wins);
         for s in &mut self.seats {
             s.send(json!({"type":"round_end","winner":result.winner,"reason":result.reason,"score":self.score}).to_string());
         }

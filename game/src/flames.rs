@@ -109,7 +109,7 @@ pub fn draw(
             Vec3::new(1., 0.5, 0.16)
         };
         // Keep the reflected light close to the flame on glazed tiles.
-        let glazed = !view.features.curtains.is_empty();
+        let glazed = view.features.spray.is_some();
         glow.lamp(
             view.tile(f.at, 0.).xz(),
             Vec2::splat(0.4),

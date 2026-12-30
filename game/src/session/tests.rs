@@ -18,6 +18,27 @@ mod rhythm;
 #[path = "workshop_tests.rs"]
 mod workshop_tests;
 
+#[test]
+fn wet_prism_only_splashes_but_a_simultaneous_dry_contact_still_rings() {
+    let mut s = open(96);
+    let feature = |id, name: &str| {
+        let mut e = s.world.events[0].clone();
+        e.kind = EventKind::Feature;
+        e.feature = Some(name.to_owned());
+        e.id = Some(id);
+        e
+    };
+    s.world.events = vec![
+        feature(8, "prism"),
+        feature(9, "prism"),
+        feature(8, "fizzle"),
+    ];
+    s.events.clear();
+    s.collect();
+    assert_eq!(s.world.events.len(), 3);
+    assert_eq!(s.events, s.world.events[1..]);
+}
+
 struct Dice(u64);
 impl Dice {
     /// From 0 to 1.
@@ -329,9 +350,10 @@ fn a_match_can_be_left_and_rounds_show_their_result() {
 #[test]
 #[ignore = "needs installed config/maps and assets"]
 fn respawning_keeps_play_at_speed_and_never_glides_across_the_board() {
-    for id in ["treasure", "sweep"] {
+    for id in ["jungle", "windsock"] {
         let mut s = Session::with(Rules::default(), Labels::new(), vec![], 42);
         s.select_map(id, false).unwrap();
+        s.switch_mode();
         start(&mut s);
         s.advance(0.);
         s.staged = true;
@@ -348,13 +370,16 @@ fn respawning_keeps_play_at_speed_and_never_glides_across_the_board() {
         assert_eq!(s.phase, Phase::Play);
         assert!(s.decided.is_none());
         let then = s.world.tick;
-        for _ in 0..180 {
+        for _ in 0..120 {
             s.advance(TICK);
         }
-        assert_eq!(s.world.tick, then + 180);
+        assert_eq!(s.world.tick, then + 120);
         assert!(s.world.players[0].alive && !s.previous.players[0].alive);
         assert_eq!(s.snapshot().actors[0].at, Vec2::splat(0.5));
-        assert_eq!(s.world.objective.as_ref().unwrap().shield[0], 90);
+        let d = s.world.duel.as_ref().unwrap();
+        assert_eq!(d.shield[0], 90);
+        assert_eq!(d.score, [0, 1]);
+        assert_eq!(d.self_kills, [1, 0]);
         assert_eq!(s.score, [0, 0]);
     }
 }

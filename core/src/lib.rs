@@ -6,10 +6,8 @@ mod arena;
 mod blast;
 mod breeze;
 pub use breeze::{Breeze, WindState};
-mod bricks;
-pub use bricks::Shutter;
-mod curtains;
-pub use curtains::Edge;
+mod edge;
+pub use edge::Edge;
 mod eggs;
 pub use eggs::{EggTiming, FallingEgg};
 mod grooves;
@@ -19,16 +17,14 @@ mod letterpress;
 pub use letterpress::Letterpress;
 mod maps;
 pub use maps::{FeatureState, Features, Map};
+mod duel;
 pub mod mosaic;
 mod motion;
-mod objective;
-pub use objective::{Bug, Gem, Goal, Objective};
+pub use duel::Duel;
 pub mod paint;
 mod rooftops;
-mod screens;
-pub use screens::{Screen, ScreenPose};
-mod spikes;
-pub use spikes::{Pressure, Spike, SpikePose};
+mod spray;
+pub use spray::{Spray, SprayState};
 #[cfg(test)]
 mod tests;
 mod water;
@@ -75,6 +71,8 @@ pub struct Rules {
     pub wins: u32,
     pub targets: Vec<u32>,
     pub shrink: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub duel: bool,
     pub rings: Vec<u32>,
     pub growth: u32,
     pub warning: u32,
@@ -165,6 +163,18 @@ impl Rules {
         if r.eggs && r.egg_timing.as_ref().is_none_or(|v| !v.valid(r.tick_rate)) {
             return Err("Invalid egg schedule".into());
         }
+        if r.duel
+            && (r.spawns.len() != 2
+                || r.teams[0] == r.teams[1]
+                || !matches!(r.minutes, 2 | 3 | 5)
+                || r.shrink
+                || r.tick_rate > u32::MAX / 360)
+        {
+            return Err(
+                "Choose two opponents and a two, three or five minute duel without shrinking"
+                    .into(),
+            );
+        }
         self.map.validate(self)
     }
     /// Identifies every setting that can change the course of a round.
@@ -172,6 +182,7 @@ impl Rules {
         let mut r = self.clone();
         // Session, menu and transport settings never reach the simulation.
         r.wins = 0;
+        r.boxes = self.opening_boxes();
         r.targets.clear();
         r.durations.clear();
         r.fuses.clear();
@@ -437,12 +448,23 @@ pub struct ResultInfo {
     pub reason: &'static str,
 }
 
+/// Per-round contact flags for the runner. Warnings and animations do not count.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Contacts {
+    pub prism: bool,
+    pub spray: bool,
+    pub groove: bool,
+    pub line: bool,
+    pub wind: bool,
+    pub wind_over_line: bool,
+    pub wind_into_prism: bool,
+}
+
 #[derive(Clone)]
 pub struct World {
+    pub contacts: Contacts,
     pub rules: Rules,
-    /// Only the two dedicated contest boards have a score during a round.
-    pub objective: Option<Objective>,
-    objective_seed: u64,
+    pub duel: Option<Duel>,
     pub features: Features,
     pub eggs: Vec<FallingEgg>,
     egg_clock: eggs::Clock,
@@ -535,7 +557,8 @@ impl World {
         self.events.clear();
         self.stamp = self.tick;
         self.grow();
-        if self.objective.is_some() {
+        self.sprinkle();
+        if self.duel.is_some() {
             self.rejoin();
         }
         if self.ending.is_none() {
@@ -543,7 +566,6 @@ impl World {
         }
         self.walk(actions);
         self.blow();
-        self.push_spikes();
         self.transport();
         if self.rules.eggs {
             self.deliver();
@@ -551,8 +573,8 @@ impl World {
         self.collect();
         self.detonate();
         self.casualties(actions);
-        if self.objective.is_some() {
-            self.play_objective();
+        if self.duel.is_some() && !actions.iter().any(|a| a.forfeit) {
+            self.play_duel();
         }
         self.cool();
         self.tick += 1;

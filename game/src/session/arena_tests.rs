@@ -31,6 +31,7 @@ fn arena_lineup_and_map_pool_leave_local_matches_untouched() {
     tap(&mut s, ArrowRight);
     assert!(s.league.draft.knockout);
     tap(&mut s, ArrowDown);
+    tap(&mut s, ArrowDown);
     tap(&mut s, ArrowLeft);
     assert_eq!(s.league.draft.target, 5);
     tap(&mut s, ArrowDown);
@@ -94,6 +95,129 @@ fn arena_pad_chooses_format_and_restores_the_title() {
     assert_eq!(s.page(), Some(Page::Title));
     assert_eq!(s.row(), Some(Row::League));
     assert!(s.league.draft.knockout);
+}
+
+#[test]
+fn timed_cups_offer_all_three_lengths_without_touching_play() {
+    let mut s = lobby(&["A", "B", "C"]);
+    let saved = s.settings.last.clone();
+    for _ in 0..3 {
+        tap(&mut s, ArrowDown);
+    }
+    tap(&mut s, ArrowRight);
+    assert!(s.league.draft.duel);
+    assert_eq!(s.league.draft.minutes, 3);
+    tap(&mut s, ArrowDown);
+    for m in [5, 2, 3] {
+        tap(&mut s, ArrowRight);
+        assert_eq!(s.league.draft.minutes, m);
+    }
+    tap(&mut s, ArrowUp);
+    tap(&mut s, ArrowLeft);
+    assert!(!s.league.draft.duel);
+    assert_eq!(s.league.draft.target, 1);
+    assert_eq!(s.settings.last, saved);
+}
+
+#[test]
+fn timed_draw_is_preserved_with_a_seeded_tiebreak_only_in_knockout() {
+    use crate::session::bracket::Bracket;
+    for knockout in [true, false] {
+        let mut table = Bracket::new(3, knockout);
+        let [a, b] = table.next().unwrap();
+        table.record_score([7, 7]).unwrap();
+        for row in table
+            .standings()
+            .into_iter()
+            .filter(|r| r.player == a || r.player == b)
+        {
+            assert_eq!(
+                (row.wins, row.draws, row.losses, row.won, row.lost),
+                (0, 1, 0, 7, 7)
+            );
+        }
+        if knockout {
+            assert!(table.next().unwrap().contains(&a.min(b)));
+            assert!(!table.next().unwrap().contains(&a.max(b)));
+        } else {
+            table.record_score([1, 1]).unwrap();
+            table.record_score([0, 0]).unwrap();
+            assert!(table.next().is_none());
+            assert!(table.standings().iter().all(|r| r.draws == 2));
+        }
+    }
+}
+
+#[test]
+#[ignore = "Needs an isolated installation of the game and its Basic bot"]
+fn arena_installed_one_duel_reopens_with_the_same_clock_and_score() {
+    let mut s = Session::for_recording();
+    s.bots.retain(|b| b.name == "Basic");
+    assert_eq!(s.bots.len(), 1);
+    let root = PathBuf::from("replays").join(format!(
+        "duel-test-{}-{}",
+        std::process::id(),
+        SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    assert!(!root.exists());
+    s.store = Some(root.clone());
+    s.seed = 365;
+    s.enter_league();
+    s.league.draft.selected = vec!["jungle".into()];
+    for key in [
+        ArrowDown, ArrowDown, ArrowDown, ArrowRight, ArrowDown, ArrowLeft, ArrowUp, ArrowUp,
+        ArrowUp, ArrowUp, Enter,
+    ] {
+        tap(&mut s, key);
+    }
+    assert_eq!(
+        (
+            s.world.rules.duel,
+            s.world.rules.minutes,
+            s.world.rules.wins,
+            s.world.rules.shrink
+        ),
+        (true, 2, 1, false)
+    );
+    tap(&mut s, KeyJ);
+    finish(&mut s);
+    assert!(!s.world.rules.duel);
+    let season = s.league.season.as_ref().unwrap();
+    let bout = season.bout().unwrap();
+    assert!(!bout.forfeit && season.stored);
+    assert_eq!(bout.rounds.len(), 1);
+    let score = bout.score;
+    let path = season
+        .shelf
+        .as_ref()
+        .unwrap()
+        .replay(&bout.rounds[0])
+        .unwrap();
+    let mut r = Rules::load().unwrap();
+    let (rec, rot) = Replay::read(&path, &mut r).unwrap();
+    let end = rec.run(&r, rot);
+    assert_eq!(end.duel.unwrap().score, score);
+    println!("Duel ended at {} with {:?}, one replay", end.tick, score);
+    let mut viewer = Session::for_recording();
+    viewer.bots.clear();
+    viewer.store = Some(root);
+    viewer.enter_league();
+    for key in [ArrowUp, ArrowUp, Enter, Enter] {
+        tap(&mut viewer, key);
+    }
+    let stored = viewer.league.season.as_ref().unwrap();
+    assert_eq!(stored.album.duel_minutes, Some(2));
+    assert_eq!(stored.bout().unwrap().score, score);
+    for key in [ArrowDown, ArrowDown, Enter] {
+        tap(&mut viewer, key);
+    }
+    assert!(viewer.playback && viewer.host.is_none() && viewer.world.rules.duel);
+    assert_eq!(viewer.world.rules.minutes, 2);
+    tap(&mut viewer, KeyJ);
+    finish(&mut viewer);
 }
 
 fn finish(s: &mut Session) {

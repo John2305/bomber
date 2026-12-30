@@ -26,6 +26,7 @@ fn seat_number(s: &Session, seat: usize) -> String {
     s.language["player"].replace("{}", &(seat + 1).to_string())
 }
 mod arena;
+pub(crate) mod guide;
 
 fn controller(s: &Session, seat: usize) -> &str {
     if let Some((name, _)) = s.league.entrant(seat) {
@@ -463,26 +464,17 @@ pub struct Bag {
     speed: i32,
     quick: u32,
     alive: bool,
-    objective: Option<Progress>,
+    duel: Option<Progress>,
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Progress {
     left: bool,
     score: u32,
-    target: Option<u32>,
     revive: u32,
     shield: u32,
 }
 
 impl Progress {
-    fn text(self, s: &Session) -> String {
-        if let Some(target) = self.target {
-            format!("{}  {}/{target}", s.language["gem_points"], self.score)
-        } else {
-            format!("{}  {}", s.language["bugs_left"], self.score)
-        }
-    }
-
     fn status(self, s: &Session) -> Option<String> {
         if !matches!(s.phase, Phase::Play) {
             return None;
@@ -514,13 +506,9 @@ fn bag(s: &Session, seat: usize) -> Bag {
         speed: (p.speed - r.speed) / r.speed_gain.max(1),
         quick: p.quick_left,
         alive: p.alive,
-        objective: s.world.objective.as_ref().map(|o| Progress {
+        duel: s.world.duel.as_ref().map(|o| Progress {
             left: o.home[seat][0] < r.width / 2,
             score: o.score[seat],
-            target: match r.map.goal {
-                Some(bomber_core::Goal::Treasure { target, .. }) => Some(target),
-                _ => None,
-            },
             revive: o.respawn[seat].div_ceil(r.tick_rate),
             shield: (o.shield[seat] * 2).div_ceil(r.tick_rate),
         }),
@@ -609,8 +597,8 @@ pub fn draw(
             let sheet = draw.sheet(100. / dots, 1);
             layers[seat].root = Some(sheet.root);
             let wide = dots * aspect / 2.;
-            // A rematch swaps the banks. Keep the counters on their banks.
-            let left = b.objective.map_or(seat % 2 == 0, |p| p.left);
+            // Keep the score on the starting side after a respawn.
+            let left = b.duel.map_or(seat % 2 == 0, |p| p.left);
             if beside(aspect) {
                 let x = side_center(snapshot.size[0], wide);
                 let x = if left { -x } else { x };
@@ -633,7 +621,8 @@ pub fn draw(
     );
     // The time.
     let r = &s.world.rules;
-    let secs = r.limit().saturating_sub(s.world.tick).div_ceil(r.tick_rate);
+    let secs = s.ticks_left().div_ceil(r.tick_rate);
+    let overtime = s.world.duel.is_some_and(|d| d.overtime);
     let clock = if r.minutes == 0 {
         "∞".to_owned()
     } else {
@@ -642,7 +631,7 @@ pub fn draw(
     let hurry = r.minutes > 0 && secs <= 30;
     let wanted = if board {
         format!(
-            "{clock}{dots}{}{}{}{:?}",
+            "{clock}{dots}{overtime}{}{}{}{:?}",
             s.speed,
             s.playback,
             beside(aspect),
@@ -657,7 +646,19 @@ pub fn draw(
         let top = -dots / 2. + if beside(aspect) { 1. } else { 8. };
         let face = if hurry { Board::Slate } else { Board::Wood };
         draw.board(sheet, face, -32., top, 64., 21.);
-        if hurry && secs >= 29 && beside(aspect) {
+        if overtime && beside(aspect) {
+            let label = &s.language["overtime"];
+            draw.board(sheet, Board::Bar, -109., top + 1., 74., 19.);
+            draw.text(
+                sheet,
+                label,
+                -72.,
+                top + 10.5,
+                draw.letters.fit(label, 10., 69.),
+                DARK,
+                Side::Middle,
+            );
+        } else if hurry && secs >= 29 && beside(aspect) {
             draw.board(sheet, Board::Bar, -109., top + 1., 74., 19.);
             draw.text(
                 sheet,
@@ -675,6 +676,9 @@ pub fn draw(
             draw.commands.entity(e).insert(Pop(0., 0.24));
         }
         let mut notes = vec![];
+        if overtime && !beside(aspect) {
+            notes.push(s.language["overtime"].clone());
+        }
         if s.playback {
             notes.push(s.language["replay"].clone());
         }
@@ -706,7 +710,11 @@ pub fn draw(
     let line = match s.phase {
         Phase::Loading if board && page.is_none() => s.language["loading"].clone(),
         Phase::Ready if page.is_none() => {
-            let round = s.language["round"].replace("{}", &(s.round() + 1).to_string());
+            let round = if r.duel {
+                s.language["duel"].clone()
+            } else {
+                s.language["round"].replace("{}", &(s.round() + 1).to_string())
+            };
             let board = map_name(&s, &s.map);
             if crate::sound::point(&s) {
                 format!("{board} · {} · {round}", s.language["matchpoint"])
@@ -780,6 +788,7 @@ pub fn draw(
             );
         } else {
             draw.board(sheet, Board::Slate, -w / 2., -82., w, 25.);
+            guide::hints(&mut draw, sheet, &s, &snapshot.features);
             draw.text(
                 sheet,
                 &line,
@@ -1042,15 +1051,24 @@ pub(crate) fn side_center(columns: i32, half_screen: f32) -> f32 {
 }
 /// Beside the field, around x.
 fn tall(draw: &mut Draw, sheet: Sheet, s: &Session, x: f32, b: Bag) {
-    if let Some(progress) = b.objective {
-        let text = progress.text(s);
-        draw.board(sheet, Board::Slate, x - 34., -122., 68., 23.);
+    if let Some(progress) = b.duel {
+        draw.board(sheet, Board::Slate, x - 34., -126., 68., 27.);
         draw.text(
             sheet,
-            &text,
-            x,
-            -110.5,
-            draw.letters.fit(&text, 11.5, 60.),
+            &s.language["points"],
+            x - 30.,
+            -112.5,
+            draw.letters.fit(&s.language["points"], 8., 24.),
+            IVORY,
+            Side::Left,
+        );
+        let points = progress.score.to_string();
+        draw.text(
+            sheet,
+            &points,
+            x + 12.,
+            -112.5,
+            draw.letters.fit(&points, 22., 35.),
             GOLD,
             Side::Middle,
         );
@@ -1090,15 +1108,28 @@ fn tall(draw: &mut Draw, sheet: Sheet, s: &Session, x: f32, b: Bag) {
         ink,
         Side::Middle,
     );
-    coins(
-        draw,
-        sheet,
-        x,
-        -13.,
-        b.won,
-        s.world.rules.wins,
-        Side::Middle,
-    );
+    if b.duel.is_none() {
+        coins(
+            draw,
+            sheet,
+            x,
+            -13.,
+            b.won,
+            s.world.rules.wins,
+            Side::Middle,
+        );
+    } else {
+        let name = &s.language["duel"];
+        draw.text(
+            sheet,
+            name,
+            x,
+            -9.,
+            draw.letters.fit(name, 8., 59.),
+            IVORY,
+            Side::Middle,
+        );
+    }
     for i in 0..4 {
         let y = 0. + 20. * i as f32;
         stat(draw, sheet, i, x - 28., y, x + 28., b, s);
@@ -1110,7 +1141,7 @@ fn flat(draw: &mut Draw, sheet: Sheet, s: &Session, x: f32, y: f32, b: Bag) {
     draw.board(sheet, Board::Gauge, left, top, 160., 54.);
     face(draw, sheet, b.role, left + 8., top + 4., 36., b.alive);
     let operator = b
-        .objective
+        .duel
         .and_then(|p| p.status(s))
         .unwrap_or_else(|| draw.letters.shorten(&operator(s, b.seat), 9.));
     draw.text(
@@ -1122,29 +1153,38 @@ fn flat(draw: &mut Draw, sheet: Sheet, s: &Session, x: f32, y: f32, b: Bag) {
         CREAM,
         Side::Middle,
     );
-    let (name, ink) = if let Some(progress) = b.objective {
-        (progress.text(s), GOLD)
-    } else {
-        (s.characters[b.role].clone(), ROLES[b.role % 2])
-    };
+    let name = &s.characters[b.role];
     draw.text(
         sheet,
-        &name,
+        name,
         left + 54.,
         top + 12.,
-        draw.letters.fit(&name, 8., 50.),
-        ink,
+        draw.letters.fit(name, 8., 50.),
+        ROLES[b.role % 2],
         Side::Left,
     );
-    coins(
-        draw,
-        sheet,
-        left + 106.,
-        top + 8.,
-        b.won,
-        s.world.rules.wins,
-        Side::Left,
-    );
+    if let Some(progress) = b.duel {
+        let points = progress.score.to_string();
+        draw.text(
+            sheet,
+            &points,
+            left + 128.,
+            top + 10.7,
+            draw.letters.fit(&points, 17., 46.),
+            GOLD,
+            Side::Middle,
+        );
+    } else {
+        coins(
+            draw,
+            sheet,
+            left + 106.,
+            top + 8.,
+            b.won,
+            s.world.rules.wins,
+            Side::Left,
+        );
+    }
     for i in 0..4 {
         let at = (
             left + 52. + 54. * (i % 2) as f32,
@@ -1173,11 +1213,7 @@ fn value(s: &Session, row: Row) -> Option<Value> {
         Row::Shrink => switch(r.shrink),
         Row::Eggs => switch(r.eggs),
         Row::Mode => Some(Value::Text(
-            if r.map.goal.is_some() {
-                map_name(s, &s.map).to_owned()
-            } else {
-                t["classic"].clone()
-            },
+            t[if r.duel { "duel" } else { "classic" }].clone(),
             GOLD,
         )),
         // A map without a label goes by the name of its file.
@@ -1564,24 +1600,24 @@ fn draw_page(draw: &mut Draw, sheet: Sheet, s: &Session, page: Page) {
                 place(draw, Row::Role(seat), x, -8., 134.);
             }
             draw.board(sheet, Board::Slate, -90., -96., 180., 218.);
-            let special = s.world.rules.map.goal.is_some();
-            let jump = if special { 18. } else { 15.2 };
+            let duel = s.world.rules.duel;
+            let jump = 15.2;
             let options = rows.iter().copied().skip(s.input.len() * 2);
             for (i, row) in options.take_while(|&row| row != Row::Begin).enumerate() {
                 place(draw, row, 0., -83. + jump * i as f32, 164.);
             }
             let id = s.chosen_map();
-            if special {
-                map_picture(draw, sheet, s, id, -43., -6., 76.);
-                map_blurb(draw, sheet, s, id, Vec2::new(39., -6.), 82., 8.);
-                let details = &t[&format!("rules_{id}")];
+            if duel {
+                map_picture(draw, sheet, s, id, -47., 6., 55.);
+                map_blurb(draw, sheet, s, id, Vec2::new(31., 6.), 91., 6.8);
+                let details = &t["rules_duel"];
                 for (i, line) in details.split('|').enumerate() {
                     let ink = if i == 0 { GOLD } else { IVORY };
                     draw.text(
                         sheet,
                         line,
                         0.,
-                        32. + i as f32 * 12.,
+                        34. + i as f32 * 11.,
                         draw.letters.fit(line, 8., 158.),
                         ink,
                         Side::Middle,
@@ -1671,10 +1707,15 @@ fn draw_page(draw: &mut Draw, sheet: Sheet, s: &Session, page: Page) {
                 if lost.is_some() { GOLD } else { IVORY },
                 Side::Middle,
             );
-            let round = t["round"].replace("{}", &(s.round() + 1).to_string());
+            let round = if s.world.rules.duel {
+                t["duel"].clone()
+            } else {
+                t["round"].replace("{}", &(s.round() + 1).to_string())
+            };
+            let [a, b] = s.display_score();
             draw.text(
                 sheet,
-                &format!("{round}   {} : {}", s.score[0], s.score[1]),
+                &format!("{round}   {a} : {b}"),
                 0.,
                 -53.,
                 8.8,
@@ -1723,47 +1764,73 @@ fn result(draw: &mut Draw, sheet: Sheet, s: &Session, rows: &[Row], chosen: Opti
         let side = if seat == 0 { Side::Left } else { Side::Right };
         let at = if seat == 0 { X - 54. } else { X + 54. };
         let ink = if s.winner == Some(seat) { GOLD } else { CREAM };
-        draw.number(sheet, &s.score[seat].to_string(), at, -55., 3.15, ink, side);
+        let digits = s.display_score()[seat].to_string();
+        let scale = if digits.len() > 2 { 2.55 } else { 3.15 };
+        draw.number(sheet, &digits, at, -41. - 4.5 * scale, scale, ink, side);
     }
     draw.number(sheet, ":", X, -52., 2.6, DIM, Side::Middle);
-    if let Some(o) = &s.world.objective {
-        let label = if s.map == "treasure" {
-            "final_gems"
-        } else {
-            "final_bugs"
-        };
-        draw.text(sheet, &t[label], X, -6., 8., GOLD, Side::Middle);
-        for (i, side) in [(0, Side::Left), (1, Side::Right)] {
-            let x = if i == 0 { X - 90. } else { X + 90. };
-            draw.number(sheet, &o.score[i].to_string(), x, -10.5, 1., GOLD, side);
+    if let Some(d) = &s.world.duel {
+        let labels = [
+            (
+                "knockouts",
+                [
+                    d.score[0].saturating_sub(d.self_kills[1]),
+                    d.score[1].saturating_sub(d.self_kills[0]),
+                ],
+            ),
+            ("own_blast", d.self_kills),
+            ("best_run", d.best),
+        ];
+        let result = if d.overtime { "overtime" } else { "duel" };
+        draw.text(sheet, &t[result], X, -5., 8.8, GOLD, Side::Middle);
+        for (i, (key, values)) in labels.into_iter().enumerate() {
+            let y = 10. + i as f32 * 16.;
+            draw.text(
+                sheet,
+                &t[key],
+                X,
+                y,
+                draw.letters.fit(&t[key], 9., 126.),
+                IVORY,
+                Side::Middle,
+            );
+            for (seat, n) in values.into_iter().enumerate() {
+                let x = X + if seat == 0 { -84. } else { 84. };
+                draw.number(
+                    sheet,
+                    &n.to_string(),
+                    x,
+                    y - 5.5,
+                    1.25,
+                    ROLES[s.roles[seat] % 2],
+                    Side::Middle,
+                );
+            }
         }
-    }
-    type Field = fn(&Tally) -> u32;
-    let list: [(&str, Field); 6] = [
-        ("charges", |v| v.charges),
-        ("boxes", |v| v.boxes),
-        ("pickups", |v| v.pickups),
-        ("kicks", |v| v.kicks),
-        ("throws", |v| v.throws),
-        ("chain", |v| v.chain),
-    ];
-    for (i, (name, get)) in list.into_iter().enumerate() {
-        let y = if s.world.objective.is_some() {
-            4. + 9.5 * i as f32
-        } else {
-            -6. + 11. * i as f32
-        };
-        draw.text(sheet, &t[name], X, y, 7.5, IVORY, Side::Middle);
-        for (seat, side) in [(0, Side::Left), (1, Side::Right)] {
-            let x = if seat == 0 { X - 90. } else { X + 90. };
-            let n = s.tally.get(seat).map_or(0, get);
-            let other = s.tally.get(1 - seat).map_or(0, get);
-            let ink = if n > other {
-                ROLES[s.roles[seat] % 2]
-            } else {
-                CREAM
-            };
-            draw.number(sheet, &n.to_string(), x, y - 4.5, 1., ink, side);
+    } else {
+        type Field = fn(&Tally) -> u32;
+        let list: [(&str, Field); 6] = [
+            ("charges", |v| v.charges),
+            ("boxes", |v| v.boxes),
+            ("pickups", |v| v.pickups),
+            ("kicks", |v| v.kicks),
+            ("throws", |v| v.throws),
+            ("chain", |v| v.chain),
+        ];
+        for (i, (name, get)) in list.into_iter().enumerate() {
+            let y = -6. + 11. * i as f32;
+            draw.text(sheet, &t[name], X, y, 7.5, IVORY, Side::Middle);
+            for (seat, side) in [(0, Side::Left), (1, Side::Right)] {
+                let x = if seat == 0 { X - 90. } else { X + 90. };
+                let n = s.tally.get(seat).map_or(0, get);
+                let other = s.tally.get(1 - seat).map_or(0, get);
+                let ink = if n > other {
+                    ROLES[s.roles[seat] % 2]
+                } else {
+                    CREAM
+                };
+                draw.number(sheet, &n.to_string(), x, y - 4.5, 1., ink, side);
+            }
         }
     }
     for (i, &row) in rows.iter().enumerate() {
@@ -1898,7 +1965,7 @@ fn help(draw: &mut Draw, sheet: Sheet, s: &Session) {
         Side::Middle,
     );
     if guide {
-        return field_guide(draw, sheet, s);
+        return guide::page(draw, sheet, s);
     }
     if s.using_pad() {
         for (i, (x, action, button)) in [(-94., "move", "pad_stick"), (94., "bomb", "pad_shot")]
@@ -2000,52 +2067,6 @@ fn help(draw: &mut Draw, sheet: Sheet, s: &Session) {
         105.,
         draw.letters
             .fit(s.pad_hint("other", "pad_other"), 7.5, 370.),
-        IVORY,
-        Side::Middle,
-    );
-    draw.row(sheet, &t["back"], None, 0., 121., 90., true);
-}
-
-fn field_guide(draw: &mut Draw, sheet: Sheet, s: &Session) {
-    use bomber_core::paint::Tool;
-    let t = &s.language;
-    let cards = [
-        (Tool::Cheese, "guide_cheese"),
-        (Tool::Shutter, "guide_shutter"),
-        (Tool::Breeze, "guide_breeze"),
-        (Tool::Spike, "guide_spike"),
-    ];
-    for (i, (tool, key)) in cards.into_iter().enumerate() {
-        let x = if i % 2 == 0 { -93. } else { 93. };
-        let y = -101. + 91. * (i / 2) as f32;
-        let name = t["ed_tools"].split('|').nth(tool as usize).unwrap();
-        draw.board(sheet, Board::Note, x - 90., y, 180., 86.);
-        let image = draw.skin.brush(&mut draw.images, tool);
-        let size = draw.letters.fit(name, 11.5, 120.);
-        let left = x - (38. + size * draw.letters.width(name)) * 0.5;
-        draw.board(sheet, Board::Cap, left, y + 6., 32., 32.);
-        draw.picture(sheet, image, left + 1., y + 6., 30., 30.);
-        draw.text(sheet, name, left + 38., y + 21., size, GOLD, Side::Left);
-        let lines = t[key].split('|').take(3);
-        let height = lines.clone().count() as f32 * 11.;
-        for (j, line) in lines.enumerate() {
-            draw.text(
-                sheet,
-                line,
-                x,
-                y + 60. - height * 0.5 + (j as f32 + 0.5) * 11.,
-                draw.letters.fit(line, 8.5, 164.),
-                CREAM,
-                Side::Middle,
-            );
-        }
-    }
-    draw.text(
-        sheet,
-        &t["guide_site"],
-        0.,
-        94.,
-        draw.letters.fit(&t["guide_site"], 8.6, 365.),
         IVORY,
         Side::Middle,
     );

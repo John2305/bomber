@@ -168,32 +168,6 @@ fn pool() {
     f.orb([-2, 1, 1], [3; 3], 'I');
     f.orb([2, 1, -2], [2; 3], 'T');
     f.save("bathhouse_foam");
-}
-
-fn water() {
-    let mut f = Form::default();
-    f.block([-3, 0, -12], [3, 2, 12], 'm');
-    f.block([-2, 1, -12], [2, 3, 12], 'J');
-    f.block([-1, 2, -12], [1, 4, 12], 'K');
-    f.save("bathhouse_rill");
-    let mut f = Form::default();
-    for (z, h) in [(-10, 6), (-6, 9), (-2, 7), (2, 8), (6, 6), (10, 9)] {
-        let side = if z % 8 == -2 || z % 8 == 6 { -2 } else { 2 };
-        f.line([0, 1, z], [side, h, z + 1], 1.36, 'K');
-        f.orb([side, h, z + 1], [1, 1, 1], 'S');
-    }
-    f.save("bathhouse_spray");
-    let mut f = Form::default();
-    for (x, z, h) in [(-3, -9, 7), (3, 1, 9), (-3, 9, 5)] {
-        f.orb([x, h, z], [1, 2, 1], 'S');
-    }
-    f.save("bathhouse_drops");
-    let mut f = Form::default();
-    f.disk([0, 0, 0], 4, 3, 'm');
-    f.disk([0, 2, 0], 3, 6, 'z');
-    f.disk([0, 7, 0], 4, 2, 'y');
-    f.orb([0, 9, 0], [3; 3], 'K');
-    f.save("bathhouse_jet");
     let mut f = Form::default();
     for i in 0..10 {
         let p = |n: i32| [((n as f32 * 0.64).sin() * 2.).round() as i32, n, 0];
@@ -216,5 +190,4 @@ pub(super) fn build() {
     pail(4).crate_model("bathhouse_duck");
     boundaries();
     pool();
-    water();
 }

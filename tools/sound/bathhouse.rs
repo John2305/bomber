@@ -230,32 +230,6 @@ fn contacts(dir: &Path) {
         s.finish(level);
         wave(&dir.join(format!("{name}.wav")), 1, &s.data);
     };
-    let mut s = Sound::new(0.542, 341);
-    // Splash as the flame arrives. The hiss peaks just after the low impact.
-    splash(&mut s, 0.004, 0.176, 0.76);
-    s.air(0.038, 0.428, 1360., 6590., 0.052, 0.12, 1.43);
-    s.air(0.066, 0.34, 3710., 7420., 0.029, 0.117, 0.83);
-    s.air(0.08, 0.31, 760., 2830., 0.053, 0.111, 0.62);
-    drop(&mut s, 0.273, 1122., 0.43);
-    drop(&mut s, 0.316, 758., 0.39);
-    save("steam", &mut s, 0.68);
-    // A pollen puff on the curtain leaves a quieter spray, with two
-    // different trails of droplets to keep consecutive hits distinct.
-    for (i, name) in ["water_mist", "water_drop"].into_iter().enumerate() {
-        let mut s = Sound::new(0.514, 294 + i as u32);
-        splash(&mut s, 0.018, 0.138, 0.34);
-        s.air(0.033, 0.28, 1180., 4740., 0.053, 0.085, 0.89);
-        s.air(0.057, 0.26, 400., 1810., 0.062, 0.091, 0.84);
-        if i == 0 {
-            drop(&mut s, 0.194, 1261., 0.43);
-            drop(&mut s, 0.297, 830., 0.31);
-        } else {
-            drop(&mut s, 0.135, 741., 0.39);
-            drop(&mut s, 0.251, 1010., 0.31);
-            drop(&mut s, 0.312, 1610., 0.29);
-        }
-        save(name, &mut s, 0.61)
-    }
     let mut p = Sound::new(0.86, 619);
     p.shell(0.001, 132., 0.242, 0.86);
     for (j, f) in [183., 361., 232., 469., 277.].into_iter().enumerate() {

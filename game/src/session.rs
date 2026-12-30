@@ -181,12 +181,15 @@ impl Session {
             Replay::read(p, &mut settings)
                 .map_err(|e| {
                     report(&format!("{}: {e}", p.display()));
-                    error = Some("replay_error");
+                    error = Some(if e.to_string() == bomber_protocol::replay::OLD_MAP {
+                        "old_map"
+                    } else {
+                        "replay_error"
+                    });
                 })
                 .ok()
         });
         let mut s = Self::with(rules, language, discover(), seed);
-        s.error = error;
         s.store = Some("replays".into());
         s.settings = Settings::load(Path::new(SETTINGS));
         s.staged = true;
@@ -196,6 +199,7 @@ impl Session {
             s.input[1] = 1;
         }
         s.restore();
+        s.error = error;
         if let Some((record, rotation)) = replay {
             s.playback = true;
             s.random_map = false;
@@ -289,6 +293,17 @@ impl Session {
             host: None,
             clock: 0.,
         }
+    }
+    pub(crate) fn ticks_left(&self) -> u32 {
+        self.world.duel.map_or_else(
+            || self.world.rules.limit().saturating_sub(self.world.tick),
+            |d| d.left,
+        )
+    }
+    pub(crate) fn display_score(&self) -> [u32; 2] {
+        self.world
+            .duel
+            .map_or_else(|| [self.score[0], self.score[1]], |d| d.score)
     }
     /// Rounds of this match before the current one.
     pub fn round(&self) -> usize {
@@ -466,6 +481,7 @@ impl Session {
             self.error = Some("error");
             return;
         }
+        r.duel = now.duel;
         if now.wins != old.wins {
             r.wins = now.wins
         }
@@ -481,6 +497,7 @@ impl Session {
         if now.shrink != old.shrink {
             r.shrink = now.shrink
         }
+        r.apply_duel_settings();
         self.base = base;
         self.error = None;
         match self.phase {
@@ -514,9 +531,9 @@ impl Session {
         }
         self.chains
             .observe(&self.previous, &self.world, &mut self.tally);
-        // A knockout in an objective round is temporary. Keep the clock
+        // A knockout in a duel is temporary. Keep the clock
         // and the other player's input running at full speed.
-        if self.staged && self.decided.is_none() && self.world.objective.is_none() {
+        if self.staged && self.decided.is_none() && self.world.duel.is_none() {
             let mut hits = 0;
             let mut midpoint = Vec2::ZERO;
             for e in self
@@ -533,7 +550,20 @@ impl Session {
                 self.decided = Some(0.);
             }
         }
-        self.events.extend_from_slice(&self.world.events);
+        // A wet impact still counts in the simulation. Present only its
+        // splash, even when fast playback spans the change to a dry tile.
+        let events = &self.world.events;
+        self.events.extend(
+            events
+                .iter()
+                .filter(|e| {
+                    e.feature.as_deref() != Some("prism")
+                        || !events.iter().any(|other| {
+                            other.feature.as_deref() == Some("fizzle") && other.id == e.id
+                        })
+                })
+                .cloned(),
+        );
     }
     pub(crate) fn layouts(&self) -> [usize; 2] {
         let mut human = self

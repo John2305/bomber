@@ -23,9 +23,9 @@ impl Pilot<'_> {
         let waiting = s
             .bombs
             .iter()
-            .find(|b| b.owner == s.you && b.quick && b.state == "rest")
-            .map(|b| [b.x, b.y]);
-        let ready = press.or(waiting);
+            .find(|b| b.owner == s.you && b.quick && b.state == "rest");
+        let ready = press.or_else(|| waiting.map(|b| [b.x, b.y]));
+        let due = waiting.map_or(r.act_delay + r.quick_fuse, |b| b.fuse);
         for lane in 0..2 {
             let foot = along.offset(start, lane * 2);
             let spot = across.offset(foot, 1);
@@ -42,7 +42,7 @@ impl Pilot<'_> {
                     r.map.features.exit(p, across) != across
                         || (p != end && r.map.features.line(p, across))
                 })
-                || !reach(s, r, end, me.fire).contains(&target)
+                || !reach(s, r, end, me.fire, due).contains(&target)
             {
                 return None;
             }

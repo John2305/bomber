@@ -32,7 +32,9 @@ impl Features {
                 || a == Dir::Stay
                 || b == Dir::Stay
                 || a.axis() == b.axis()
-                || g.ends.iter().any(|d| tile(d.offset(g.at, 1)) != Some(b'_'))
+                || g.ends.iter().any(|d| {
+                    tile(d.offset(g.at, 1)) != Some(b'_') && !self.prism(d.offset(g.at, 1))
+                })
                 || self.grooves[..i].iter().any(|other| other.at == g.at)
                 || !self.grooves.iter().any(|other| {
                     other.at == [w - 1 - x, h - 1 - y]
@@ -53,7 +55,7 @@ impl Features {
                     }
                     seen.push((p, d));
                     p = d.offset(p, 1);
-                    if tile(p).is_none_or(|c| Tile::fixed(c).is_some() && !self.spike(p)) {
+                    if tile(p).is_none_or(|c| Tile::fixed(c).is_some()) {
                         break;
                     }
                     d = self.exit(p, d);

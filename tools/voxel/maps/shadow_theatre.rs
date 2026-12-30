@@ -1,6 +1,6 @@
 //! Lacquered cases, brass-rimmed stage drums and a moonlit puppet show.
 use super::Form;
-use std::f32::consts::{FRAC_PI_2, TAU};
+use std::f32::consts::TAU;
 
 fn floor(i: usize) -> Form {
     let mut f = Form::default();
@@ -211,60 +211,6 @@ fn play(hare: bool) -> Form {
     f
 }
 
-fn screen() {
-    let mut f = Form::default();
-    f.round([0, 0, -2], [24, 2, 2], 0.8, 'z');
-    f.block([0, 1, -1], [24, 2, 1], 'y');
-    f.save("shadow_theatre_rail");
-    let mut f = Form::default();
-    f.disk([0, 0, 0], 4, 3, 'r');
-    f.disk([0, 3, 0], 3, 12, 'z');
-    f.orb([0, 16, 0], [4; 3], 'y');
-    f.orb([0, 18, 0], [2; 3], 'W');
-    f.save("shadow_theatre_pin");
-    let mut f = Form::default();
-    for y in [2, 12] {
-        f.round([1, y, -2], [24, y + 3, 3], 1.4, 'a');
-        f.block([2, y + 2, -1], [23, y + 3, 2], 'X');
-    }
-    for x in [3, 13, 23] {
-        f.round([x - 1, 3, -1], [x + 1, 14, 2], 0.8, 'y');
-    }
-    for x in [8, 18] {
-        for s in [-1, 1] {
-            f.line([x, 4, 0], [x + s * 5, 8, 0], 1.23, 'd');
-            f.line([x, 12, 0], [x + s * 5, 8, 0], 1.23, 'd');
-        }
-    }
-    f.orb([23, 14, 0], [2, 3, 2], 'K');
-    f.save("shadow_theatre_shutter");
-    for (i, side) in [1, -1].into_iter().enumerate() {
-        let mut f = Form::default();
-        let p = |n: i32, y: i32| {
-            let (s, c) = (n as f32 * FRAC_PI_2 / 16.).sin_cos();
-            [
-                (c * 19.5).round() as i32,
-                y,
-                (s * 19.5).round() as i32 * side,
-            ]
-        };
-        for (y, width, color) in [(1, 2.25, 'n'), (3, 1.33, 'K')] {
-            for n in [2, 5, 8, 11] {
-                f.line(p(n, y), p(n + 1, y), width, color);
-            }
-            f.line([2, y, 19 * side], [8, y, 15 * side], width, color);
-            f.line([2, y, 19 * side], [8, y, 23 * side], width, color);
-        }
-        f.save(&format!("shadow_theatre_arc{i}"));
-    }
-    let mut f = Form::default();
-    f.orb([0; 3], [2; 3], 'W');
-    f.save("shadow_theatre_glint");
-    let mut f = Form::default();
-    f.orb([0; 3], [1; 3], 'd');
-    f.save("shadow_theatre_dust");
-}
-
 pub(super) fn build() {
     for i in 0..3 {
         floor(i).save(&format!("shadow_theatre_floor{i}"));
@@ -275,7 +221,9 @@ pub(super) fn build() {
     }
     lantern().crate_model("shadow_theatre_lantern");
     border();
-    screen();
+    let mut dust = Form::default();
+    dust.orb([0; 3], [1; 3], 'd');
+    dust.save("shadow_theatre_dust");
     play(true).save("shadow_theatre_hare");
     play(false).save("shadow_theatre_crane");
 }

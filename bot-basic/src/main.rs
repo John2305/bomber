@@ -8,12 +8,11 @@ use bomber_protocol::{Act, FromHost, State};
 use serde_json::json;
 use std::io::{self, BufRead, Write};
 
+mod duel;
 mod forecast;
 mod grooves;
 mod kites;
-mod objective;
 mod route;
-mod sorting;
 mod switches;
 use forecast::{Charge, Forecast, reach, slide, tile};
 use route::{Goal, Route, SCALE};
@@ -113,8 +112,11 @@ impl Pilot<'_> {
             .collect()
     }
 
-    fn choose(&self) -> Choice {
+    fn choose(&self, break_standoff: bool) -> Choice {
         let (s, r) = (self.s, self.r);
+        if r.duel && !s.players[s.you].alive {
+            return Choice::default();
+        }
         if !r.map.features.lines.is_empty()
             && let Some(order) = self.kite_opening()
         {
@@ -125,13 +127,8 @@ impl Pilot<'_> {
         {
             return order;
         }
-        if !r.map.features.sorting.is_empty()
-            && let Some(order) = self.sorting_opening()
-        {
-            return order;
-        }
         let me = &s.players[s.you];
-        let enemies: Vec<Point> = s
+        let mut enemies: Vec<Point> = s
             .players
             .iter()
             .filter(|p| p.alive && r.teams[p.seat] != r.teams[s.you])
@@ -150,11 +147,6 @@ impl Pilot<'_> {
         if let Some(i) = order.iter().position(|&d| d == self.last) {
             order.rotate_left(i)
         }
-        if let Some(objective) = &s.objective
-            && matches!(r.map_id(), "treasure" | "sweep")
-        {
-            return self.play_objective(objective, pos, press, order);
-        }
         let delay = r.act_delay;
         let fuse = if me.quick_left > 0 {
             r.quick_fuse
@@ -168,11 +160,22 @@ impl Pilot<'_> {
             time,
             quick: me.quick_left > 0,
         };
+        let aim = self.intercept(here);
+        enemies.extend(aim);
+        let pursuit = self.pursue(here, aim.or(nearest), fuse);
+        let shield = s.duel.as_ref().map_or(0, |duel| duel.shield[s.you]);
+        let shield = if press.is_some() { 0 } else { shield };
         let mut charges = self.charges();
         if let Some(at) = press {
             charges.push(mine(at, delay + fuse))
         }
-        let free = if nearest.is_some() && !self.blast_near_gust() {
+        let features = &r.map.features;
+        let tricky_wind = self.blast_near_gust();
+        let wind_play = !features.lines.is_empty() || !features.prisms.is_empty();
+        let free = if (nearest.is_some() || pursuit.is_some())
+            && pursuit.as_ref().is_none_or(|p| p.can_score)
+            && (!tricky_wind || wind_play)
+        {
             me.bombs_free - i32::from(press.is_some())
         } else {
             0
@@ -181,13 +184,22 @@ impl Pilot<'_> {
 
         // What each cell is worth: closeness to the opponent, a pickup, or a
         // good place for the next charge.
-        let targets = |at: Point| {
-            let cells = reach(s, r, at, me.fire);
+        let targets = |c: &Charge| {
+            let (at, time) = switches::target(s, r, c);
+            // Near a dangerous gust, reserve placements for a deliberate
+            // shot across a string or an early impact against a prism.
+            if tricky_wind && time == c.time {
+                let wind = s.features.as_ref().and_then(|f| f.breeze);
+                if at == c.at || !wind.is_some_and(|w| features.line(c.at, w.dir)) {
+                    return (0, false);
+                }
+            }
+            let cells = reach(s, r, at, me.fire, time);
             let boxes = cells
                 .iter()
                 .filter(|&&p| b"+E".contains(&tile(s, p)))
                 .count() as i32;
-            (boxes, cells.iter().any(|p| enemies.contains(p)))
+            (boxes, self.shot_at(&cells, &enemies, time))
         };
         // Opponents may drop a charge at any moment, where they are or one cell on.
         let mut threats = vec![];
@@ -255,15 +267,19 @@ impl Pilot<'_> {
         let goals: Vec<Goal> = (0..r.width * r.height)
             .map(|i| {
                 let p = [i % r.width, i / r.width];
-                let mut basic = -distance(p, enemy).max(CLOSE);
+                let mut basic = pursuit.as_ref().map_or_else(
+                    || -distance(p, enemy).max(CLOSE),
+                    |duel| -duel.cost[i as usize],
+                );
                 if s.items.iter().any(|v| [v.x, v.y] == p) {
                     basic += PICKUP
                 }
-                let (boxes, shot) = targets(p);
+                let when = delay + (distance(here, p) * r.unit / me.speed) as u32;
+                let (boxes, shot) = targets(&mine(p, when + fuse));
                 let useful = near.contains(&p) && free > 0 && !taken(p) && (shot || boxes > 0);
                 let bonus = match shot {
                     _ if !useful || !escapable(p) => 0,
-                    true => SHOT,
+                    true => pursuit.as_ref().map_or(SHOT, |duel| duel.shot),
                     false => BOXES + PER_BOX * boxes.min(3),
                 };
                 Goal {
@@ -276,8 +292,8 @@ impl Pilot<'_> {
             })
             .collect();
         // Best move given a set of charges. None means certain death.
-        let plan = |charges: &[Charge], time: u32, goals: &[Goal], margin: u32| {
-            let board = Forecast::new(s, r, charges, margin);
+        let plan = |charges: &[Charge], time: u32, goals: &[Goal], margin: u32, guard: u32| {
+            let board = Forecast::new(s, r, charges, margin).shielded(guard);
             Route::new(&board, r, me.speed, order).choose(pos, time, goals)
         };
         let with = |extra: Charge| {
@@ -286,14 +302,24 @@ impl Pilot<'_> {
             let safe = threats.iter().all(|t| {
                 let mut worse = all.clone();
                 worse.push(t.clone());
-                plan(&worse, delay, &goals, CAREFUL).is_some()
+                plan(&worse, delay, &goals, CAREFUL, 0).is_some()
             });
-            plan(&all, delay, &goals, CAREFUL).filter(|_| safe)
+            plan(&all, delay, &goals, CAREFUL, 0).filter(|_| safe)
         };
         // In a tight spot any chance is better than none.
-        let walk = plan(&guarded, delay, &goals, CAREFUL)
-            .or_else(|| plan(&charges, delay, &goals, CAREFUL))
-            .or_else(|| plan(&charges, delay, &goals, 0));
+        let walk = plan(&guarded, delay, &goals, CAREFUL, shield)
+            .or_else(|| plan(&charges, delay, &goals, CAREFUL, shield))
+            .or_else(|| plan(&charges, delay, &goals, 0, shield));
+        // A kick, throw or placement gives up protection before damage is
+        // checked. Finish crossing live fire without spending the shield.
+        if shield > delay
+            && !Forecast::new(s, r, &charges, CAREFUL).safe(here, delay, delay + r.decide_every)
+        {
+            return Choice {
+                dir: walk.map_or(Dir::Stay, |w| w.0),
+                bomb: false,
+            };
+        }
 
         // Kick a charge at an opponent, or away when there is no other way out.
         let centered = pos == center(here, r.unit);
@@ -310,27 +336,37 @@ impl Pilot<'_> {
             if end == next && time == s.bombs[k].fuse || s.bombs[k].fuse <= delay {
                 continue;
             }
-            let hits = reach(s, r, end, s.bombs[k].fire);
+            let mut moved = charges.clone();
+            (moved[k].at, moved[k].time) = (end, time);
+            let (aim, due) = switches::target(s, r, &moved[k]);
+            let hits = reach(s, r, aim, s.bombs[k].fire, due);
+            let doused = forecast::wet(s, r, aim, due);
             let useful = if s.bombs[k].quick {
-                time < s.bombs[k].fuse
-                    && switches::spike(s, d.offset(end, 1))
+                due < s.bombs[k].fuse
+                    && !features.prisms.is_empty()
                     && hits.iter().any(|&p| b"+E".contains(&tile(s, p)))
             } else {
-                if time < s.bombs[k].fuse
-                    && !r.map.features.spikes.is_empty()
-                    && time <= delay + r.decide_every
+                if due < s.bombs[k].fuse
+                    && !features.prisms.is_empty()
+                    && due <= delay + r.decide_every
                     && hits.contains(&here)
                 {
                     continue;
                 }
-                enemies.iter().any(|p| hits.contains(p))
+                self.shot_at(&hits, &enemies, due)
+                    || doused
+                        && !Forecast::new(s, r, &charges, 0).safe(here, delay, s.bombs[k].fuse)
             };
             if walk.is_some() && !useful {
                 continue;
             }
-            let mut moved = charges.clone();
-            (moved[k].at, moved[k].time) = (end, time);
-            if walk.is_none() || plan(&moved, delay + r.decide_every, &goals, CAREFUL).is_some() {
+            if (!features.prisms.is_empty() || features.spray.is_some() || r.duel)
+                && !Forecast::new(s, r, &moved, 0).safe(here, delay, delay + r.decide_every)
+            {
+                continue;
+            }
+            if walk.is_none() || plan(&moved, delay + r.decide_every, &goals, CAREFUL, 0).is_some()
+            {
                 return Choice {
                     dir: d,
                     bomb: false,
@@ -338,34 +374,27 @@ impl Pilot<'_> {
             }
         }
 
-        let (boxes, shot) = targets(here);
+        let (boxes, shot) = targets(&mine(here, delay + fuse));
         let settled = walk.is_some_and(|w| w.0 == Dir::Stay);
-        if !r.map.features.spikes.is_empty()
-            && !shot
-            && !waiting
-            && nearest.is_some()
-            && (boxes == 0 || free == 0)
-            && let Some(dir) = self.push_toward(here, enemy, &guarded)
-        {
-            return Choice { dir, bomb: false };
-        }
         if free > 0 && walk.is_some() && !waiting {
             // Over a pillar the blast cannot come back. Lean first, then press.
             for d in order {
                 let land = d.offset(here, r.stride);
                 if !centered
                     || tile(s, d.offset(here, 1)) != b'#'
-                    || switches::spike(s, d.offset(here, 1))
+                    || features.prism(d.offset(here, 1))
                     || tile(s, land) != b'.'
                     || taken(land)
                 {
                     continue;
                 }
-                let (far, hit) = targets(land);
+                let mut thrown = mine(land, delay + fuse);
+                thrown.ground = delay + r.throw + 1;
+                let (far, hit) = targets(&thrown);
                 if !(hit || settled && far > boxes) {
                     continue;
                 }
-                if with(mine(land, delay + fuse)).is_some_and(|w| w.0 == Dir::Stay || hit) {
+                if with(thrown).is_some_and(|w| w.0 == Dir::Stay || hit) {
                     return Choice {
                         dir: d,
                         bomb: me.pushing == Some(d),
@@ -380,7 +409,7 @@ impl Pilot<'_> {
             if !taken(here)
                 && !lit
                 && !clash
-                && (shot || boxes > 0 && (settled || me.quick_left > 0))
+                && (shot || break_standoff || boxes > 0 && (settled || me.quick_left > 0))
             {
                 // Only with a way out.
                 if let Some((dir, _)) = with(mine(here, delay + fuse)) {
@@ -393,7 +422,7 @@ impl Pilot<'_> {
             let mut others = goals.clone();
             let own = &mut others[(here[1] * r.width + here[0]) as usize];
             own.calm = own.hasty;
-            plan(&guarded, delay, &others, CAREFUL).or(walk)
+            plan(&guarded, delay, &others, CAREFUL, shield).or(walk)
         } else {
             walk
         };
@@ -407,7 +436,7 @@ impl Pilot<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bomber_core::{Edge, FallingEgg, Groove, Screen, World};
+    use bomber_core::{Edge, FallingEgg, Groove, World};
 
     fn opening<'a>(r: &'a Rules, s: &'a State) -> Pilot<'a> {
         Pilot {
@@ -471,11 +500,17 @@ mod tests {
                     len: 1,
                 });
                 assert!(opening(&blocked, &s).bank_opening().is_none());
-                let mut curtain = blocked.map.features.lines[seat];
-                curtain.at[0] += if seat == 0 { 1 } else { -1 };
-                blocked.map.features.curtains.push(curtain);
+                let jet = [4, 0];
+                let mirror = |[x, y]: Point| [width - 1 - x, height - 1 - y];
+                let other = [4, 1];
+                let mut spray = bomber_core::Spray::new(vec![
+                    vec![jet, mirror(jet)],
+                    vec![other, mirror(other)],
+                ]);
+                spray.dry = r.act_delay + r.quick_fuse;
+                blocked.map.features.spray = Some(spray);
                 assert!(opening(&blocked, &s).kite_opening().is_none());
-                blocked.map.features.curtains.clear();
+                blocked.map.features.spray = None;
                 blocked.map.features.grooves[seat].at[1] = r.spawns[seat][1];
                 assert!(opening(&blocked, &s).kite_opening().is_none());
             }
@@ -483,27 +518,53 @@ mod tests {
     }
 
     #[test]
-    fn sorting_needs_a_reachable_capacity_box_in_the_current_screen_pose() {
+    fn kick_into_a_wet_cell_when_the_line_will_hold_it_there() {
         let mut r = Rules::default();
-        r.map.id = "example".into();
-        r.map.features.sorting.push([2, 1]);
-        r.map.features.screens.push(Screen {
-            pillar: [1, 1],
-            at: [0, 0],
-            dir: Dir::Down,
-            left: 0,
-        });
-        let mut s = State::read(&World::new(r.clone(), 37, 0), 0, vec![], vec![]);
-        s.players[0].bombs = 1;
-        s.players[0].fire = 2;
+        let mut s = State::read(&World::new(r.clone(), 71, 0), 0, vec![], vec![]);
         s.grid = vec![".".repeat(r.width as usize); r.height as usize];
-        s.grid[2].replace_range(..1, "E");
-        r.map.layout[2].replace_range(..1, "G");
-        assert!(opening(&r, &s).sorting_opening().is_none());
-        s.features.as_mut().unwrap().screens[0].dir = Dir::Right;
-        assert!(opening(&r, &s).sorting_opening().is_some());
-        r.map.layout[2].replace_range(..1, ".");
-        assert!(opening(&r, &s).sorting_opening().is_none());
+        [s.players[0].px, s.players[0].py] = center([2, 2], r.unit);
+        let spray = bomber_core::Spray::new(vec![vec![[4, 2], [8, 8]], vec![[4, 3], [8, 7]]]);
+        s.tick = spray.dry;
+        r.map.features.spray = Some(spray);
+        r.map.features.lines.push(Edge {
+            at: [4, 2],
+            dir: Dir::Right,
+            len: 1,
+        });
+        let [px, py] = center([3, 2], r.unit);
+        s.bombs.push(bomber_protocol::BombView {
+            id: 1,
+            x: 3,
+            y: 2,
+            px,
+            py,
+            owner: 1,
+            fire: 2,
+            fuse: r.act_delay + 40,
+            quick: false,
+            state: "rest".into(),
+            dir: None,
+            land: None,
+        });
+        let choice = opening(&r, &s).choose(false);
+        assert_eq!(choice.dir, Dir::Right);
+        assert!(!choice.bomb);
+    }
+
+    #[test]
+    fn lean_and_throw_over_a_plain_pillar_but_never_over_a_prism() {
+        let mut r = Rules::default();
+        let mut s = State::read(&World::new(r.clone(), 31, 0), 0, vec![], vec![]);
+        s.grid = vec![".".repeat(r.width as usize); r.height as usize];
+        s.grid[2].replace_range(3..4, "#");
+        [s.players[0].px, s.players[0].py] = center([2, 2], r.unit);
+        [s.players[1].px, s.players[1].py] = center([2 + r.stride, 2], r.unit);
+        s.players[0].pushing = Some(Dir::Right);
+        s.players[0].quick_left = 0;
+        s.players[1].bombs_free = 0;
+        assert!(opening(&r, &s).choose(false).bomb);
+        r.map.features.prisms.push([3, 2]);
+        assert!(!opening(&r, &s).choose(false).bomb);
     }
 
     #[test]
@@ -524,7 +585,7 @@ mod tests {
                 last: Dir::Stay,
                 bold: false,
             }
-            .choose()
+            .choose(false)
         };
         assert_eq!(decide(&s).dir, Dir::Down);
         s.flames.push(bomber_protocol::Fire {
@@ -574,6 +635,7 @@ fn main() -> io::Result<()> {
     // Two careful players can wait for each other forever. After a while one of
     // them gets bold. The seats take turns at that.
     let (mut idle, mut bold_until) = (0, 0);
+    let mut watch = None;
     let mut out = io::stdout().lock();
     for line in io::stdin().lock().lines() {
         let msg: FromHost = serde_json::from_str(&line?)?;
@@ -584,10 +646,15 @@ fn main() -> io::Result<()> {
             }
             FromHost::Round {} => {
                 sent.clear();
+                watch = None;
                 (idle, bold_until) = (0, 0);
                 continue;
             }
             FromHost::State(s) => {
+                if rules.duel && !s.players[s.you].alive {
+                    sent.clear();
+                    (idle, bold_until) = (0, 0);
+                }
                 let quiet = s.bombs.is_empty() && sent.last().is_some_and(|v| v.1 == Dir::Stay);
                 idle = if quiet { idle + 1 } else { 0 };
                 let turn = s.tick / rules.tick_rate + s.you as u32;
@@ -603,7 +670,7 @@ fn main() -> io::Result<()> {
                     last: sent.last().map_or(Dir::Stay, |v| v.1),
                     bold: s.tick < bold_until,
                 };
-                let choice = pilot.guard_contact(pilot.choose());
+                let choice = pilot.guard_contact(pilot.choose(pilot.standoff(&mut watch)));
                 sent.push((s.tick + rules.act_delay, choice.dir));
                 let act = Act {
                     tick: s.tick,

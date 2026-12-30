@@ -57,6 +57,7 @@ pub enum Reply {
 enum Notice {
     Saved(String),
     Loaded(String),
+    Migrated,
     Missing,
     Io,
     Conflict(Vec<Point>),
@@ -85,6 +86,7 @@ pub struct Editor {
     at: Point,
     brush: usize,
     turn: u8,
+    spray_group: u8,
     undo: VecDeque<Blueprint>,
     redo: Vec<Blueprint>,
     problems: Vec<Issue>,
@@ -101,6 +103,7 @@ impl Default for Editor {
             at: [2, 2],
             brush: Tool::Crate as usize,
             turn: 0,
+            spray_group: 0,
             undo: VecDeque::new(),
             redo: Vec::new(),
             problems: Vec::new(),
@@ -113,12 +116,31 @@ impl Default for Editor {
 }
 
 impl Editor {
+    fn group_count(&self) -> u8 {
+        self.board
+            .features
+            .spray
+            .as_ref()
+            .map_or(0, |s| s.groups.len() as u8)
+    }
+    fn group_choices(&self) -> u8 {
+        (self.group_count() + 1).min(3)
+    }
+    fn brush_setting(&self, tool: Tool) -> u8 {
+        if tool == Tool::Spray {
+            self.spray_group
+        } else {
+            self.turn
+        }
+    }
     fn playtest(&self, base: &Rules) -> Result<Rules, String> {
+        workshop::check_pair(&self.board)?;
         let mut r = base.clone();
         r.apply_blueprint("custom_preview", &self.board)?;
         Ok(r)
     }
     fn check(&mut self, base: &Rules) {
+        self.spray_group = self.spray_group.min(self.group_choices() - 1);
         self.problems = access::issues(&self.board.layout, &self.board.features);
         self.invalid = !self.problems.is_empty() || self.playtest(base).is_err();
         let [w, h] = self.board.size();
@@ -139,7 +161,7 @@ impl Editor {
     }
     fn stamp(&mut self, tool: Tool, base: &Rules) -> Reply {
         let mut next = self.board.clone();
-        match paint::paint(&mut next, tool, self.at, self.turn) {
+        match paint::paint(&mut next, tool, self.at, self.brush_setting(tool)) {
             Ok(()) => self.replace(next, base),
             Err(mut cells) => {
                 if !cells.contains(&self.at) {
@@ -169,10 +191,14 @@ impl Editor {
             Load | Paint | Test => {
                 let id = picker.ids[picker.selected].clone();
                 self.picker = None;
-                return match workshop::load(&id) {
-                    Ok(board) => {
+                return match workshop::load_with_notice(&id) {
+                    Ok((board, migrated)) => {
                         self.replace(board, base);
-                        self.notice = Some(Notice::Loaded(id));
+                        self.notice = Some(if migrated {
+                            Notice::Migrated
+                        } else {
+                            Notice::Loaded(id)
+                        });
                         Reply::Loaded
                     }
                     Err(_) => {
@@ -201,6 +227,9 @@ impl Editor {
             }
             Paint => return self.stamp(TOOLS[self.brush], base),
             Erase => return self.stamp(Tool::Erase, base),
+            Turn if TOOLS[self.brush] == Tool::Spray => {
+                self.spray_group = (self.spray_group + 1) % self.group_choices();
+            }
             Turn => self.turn = (self.turn + 1) % 4,
             Prev => self.brush = (self.brush + TOOLS.len() - 1) % TOOLS.len(),
             Next => self.brush = (self.brush + 1) % TOOLS.len(),
@@ -229,7 +258,7 @@ impl Editor {
                 return Reply::Changed;
             }
             Load => {
-                let mut ids = workshop::installed();
+                let mut ids = workshop::editable();
                 if ids.is_empty() {
                     self.notice = Some(Notice::Missing);
                     return Reply::Error;
@@ -318,6 +347,15 @@ impl Editor {
         for i in 0..TOOLS.len() {
             if geometry::tool(i).inside(p) {
                 self.brush = i;
+                self.notice = None;
+                self.revision = self.revision.wrapping_add(1);
+                return Reply::Moved;
+            }
+        }
+        for i in 0..self.group_choices() {
+            if geometry::group(i).inside(p) {
+                self.brush = Tool::Spray as usize;
+                self.spray_group = i;
                 self.notice = None;
                 self.revision = self.revision.wrapping_add(1);
                 return Reply::Moved;

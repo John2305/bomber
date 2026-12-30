@@ -22,7 +22,7 @@ Three seconds before impact, a marker shows the landing cell. Select it in the f
 
 The egg cracks after charges land and before pickup collection. A player on the target immediately collects the upgrade. If both are there, both collect it. The egg cannot hurt or displace a player or move a charge. An existing flame fries it. A now-solid cell wastes it. A charge parked there after the warning can sit over the upgrade and burn it when it explodes.
 
-At impact, choose uniformly among capacity, range and speed upgrades that at least one player can still use. If both players reach every cap, deliveries stop. A death or the end of the round cancels pending deliveries.
+At impact, choose uniformly among capacity, range and speed upgrades that at least one player can still use. If both players reach every cap, deliveries stop. A classic knockout or the end of a round cancels pending deliveries. In a duel a pending delivery still lands while a player is down. New targets require both players on the board.
 
 ## Movement and turning
 
@@ -46,28 +46,21 @@ One press requests one charge in the current cell, before movement. A failed req
 
 **Throwing.** Press while pushing against a pillar to throw over it. A press while still squaring up waits for the center, and other directions have no effect for those few ticks. If the throw is impossible at the press or at the center, the charge is dropped at the feet. The request ends when the player leaves the pillar or when the buffer runs out, so a running player never throws. The first flight travels two cells in 24 ticks. A charge occupying the landing cell forces another two-cell hop in 18 ticks. The landing cell is checked again upon arrival, including simultaneous arrivals. A charge that can neither land nor hop on explodes there. Flight ignores occupancy and fire en route. The fuse keeps running, and an expired airborne charge explodes upon landing. Landing on fire detonates immediately. A player under the landing can leave.
 
-**Grooves.** A sliding charge entering a groove through one of its marked sides exits through the other. The turn happens at the exact center and retains the unused movement for that tick. A closed exit stops the charge at the center. A kick from rest in the groove tests the same exit. Charges arriving from unmarked sides continue straight. A throw can land and stay in the groove. Walking and flames ignore it.
+**Grooves.** A sliding charge entering a groove through one of its marked sides exits through the other. The turn happens at the exact center and retains the unused movement for that tick. A closed exit stops the charge at the center. A kick from rest in the groove tests the same exit. Charges arriving from unmarked sides continue straight. A throw can land and stay in the groove. A gust can also leave a resting charge there. Kick from one marked side to send it out through the other. Walking and flames ignore it.
 
-**Water curtains.** Stop a blast just before it crosses the curtain, from either side. This also protects boxes, pickups and other charges across the gap. An arm running along the water keeps its full range. Players and sliding or airborne charges cross freely.
+**Prisms.** A prism occupies a pillar cell and has a point on every face. Walking into it is harmless. It stays fixed and cannot support throws. A rolling charge that reaches a point explodes in the adjacent cell. Kicking a charge already against the point triggers it in place. A cord across the outgoing edge stops a roll before it strikes the prism. Other faces stay live. If the cell where the impact happens is under active spray, the charge fizzles there.
 
-**Type tracks.** Each track is a row or column of ordinary boxes. After a box burns away, its cell opens as usual. A gold line marks the cleared route. The normal slide, kick, throw and fire rules still apply. A red `!` takes precedence over a harmless `+` when the two fires overlap.
+**Spray.** Jets start with four dry seconds. A warning marks the next group one and a half seconds before the water arrives. That group stays wet for six seconds, with a one-second fade at the end. A four-second dry gap follows before the next group starts. Groups cycle in order. Marked cells stay clear of boxes, upgrades and falling eggs.
 
-**Hinged panels.** Each screen blocks a single gap in both directions. Players, kicks and throws pass through. A blocked ray, even from a quick charge, starts the preview. The screen stays in place through the last hot tick of every ray that reached it. Simultaneous or overlapping contacts produce just one quarter turn when that interval ends. The first tick after the turn uses the new gap.
+An active jet removes existing fire on its cell. Incoming rays stop just short. A charge whose fuse expires there makes no fire and frees its owner's slot. Kicks, throws, wind and walking work normally. Fuses continue counting down. Once the cell dries, a surviving charge can explode normally and previously blocked fire stays out.
 
 **Water.** A water cell behaves like the outside wall. It stops walking, kicks and flames at the last dry cell. A player cannot lean against it to throw. If a throw over a post would land in the water, the usual failed throw rule applies. A later bounce must also have a dry landing. Thorns, hidden loot and falling eggs skip water. Passing a boat has no effect.
 
 **Kite lines.** A rolling charge stops at the center of the cell before the cord, in either direction. A charge resting there cannot be kicked across that edge. It can still be kicked along the line or away from it. Walking, blasts and airborne travel including bounces ignore the cord. A catch neither lights a fuse nor changes its duration.
 
-**Wet roofs.** Both sizes of `rooftops` have two clear lanes. A chimney is a normal pillar. Puddles and spray are visual effects. Movement speed, blast range, fuse length and throwing distance stay the same on wet and dry cells. The ordinary default board remains the 13 by 11 jungle.
+**Wind.** A one-second warning precedes each gust. Every eight seconds a gust moves players and grounded charges one cell in the indicated direction. The dials then reverse. A contiguous line moves together if there is room at the front. Airborne charges follow their flights. Wind can carry a charge across a cord. Blowing a charge into fire or against a prism detonates it immediately, subject to spray at the detonation cell.
 
-**Mosaic.** A [seeded drawing](maps.md#mosaic-workshop) can mix a sorting lane, a bend, a curtain, type tracks, a hinged panel, a kite cord and the four mechanisms below. Terrain and stamps have half-turn symmetry. Wind is a single current across the board. The drawing fixes the crate positions before the round. Pickup shuffles and the delivery clock still use the gameplay seed. Walking crosses every seam. A roll chooses its direction in the current groove before checking the outgoing edge for a cord. Fire tests both curtains and the current positions of the panels.
-
-### Workshop mechanisms
-
-- **Cheese.** A solid yellow crate stops feet and rolling charges. A flame breaks it and continues with its remaining range. Other flames can still pass through while the crate burns.
-- **One-sided crate.** The arrow points at the only side that admits fire. A flame from that side breaks the crate and stops there. A flame from any other side stops short. Simultaneous rays see the same intact crate.
-- **Sea breeze.** Every eight seconds a gust moves players and grounded charges one cell in the indicated direction. A warning sounds one second ahead. The dials then reverse for the next gust. A contiguous line moves together if there is room at the front. A thrown charge follows its flight. A charge blown into fire explodes immediately.
-- **Movable spikes.** Hold a direction against the post for 24 ticks once centered. Releasing resets the timer. The post needs a free landing cell clear of other mechanisms, pickups, flames and pending deliveries. Simultaneous claims on the same destination cancel. A spiked post cannot support a throw. A rolling charge explodes in the last cell before the spikes on contact, even on the initial kick. A cord on the outgoing edge catches the roll first.
+**Layouts.** Type tracks are straight runs of ordinary boxes. A cleared track follows normal walking and blast rules. Both rooftop sizes have two clear lanes and ordinary chimney pillars. A [seeded drawing](maps.md#mosaic-workshop) fixes the crate positions before the round. The gameplay seed still selects pickups and deliveries.
 
 ## Fire and round resolution
 
@@ -77,24 +70,20 @@ In a classic round, a death stops new placements. Untriggered charges disappear,
 
 Optional shrinking is off by default and requires a finite clock. With 60, 45, 30 and 15 seconds left, each successive ring grows clockwise from the upper left and lower right. Each pair takes 16 ticks. Pillars are skipped. A warning appears up to 60 ticks before growth. Growth kills occupants and removes boxes, pickups and grounded charges. The last open region is five by three. Each axis stops closing when it reaches that size. Extra columns or rows keep closing at the same cadence during the final wave.
 
-Each tick applies growth, placement or throwing, movement and kicks, wind, spike pushes, sliding and landing, falling eggs, pickup collection, fuses and explosions, deaths, cooling, then victory. For event details see [the display interface](display.md). The display forecast assumes no more inputs and ignores concealed drops.
+Each tick applies growth, spray changes, returns, placement or throwing, movement and kicks, wind, slides and landings, falling eggs, pickups, fuses and explosions, deaths, duel scoring, cooling and victory. The display forecast assumes no more inputs and ignores concealed drops. See [display events](display.md).
 
-## Objective rounds
+## Duel
 
-The [two dedicated boards](maps.md#objective-boards) have a three-minute clock, fixed boundaries and no falling eggs. A knockout leaves charges in play. The player keeps upgrades and returns after three seconds, at the starting corner or the nearest vacant floor clear of fire and charges. A ring marks 1.5 seconds of protection. Forfeits still end play immediately.
+A duel lasts one round on any map. Choose two, three or five minutes. The default is three. Shrinking stays off and the falling egg setting carries over. Dense maps have a limit of 60 boxes in opposite pairs, plus any center egg. Fixed drawings, guaranteed boxes and the full upgrade supply take precedence over that limit.
 
-### Treasure
+Every knockout awards the opponent one point, including self-inflicted deaths. A simultaneous trade gives one to each side. The longest streak counts opponents knocked out by the player, excluding points awarded for enemy self-destruction. Resolve both attacks before ending either streak. Forfeits end play directly.
 
-Collect 22 points to win. A stone has one, two or three dots and grants that many points. The opening has three mirrored pairs and a three-point stone in the center. A box without an upgrade may hold another stone. Every six seconds a wave can place a matched pair or replenish the center while fewer than eight stones remain on the board.
+A downed player returns after two seconds to the starting corner farther from the surviving opponent. Ties and simultaneous returns prefer the original spawn. If the cell is occupied, on fire or reserved for a landing, choose the nearest clear alternative. Retry if no cell is available. A shield covers the first 90 ticks back. Successfully placing, kicking or throwing a charge breaks it immediately. Players retain upgrades and their remaining quick charges. Existing charges keep their fuse and ownership. Broken boxes stay broken.
 
-Gems let players, charges and fire pass. A knockout scatters the entire score in stones near the hit. They land 18 ticks later. Collect after fire resolves for the tick. If both players are on a stone, the one closer to its center in walking distance takes it. An exact tie leaves it there. If both reach the target together, the higher total wins. More points also win at time expiry. Equal final scores draw.
-
-### Sweep
-
-Each bank starts with five beetles. The river stops players, fire, sliding charges, throws and bounces. A beetle shares a cell harmlessly with a player. It points toward its next hop. A charge can block the landing. Either kind of fire clears the beetle, even if several blasts reach it together.
-
-The first player to empty their bank wins. Check both banks together after all hits on a tick and before sending reinforcements. A simultaneous clear draws. While play continues, each hit sends one beetle to the opposite bank. It counts there immediately. Its landing ring lasts 36 ticks, longer if fire or a charge occupies the destination. It becomes vulnerable on the step after landing. At time expiry the player with fewer beetles wins, with a draw for equal counts.
+At the buzzer the higher score wins. A tie extends the same board for up to one minute. The first lead wins. Equal trades keep overtime running. A tie at the end is a draw.
 
 ## Reproducibility
 
-The same rules, seed, spawn rotation and inputs always give the same round, including its events. [Rules::digest](../core/src/lib.rs) identifies all settings that influence a round. Opposite corners are exact mirror images. A single neutral delivery can break the symmetry of a mirrored round.
+Rules, seed, spawn rotation and inputs determine the round and its events. [Rules::digest](../core/src/lib.rs) includes the effective opening quota. Terrain has half-turn symmetry. A single neutral delivery can break the symmetry of a mirrored round.
+
+Replays from v1.1.0 still run on both Jungle skins, Letterpress and the small rooftop courtyard. Recordings from changed boards, retired modes and previous generated or workshop drawings require v1.1.0. Keep their original filenames and files intact.
