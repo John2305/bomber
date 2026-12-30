@@ -34,6 +34,7 @@ pub enum Row {
     Fuse,
     Shrink,
     Eggs,
+    Mode,
     Map,
     Begin,
     Volume,
@@ -66,6 +67,7 @@ impl Row {
                 | Fuse
                 | Shrink
                 | Eggs
+                | Mode
                 | Map
                 | Volume
                 | Music
@@ -102,7 +104,11 @@ impl Session {
             Page::League => vec![League],
             Page::Setup => (0..self.input.len())
                 .flat_map(|i| [Control(i), Role(i)])
-                .chain([Wins, Minutes, Fuse, Shrink, Eggs, Map, Begin, Back])
+                .chain([Wins, Minutes, Fuse, Shrink, Eggs, Mode, Map, Begin, Back])
+                .filter(|row| {
+                    self.world.rules.map.goal.is_none()
+                        || !matches!(row, Minutes | Shrink | Eggs | Map)
+                })
                 .collect(),
             Page::Maps => vec![Map; self.map_cards().count() + 1],
             Page::Options => vec![
@@ -294,6 +300,13 @@ impl Session {
                     r.egg_timing = bomber_core::Rules::default().egg_timing;
                 }
                 r.eggs = !r.eggs;
+            }
+            Row::Mode => {
+                if let Err(e) = self.switch_mode(delta) {
+                    bomber_protocol::report(&e);
+                    self.error = Some("error");
+                }
+                self.point(Row::Mode);
             }
             Row::Map => {
                 let n = (self.map_cards().count() + 1) as isize;

@@ -1,0 +1,74 @@
+style = "smooth"
+
+[ground]
+even = ["kite_hill_grass0", "kite_hill_grass0", "kite_hill_grass2"]
+odd = ["kite_hill_grass1", "kite_hill_grass3", "kite_hill_grass1"]
+
+[field]
+pillars = ["dockyard_bit0", "dockyard_bit1", "dockyard_bit2"]
+boxes = ["dockyard_catch0", "dockyard_catch1", "dockyard_catch2", "dockyard_catch3"]
+straight = ["dockyard_catch2", "dockyard_catch3"]
+eggs = ["dockyard_buoy"]
+thorns = ["thorn_1", "thorn_2", "thorn_3"]
+thornlight = [1.0, 0.2, 0.5]
+
+[edge]
+walls = ["kite_hill_bank0", "kite_hill_bank1", "kite_hill_bank0", "kite_hill_bank2"]
+corners = ["kite_hill_blossom"]
+
+[outside]
+ground = ["dockyard_felt", "dockyard_felt", "dockyard_wakecloth"]
+near = [
+    "", "", "objective_reeds", "", "", "", "dockyard_float", "", "",
+    "objective_reeds", "", "", "", "dockyard_rope", "", "",
+]
+far = [
+    "", "", "dockyard_float", "", "", "", "", "objective_reeds",
+    "", "", "objective_reeds", "", "", "", "dockyard_float", "", "", "", "",
+]
+tall = ["objective_reeds"]
+low = "dockyard_float"
+
+[light]
+sun = [-0.54, 0.83, 0.3]
+warm = [0.96, 0.86, 0.72]
+sky = [0.37, 0.49, 0.54]
+below = [0.19, 0.24, 0.21]
+back = [24, 63, 67]
+clouds = 0.08
+wind = 0.085
+
+[air]
+drift = ["kite_hill_seed", "dockyard_glint", "kite_hill_seed"]
+cheer = ["kite_hill_petal", "kite_hill_seed", "mote_gold", "mote_cream"]
+
+[music]
+menu = "jungle_menu"
+battle = "kite_hill_battle"
+tense = "kite_hill_tense"
+
+[stage]
+menu = [
+    { model = "dockyard_bit0", x = -4.9, z = -3.7 },
+    { model = "dockyard_catch2", x = -4.3, z = -2.45 },
+    { model = "objective_reeds", x = -5.55, z = -2.3 },
+    { model = "objective_bug", x = -3.4, z = -3.45 },
+    { model = "objective_reeds", x = 5.5, z = -3.8 },
+    { model = "dockyard_catch0", x = 4.55, z = -2.55 },
+    { model = "dockyard_bit1", x = 3.8, z = -4.1 },
+    { model = "objective_bug", x = 3.4, z = -2.25 },
+    { model = "bomb_1", x = -2.05, z = -1.35, clip = "swell" },
+    { model = "pod_1", x = 2.1, z = -1.3, clip = "swell" },
+]
+podium = [
+    { model = "dockyard_bit0", x = -2.3, z = -2.4 },
+    { model = "objective_reeds", x = -5.6, z = -4.5 },
+    { model = "dockyard_catch0", x = -4.3, z = -4.8 },
+    { model = "dockyard_catch1", x = -3.2, z = -4.75 },
+    { model = "objective_bug", x = -1.8, z = -4.45 },
+    { model = "dockyard_buoy", x = 0.0, z = -4.6, clip = "egg" },
+    { model = "objective_bug", x = 1.8, z = -4.45 },
+    { model = "dockyard_catch2", x = 3.2, z = -4.8 },
+    { model = "dockyard_catch3", x = 4.4, z = -4.75 },
+    { model = "objective_reeds", x = 5.6, z = -4.4 },
+]

@@ -69,6 +69,8 @@ pub struct BombView {
 #[derive(Debug, Serialize, Deserialize)]
 pub struct State {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub objective: Option<Objective>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub eggs: Option<Vec<Burning>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub features: Option<FeatureState>,
@@ -189,6 +191,7 @@ impl State {
             .map(|([x, y], t)| Thorn { x, y, r#in: t })
             .collect();
         Self {
+            objective: w.objective.clone(),
             eggs: r.eggs.then(|| {
                 w.eggs
                     .iter()

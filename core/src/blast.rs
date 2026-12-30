@@ -156,6 +156,8 @@ impl World {
                 if let Some(kind) = self.hidden[i].take() {
                     self.items.push((at, kind));
                     self.emit_cell(EventKind::Reveal, at).item = Some(kind);
+                } else if matches!(self.rules.map.goal, Some(Goal::Treasure { .. })) {
+                    self.gem_under_crate(at);
                 }
             }
         }

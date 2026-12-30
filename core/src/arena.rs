@@ -18,7 +18,8 @@ impl Deck {
     }
 }
 impl World {
-    pub fn new(r: Rules, seed: u64, rotation: usize) -> Self {
+    pub fn new(mut r: Rules, seed: u64, rotation: usize) -> Self {
+        r.apply_goal_settings();
         let (w, h) = (r.width, r.height);
         let mut rng = Deck(seed);
         let n = (w * h) as usize;
@@ -154,6 +155,8 @@ impl World {
             growth.sort_by_key(|v| v.0);
         }
         let mut world = Self {
+            objective: None,
+            objective_seed: seed,
             egg_clock: eggs::Clock::new(&r, seed),
             eggs: Vec::new(),
             features: r.map.features.clone(),
@@ -176,6 +179,7 @@ impl World {
             ending: None,
         };
         world.emit_cell(EventKind::Start, [w / 2, h / 2]);
+        world.start_objective();
         world
     }
 
@@ -257,6 +261,11 @@ impl World {
             }
             let at = self.at(p.pos);
             let lethal = |f: &&Flame| f.at == at && !f.quick;
+            if self.objective.as_ref().is_some_and(|o| o.shield[i] > 0)
+                && !actions.get(i).is_some_and(|a| a.forfeit)
+            {
+                continue;
+            }
             let own = self.flames.iter().filter(lethal).any(|f| f.owner == i);
             if own
                 || self.flames.iter().filter(lethal).next().is_some()
@@ -280,6 +289,8 @@ impl World {
                 winner,
                 reason: "forfeit",
             });
+        } else if self.objective.is_some() {
+            self.result = self.objective_result();
         } else if over {
             if self.ending.is_none() {
                 for j in 0..self.bombs.len() {

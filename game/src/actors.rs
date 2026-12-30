@@ -225,6 +225,16 @@ pub fn draw(
         .map(|h| &h.event)
         .collect();
     for &e in &events {
+        if e.kind == EventKind::Feature
+            && e.feature.as_deref() == Some("respawn")
+            && let Some(seat) = e.seat
+            && let Some(body) = bodies.get_mut(&(view.round, seat))
+        {
+            *body = Body {
+                mime: Mime::facing(degrees(view.actors[seat].facing)),
+                ..default()
+            };
+        }
         if e.kind == EventKind::Pickup
             && let Some(seat) = e.seat
             && events.iter().any(|land| {
@@ -371,7 +381,25 @@ pub fn draw(
         glance(&model, &mut pose, b.mime.turn);
         let rig = roster.get(key(a)).clone();
         let at = view.ground(a.at, 0.) + fall_offset(&view, a);
-        props.put(rig.root, stand(at, b.mime.turn, LEAN));
+        let mut transform = stand(at, b.mime.turn, LEAN);
+        if let Some(o) = &s.world.objective {
+            // Leave the impact visible, then make room for the spilled gems.
+            if o.respawn[a.seat] > 0 {
+                if matches!(
+                    s.world.rules.map.goal,
+                    Some(bomber_core::Goal::Treasure { .. })
+                ) {
+                    glow.spill(at.xz(), a.stance_age);
+                }
+                let t = ((a.stance_age - 0.48) / 0.28).clamp(0., 1.);
+                transform.scale *= (1. - t * t).max(0.001);
+            } else if o.shield[a.seat] > 0 {
+                let age = 1.5 - o.shield[a.seat] as f32 / s.world.rules.tick_rate as f32;
+                let ease = (1. - age * 6.).clamp(0., 1.);
+                transform.scale *= 1. - 0.7 * ease * ease;
+            }
+        }
+        props.put(rig.root, transform);
         props.pose(&rig, &pose);
         if view.debug {
             let e = *marks.get((view.round, a.seat));
@@ -417,7 +445,7 @@ pub fn dazed(
 ) {
     let tie = matches!(view.phase, Phase::Over | Phase::Break)
         && s.world.result.as_ref().is_some_and(|r| r.winner.is_none());
-    if !tie {
+    if !tie || s.world.objective.is_some() {
         stars.sync(&mut props, &[], |_, _| unreachable!());
         return;
     }

@@ -24,6 +24,10 @@ What makes it its own game:
   at once. A map is one small file, ready to send to a friend.
 - **An arena for them.** Three to eight seats, round robin or knockout, one map after another, the standings beside the
   board. Every round is kept and can be watched again.
+- **Two races besides the classic round.** In Treasure you walk over gems for one, two or three points, and the first to 22
+  wins. A normal blast knocks every gem out of you, and they belong to whoever picks them up. In Sweep a river lies between
+  you: each beetle you hit flies over to the other side, and whoever has none left first wins. Nobody is out for good, after
+  three seconds you are back.
 
 There are fourteen maps, each with a trick of its own. In the night post office two bombs
 thrown over the same counter carry the second one a whole row further. In the billiard hall a kicked bomb follows the
@@ -64,10 +68,12 @@ BOMBER is a working title.
 | Cloud Steps: the screens turn when they stop the fire | Shuttle Bridge: throw twice at an envelope and the second bomb hops on |
 | ![Windsock Square](docs/images/windsock.jpg) | ![The field guide](docs/images/guide.jpg) |
 | Windsock Square: yellow edges, the wind comes in a second | The four new ones, explained in the game |
+| ![Treasure](docs/images/treasure.jpg) | ![Sweep](docs/images/sweep.jpg) |
+| Treasure: three more points and Orange has it | Sweep: every beetle you hit lands on the other side |
 
 ## Running it (Windows)
 
-Download `BOMBER-v1.0.0-windows.zip` from the [Releases page](../../releases), unzip it and double-click
+Download `BOMBER-v1.1.0-windows.zip` from the [Releases page](../../releases), unzip it and double-click
 `bomber-game.exe`. On the title press Enter twice to start a match against the computer. To play with a friend, change
 the right player from Basic bot to Keyboard in the match setup. The game speaks English, Chinese and Japanese and starts in
 the language of your Windows.

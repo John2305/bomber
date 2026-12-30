@@ -2,7 +2,7 @@
 //! Clone a real charge, then let the rules determine all fire and breakage.
 use super::{Film, Session, board};
 use bevy::prelude::*;
-use bomber_core::{Action, Dir, EventKind, Rules, Tile, World as Board};
+use bomber_core::{Action, Dir, EventKind, Motion, Rules, Tile, World as Board};
 use bomber_game::session::Phase;
 
 #[derive(Resource)]
@@ -44,7 +44,30 @@ pub fn session() -> Session {
         r.select_map(&pair[1], args.iter().any(|arg| arg == "--wide"))
             .expect("Installed board");
     }
-    for seed in 1..=4096 {
+    let (w, seed) = loaded_board(&mut r);
+    let mut s = board(r, seed);
+    s.world = w.clone();
+    s.previous = w;
+    s.lead = bomber_game::session::LEAD;
+    s.phase = Phase::Play;
+    s.cues.clear();
+    s
+}
+
+fn loaded_board(r: &mut Rules) -> (Board, u64) {
+    // Prefer ten clear, connected cells. A fixed layout may have smaller
+    // pockets even with every seed. In that case start with the largest
+    // pocket and let thrown charges land in the fire of the first charge.
+    let seeds = if r.map_id() == "mosaic" || r.map.layout.iter().any(|row| row.contains('.')) {
+        4096
+    } else {
+        1
+    };
+    let layouts = (1..=seeds)
+        .map(|seed| (seed, 10))
+        .chain((5..10).rev().map(|ground| (1, ground)));
+    for (seed, ground) in layouts {
+        r.prepare_round(seed).expect("Generate the measured layout");
         let w = Board::new(r.clone(), seed, 0);
         let floor: Vec<_> = (0..r.height)
             .flat_map(|y| (0..r.width).map(move |x| [x, y]))
@@ -69,9 +92,27 @@ pub fn session() -> Session {
                     }
                 }
             }
-            if cells.len() < 10 {
+            if cells.len() < ground {
                 continue;
             }
+            let airborne = 10 - ground;
+            let incoming = if airborne == 0 {
+                None
+            } else {
+                let Some(dir) = [Dir::Left, Dir::Right, Dir::Up, Dir::Down]
+                    .into_iter()
+                    .find(|d| {
+                        w.tile(d.offset(root, 1)) == Tile::Pillar
+                            && w.tile(d.offset(root, r.stride)) == Tile::Floor
+                    })
+                else {
+                    continue;
+                };
+                if 7 + airborne as u32 * r.chain > r.throw || r.map.goal.is_some() {
+                    continue;
+                }
+                Some(dir)
+            };
             let mut w = w.clone();
             w.step(&[
                 Action {
@@ -81,10 +122,27 @@ pub fn session() -> Session {
                 Action::default(),
             ]);
             let sample = w.bombs.pop().unwrap();
-            for (i, p) in cells.iter().take(10).enumerate() {
+            for (i, p) in cells
+                .iter()
+                .take(ground)
+                .copied()
+                .chain(std::iter::repeat_n(root, airborne))
+                .enumerate()
+            {
                 let mut b = sample.clone();
                 b.id = i as u64 + 1;
-                b.pos = w.middle(*p);
+                b.pos = w.middle(p);
+                if i >= ground
+                    && let Some(from) = incoming
+                {
+                    b.pos = w.middle(from.offset(root, r.stride));
+                    b.motion = Motion::Air {
+                        dir: from.opposite(),
+                        land: p,
+                        left: 7 + (i + 1 - ground) as u32 * r.chain,
+                        total: r.throw,
+                    };
+                }
                 b.owner = i % 2;
                 b.fuse = if i == 0 { 7 } else { 73 };
                 w.bombs.push(b)
@@ -108,7 +166,18 @@ pub fn session() -> Session {
             let mut count = 0;
             let mut broken = 0;
             let mut peak = 0;
+            let mut caught = 0;
             for _ in 0..48 {
+                if airborne > 0
+                    && probe.tile(root) == Tile::Floor
+                    && probe.bomb_at(root).is_none()
+                    && probe.flames.iter().any(|f| f.at == root)
+                    && probe.bombs.iter().any(
+                        |b| matches!(b.motion, Motion::Air { left: 1, land, .. } if land == root),
+                    )
+                {
+                    caught += 1;
+                }
                 probe.step(&[Action::default(); 2]);
                 count += probe
                     .events
@@ -122,7 +191,7 @@ pub fn session() -> Session {
                     .count();
                 peak = peak.max(probe.flames.len());
             }
-            if count != 10 {
+            if count != 10 || caught != airborne {
                 continue;
             }
             let boxes = (0..r.height)
@@ -130,16 +199,42 @@ pub fn session() -> Session {
                 .filter(|&p| matches!(w.tile(p), Tile::Egg | Tile::Box))
                 .count();
             println!(
-                "Stress seed {seed}, intact boxes {boxes}, chain {count}, broken {broken}, peak fire {peak}"
+                "Stress seed {seed}, intact boxes {boxes}, chain {count}, broken {broken}, peak fire {peak}, landings in fire {caught}"
             );
-            let mut s = board(r, seed);
-            s.world = w.clone();
-            s.previous = w;
-            s.lead = bomber_game::session::LEAD;
-            s.phase = Phase::Play;
-            s.cues.clear();
-            return s;
+            return (w, seed);
         }
     }
     panic!("No dense layout")
+}
+
+#[test]
+fn small_pockets_keep_their_crates_and_only_one_short_fuse() {
+    let mut r = Rules {
+        capacity: 5,
+        quick: 0,
+        fire: 5,
+        ..Default::default()
+    };
+    let file: toml::Table =
+        toml::from_str(include_str!("../../../config/maps/pinwheel.toml")).unwrap();
+    let fixed = &file["boards"][0];
+    let plan = bomber_core::mosaic::Blueprint {
+        layout: fixed["layout"].clone().try_into().unwrap(),
+        features: fixed["features"].clone().try_into().unwrap(),
+    };
+    r.apply_blueprint("custom_pockets", &plan).unwrap();
+    let (mut w, seed) = loaded_board(&mut r);
+    let initial = Board::new(r.clone(), seed, 0);
+    for y in 0..r.height {
+        for x in 0..r.width {
+            assert_eq!(w.tile([x, y]), initial.tile([x, y]));
+        }
+    }
+    assert_eq!(w.bombs.len(), 10);
+    assert_eq!(w.bombs.iter().filter(|b| !b.grounded()).count(), 4);
+    assert_eq!(w.bombs.iter().filter(|b| b.fuse <= 48).count(), 1);
+    for _ in 0..48 {
+        w.step(&[Action::default(); 2]);
+    }
+    assert!(w.bombs.is_empty());
 }

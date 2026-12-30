@@ -87,6 +87,8 @@ pub struct Map {
     pub wide: bool,
     pub layout: Vec<String>,
     pub features: Features,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub goal: Option<Goal>,
 }
 
 #[derive(Deserialize)]
@@ -105,6 +107,8 @@ struct Board {
     per_half: Vec<usize>,
     #[serde(default)]
     features: Features,
+    #[serde(default)]
+    goal: Option<Goal>,
 }
 
 const ORIGINAL: &str = include_str!("../../config/maps/jungle.toml");
@@ -116,6 +120,7 @@ static JUNGLE: LazyLock<Map> = LazyLock::new(|| {
         wide: false,
         layout: file.boards[0].layout.clone(),
         features: Features::default(),
+        goal: None,
     }
 });
 
@@ -163,7 +168,7 @@ impl Map {
         let mid = cells.len() / 2;
         if !cells.iter().eq(cells.iter().rev())
             || !cells.iter().all(|c| b"_.#+EG~".contains(c))
-            || !b"E_".contains(&cells[mid])
+            || !(b"E_".contains(&cells[mid]) || self.split_river() && cells[mid] == b'~')
             || cells
                 .iter()
                 .enumerate()
@@ -172,7 +177,10 @@ impl Map {
         {
             return Err("Check the symbols, symmetry, center and starts".into());
         }
-        water::check_shores(w, h, &cells)?;
+        self.check_goal(r, &cells)?;
+        if !self.split_river() {
+            water::check_shores(w, h, &cells)?;
+        }
         self.features.validate_bricks(w, h, &cells)?;
         self.features.validate_breeze(w, h, &cells)?;
         self.features.validate_spikes(w, h, &cells)?;
@@ -272,7 +280,9 @@ impl Rules {
             wide,
             layout: b.layout,
             features: b.features,
+            goal: b.goal,
         };
+        r.apply_goal_settings();
         r.validate()?;
         *self = r;
         Ok(())

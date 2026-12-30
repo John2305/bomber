@@ -133,6 +133,11 @@ impl Replay {
         };
         r.eggs = replay.eggs;
         let id = replay.map.as_deref().unwrap_or("jungle");
+        if matches!(id, "treasure" | "sweep")
+            && (r.minutes != 3 || r.shrink || replay.wide || replay.eggs)
+        {
+            return Err(invalid("objective board settings"));
+        }
         if let Some(board) = &replay.board {
             if replay.wide {
                 return Err(io::Error::other("A drawing has a single size"));
@@ -174,6 +179,60 @@ impl Replay {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn objective_observations_match_the_replayed_world_after_a_refill() {
+        use crate::State;
+        use bomber_core::{Dir, Goal};
+        let mut r = Rules::default();
+        let classic = World::new(r.clone(), 15, 0);
+        let old = serde_json::to_value(State::read(&classic, 0, vec![], vec![])).unwrap();
+        assert!(old.get("objective").is_none());
+        assert!(
+            serde_json::from_value::<State>(old)
+                .unwrap()
+                .objective
+                .is_none()
+        );
+        r.map.id = "treasure".into();
+        r.map.theme = r.map.id.clone();
+        r.map.layout = vec!["_".repeat(13); 11];
+        r.boxes = 0;
+        r.egg_pairs = 0;
+        r.per_half.fill(0);
+        r.map.goal = Some(Goal::Treasure {
+            target: 22,
+            refill: 180,
+            starts: [[1, 0], [2, 2], [4, 2]],
+        });
+        r.apply_goal_settings();
+        r.validate().unwrap();
+        let json = serde_json::to_value(&r).unwrap();
+        assert_eq!(json["map"]["goal"]["kind"], "treasure");
+        assert_eq!(serde_json::from_value::<Rules>(json).unwrap(), r);
+        let mut w = World::new(r.clone(), 15, 1);
+        let mut tape = Replay::new(15, &r);
+        for tick in 0..400 {
+            let mut row = vec![Action::default(); 2];
+            if tick < 14 {
+                row[1].dir = Dir::Right;
+            }
+            w.step(&row);
+            tape.actions.push(row);
+        }
+        assert_eq!(w.objective.as_ref().unwrap().score, [0, 1]);
+        let replay = tape.run(&r, 1);
+        for seat in 0..2 {
+            let obs = State::read(&w, seat, vec![], vec![]);
+            let msg = serde_json::to_string(&obs).unwrap();
+            assert_eq!(
+                serde_json::from_str::<State>(&msg).unwrap().objective,
+                replay.objective
+            );
+        }
+        assert!(r.blueprint().is_none());
+        assert_eq!(tape.map.as_deref(), Some("treasure"));
+    }
 
     #[test]
     fn reject_extra_or_missing_seats_and_keep_existing_files() {

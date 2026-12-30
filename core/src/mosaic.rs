@@ -161,6 +161,7 @@ impl Rules {
             wide: false,
             layout: board.layout.clone(),
             features: board.features.clone(),
+            goal: None,
         };
         r.validate()?;
         if let Some(problem) = access::issues(&r.map.layout, &r.map.features).first() {

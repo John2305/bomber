@@ -514,7 +514,9 @@ impl Session {
         }
         self.chains
             .observe(&self.previous, &self.world, &mut self.tally);
-        if self.staged && self.decided.is_none() {
+        // A knockout in an objective round is temporary. Keep the clock
+        // and the other player's input running at full speed.
+        if self.staged && self.decided.is_none() && self.world.objective.is_none() {
             let mut hits = 0;
             let mut midpoint = Vec2::ZERO;
             for e in self

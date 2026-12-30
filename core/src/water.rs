@@ -17,6 +17,10 @@ pub(super) fn check_shores(w: i32, h: i32, cells: &[u8]) -> Result<(), String> {
     if !cells.contains(&b'~') {
         return Ok(());
     }
+    check_connected(w, h, cells)
+}
+
+pub(super) fn check_connected(w: i32, h: i32, cells: &[u8]) -> Result<(), String> {
     let mut reached = vec![false; cells.len()];
     let mut open = vec![[0, 0]];
     reached[0] = true;

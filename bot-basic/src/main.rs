@@ -11,6 +11,7 @@ use std::io::{self, BufRead, Write};
 mod forecast;
 mod grooves;
 mod kites;
+mod objective;
 mod route;
 mod sorting;
 mod switches;
@@ -148,6 +149,11 @@ impl Pilot<'_> {
         }
         if let Some(i) = order.iter().position(|&d| d == self.last) {
             order.rotate_left(i)
+        }
+        if let Some(objective) = &s.objective
+            && matches!(r.map_id(), "treasure" | "sweep")
+        {
+            return self.play_objective(objective, pos, press, order);
         }
         let delay = r.act_delay;
         let fuse = if me.quick_left > 0 {

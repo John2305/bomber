@@ -4,6 +4,22 @@ Start at [jungle.toml](../config/maps/jungle.toml). A map has one file in `confi
 
 From the game directory, run `bomber-runner --map jungle --seed 1 --rounds 2` with Basic installed. Each round changes starting corners. Add `--wide` for a second layout when available. Use `bomber-runner --verify PATH` to restore a replay. Additional boards store tapes under their map ID (with a `_wide` suffix for a second layout) and include the ID in the JSON. Keep the original filename, which encodes rotation, time, fuse and shrinking. The checksum includes board data. Replaying requires the same board.
 
+## Objective boards
+
+These boards have separate [win conditions](rules.md#objective-rounds). The classic gallery, random selection and Mosaic exclude them. With Basic installed, run either command from the game directory.
+
+```text
+bomber-runner --map treasure --rounds 2 --seed 47001
+bomber-runner --map sweep --rounds 2 --seed 48001
+```
+
+| Board | Field | Opening |
+| --- | --- | --- |
+| [Treasure](../config/maps/treasure.toml) | 13 × 11 | Take the two stones near your corner, open a side path or contest the gold stone at the center. |
+| [Sweep](../config/maps/sweep.toml) | 17 × 9 | Each bank is eight cells wide. Watch the arrows and time a blast for the next landing. |
+
+The `boards.goal` table defines starting cells and timers in ticks. Treasure mirrors three starting cells through the center. Sweep mirrors the left bank and validates its paths independently. Each map needs its matching theme in `assets/themes/`. Keep the original pair for replay playback. Run `sculpt objectives` to rebuild the eight `objective_` models. Both themes also use scenery from the other installed boards.
+
 ## Mosaic workshop
 
 Pick `mosaic` to play on a field built for the next round. The random card picks an installed board instead. Steel dies and blue pools block walking. Wooden puzzle cases of every color break the same way. A gold flower always holds a pickup. Try kicking a charge into a bend or sheltering on the far side of a spray curtain. You can walk through both the curtain and the white kite cord. The curtain stops fire and the cord stops rolling charges. A hinged panel stops fire and swings after the flames expire.

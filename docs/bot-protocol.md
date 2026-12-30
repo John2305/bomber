@@ -116,6 +116,20 @@ A `feature` event named `cheese` or `shutter` identifies the crate, charge and i
 
 If the rules or geometry change between rounds, the host starts a fresh process and sends another `hello`. An unchanged board can reuse the process. Always accept a first `round` with an existing score or a round number greater than one. The host owns the score and the starting rotation.
 
+## Objective boards
+
+Only `treasure` and `sweep` add `rules.map.goal` and `state.objective`. Read the public starting cells, goal kind and timing from the former. Read the current race from the latter. All timers below count simulation ticks. A cell is an `[x,y]` pair.
+
+| Field in `objective` | Meaning |
+| --- | --- |
+| `home` | Original starting cells in seat order, including rotation. |
+| `score` | Points held or beetles remaining per seat. The series score still counts round wins. |
+| `respawn`, `shield` | Ticks left before return and ticks of protection, each in seat order. A dead player may return during this round. |
+| `gems` | Each has `at`, `value`, `from` and `left`. The stone can be taken at zero. |
+| `bugs` | Each has `id`, `seat`, `at`, `to`, `left` and `wake`. A transfer changes the responsible seat. The hop clock `left` pauses while `wake` counts down to arrival. |
+
+Gems and beetles are overlays. Movement still uses the terrain grid. A `feature` event with `gem1`, `gem2` or `gem3` credits its seat. A `spill` follows a scored knockout and gives the return delay in `ticks`. A `respawn` gives the protection interval. A `bug_hit` identifies the cleared bank by seat. When play continues it also gives the destination in `land` and the flight duration in `ticks`. A `bug_in` marks arrival.
+
 ## Timing and results
 
 Live play advances without waiting. At the effective tick, a missing reply counts as late. The previous movement continues without a press. The late response is ignored, and new observations are withheld while the old one is outstanding. When only bots play on the display, the round waits for each decision until its deadline while rendering continues.
@@ -131,7 +145,7 @@ A crash forfeits the round. The host restarts that seat next round. Three crashe
 {"type":"match_end","winner":0,"score":[3,1]}
 ```
 
-Round reasons are survival, draw, time and forfeit. A null winner means no winner. A fixed round budget can also end a series before the win target. Exit on match_end or end of input.
+Round reasons are `survival`, `treasure`, `sweep`, `draw`, `time` and `forfeit`. On an objective board a time decision may name a winner. A null winner means no winner. A fixed round budget can also end a series before the win target. Exit on match_end or end of input.
 
 ## Try a Python player
 

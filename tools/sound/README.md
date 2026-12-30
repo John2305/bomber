@@ -5,6 +5,14 @@ or device access are needed. Build the game example `bomber-sound` and run
 it from the game root with the corresponding configuration and assets.
 
 - `bomber-sound render` rewrites the generated sounds in `assets/sound/`.
+- `bomber-sound objectives` writes Treasure and Sweep. The two arrangements
+  share the melody in `music.rs`. Plucked strings and struck wood lead the
+  first, a reed and a wooden shell trade phrases on opposite banks in the
+  second. The drum layer enters at match point, in the last 30 seconds,
+  within four points of victory or when a bank has just one beetle left.
+  A gem rings once per point. A knockout, a spill and a protected return
+  have separate cues. A beetle sounds on takeoff and again at the actual
+  landing, even if a charge or fire has delayed its arrival.
 - `bomber-sound mechanisms` renders only the eight workshop mechanism cues.
   Cheese vents in three pops. The shutter rattles open from the marked
   side and gives a short knock on the back. The wind whistle precedes

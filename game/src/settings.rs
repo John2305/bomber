@@ -6,6 +6,8 @@ use std::path::Path;
 #[derive(Clone, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct MatchOptions {
+    // Objective rounds have a fixed arena. Keep the classic board separately.
+    pub mode: Option<String>,
     pub board: String,
     pub opponents: Vec<String>,
     pub roles: Vec<usize>,

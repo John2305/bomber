@@ -286,7 +286,11 @@ impl Session {
                     intent,
                     seat: p.seat,
                     role: self.roles[p.seat],
-                    at: cells(q.pos).lerp(cells(p.pos), alpha),
+                    at: if p.alive && !q.alive {
+                        cells(p.pos)
+                    } else {
+                        cells(q.pos).lerp(cells(p.pos), alpha)
+                    },
                     facing: p.dir,
                     pose,
                     age: since(start),

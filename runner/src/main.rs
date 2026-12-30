@@ -164,6 +164,11 @@ fn worker(o: &Options, r: &Rules, job: u32) -> io::Result<Totals> {
             while w.result.is_none() {
                 replay.actions.push(host.step(&mut w, &[]));
                 for e in &w.events {
+                    if e.kind == EventKind::Death
+                        && let Some(seat) = e.seat
+                    {
+                        stats.self_kills[seat] += u32::from(w.players[seat].self_kill);
+                    }
                     stats.kicks += u32::from(e.kind == EventKind::Kick);
                     stats.throws += u32::from(e.kind == EventKind::Throw);
                 }
@@ -188,6 +193,7 @@ fn worker(o: &Options, r: &Rules, job: u32) -> io::Result<Totals> {
                 || repeat.result != w.result
                 || repeat.events != w.events
                 || repeat.features != w.features
+                || repeat.objective != w.objective
                 || repeat.eggs != w.eggs
                 || repeat.items != w.items
                 || repeat.players.iter().zip(&w.players).any(|(a, b)| {
@@ -211,9 +217,6 @@ fn worker(o: &Options, r: &Rules, job: u32) -> io::Result<Totals> {
                 stats.corners[(i + rotation) % seats] += 1;
             } else {
                 stats.draws += 1
-            }
-            for p in &w.players {
-                stats.self_kills[p.seat] += u32::from(p.self_kill)
             }
             local += 1;
             if let Some(limit) = o.rounds {

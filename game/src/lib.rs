@@ -48,27 +48,9 @@ impl Plugin for DisplayPlugin {
             bomber_protocol::report(&format!("Models: {e}"));
             panic!("{e}")
         });
-        // A removed model must remove its optional board from the menu.
-        let mut s = app.world_mut().resource_mut::<session::Session>();
-        s.maps.retain(|name| {
-            let id = name.strip_suffix("_wide").unwrap_or(name);
-            let id = if bomber_core::mosaic::custom_id(id) {
-                "mosaic"
-            } else {
-                id
-            };
-            theme::Theme::load(id).is_ok_and(|t| t.missing(&kit).is_empty())
-        });
-        if !s.playback
-            && s.phase == session::Phase::Menu
-            && !s.maps.is_empty()
-            && !s.maps.contains(&s.map)
-        {
-            let fallback = s.maps[0].clone();
-            if let Err(e) = s.select_map(&fallback, false) {
-                bomber_protocol::report(&e)
-            }
-        }
+        app.world_mut()
+            .resource_mut::<session::Session>()
+            .check_board_models(&kit);
         let moves = actors::Moves::load(&kit).unwrap_or_else(|e| {
             bomber_protocol::report(&format!("Movements: {e}"));
             panic!("{e}")

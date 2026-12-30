@@ -9,6 +9,7 @@ mod dockyard;
 mod kite_hill;
 mod letterpress;
 mod mosaic;
+mod objectives;
 mod post_office;
 mod rooftops;
 mod shadow_theatre;
@@ -24,6 +25,7 @@ pub fn build(id: &str) {
         "switches" => switches::build(),
         "post_office" => post_office::build(),
         "mosaic" => mosaic::build(),
+        "objectives" => objectives::build(),
         "rooftops" => rooftops::build(),
         "kite_hill" => kite_hill::build(),
         "dockyard" => dockyard::build(),

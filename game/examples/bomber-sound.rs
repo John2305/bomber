@@ -1,6 +1,8 @@
 //! Render the score and effects, or print a replay mix, with no audio device.
 #[path = "../../tools/sound/bathhouse.rs"]
 mod bathhouse;
+#[path = "../../tools/sound/contests.rs"]
+mod contests;
 #[path = "../../tools/sound/cue_hall.rs"]
 mod cue_hall;
 #[path = "../../tools/sound/dockyard.rs"]
@@ -17,6 +19,8 @@ mod mechanisms;
 mod mosaic;
 #[path = "../../tools/sound/music.rs"]
 mod music;
+#[path = "../../tools/sound/objectives.rs"]
+mod objectives;
 #[path = "../../tools/sound/post_office.rs"]
 mod post_office;
 #[path = "../../tools/sound/rooftops.rs"]
@@ -163,6 +167,12 @@ fn main() {
     let args = std::env::args().collect::<Vec<_>>();
     match args.get(1).map(|s| s.as_str()) {
         Some("monitor") if args.len() == 3 => monitor(Path::new(&args[2])),
+        Some("objectives") if args.len() == 2 => {
+            let dir = Path::new("assets/sound");
+            std::fs::create_dir_all(dir).unwrap();
+            objectives::render(dir);
+            contests::render(dir);
+        }
         Some("mechanisms") if args.len() == 2 => {
             let dir = Path::new("assets/sound");
             std::fs::create_dir_all(dir).unwrap();
@@ -195,6 +205,8 @@ fn main() {
             mosaic::render(dir);
             workshop::render(dir);
             mechanisms::render(dir);
+            objectives::render(dir);
+            contests::render(dir);
         }
         Some("mix") if (4..=5).contains(&args.len()) => mix(
             Path::new(&args[2]),
@@ -202,7 +214,7 @@ fn main() {
             args.get(4).map(|s| s.parse().unwrap()),
         ),
         _ => panic!(
-            "bomber-sound render | mosaic | mechanisms | cue_hall | mix REPLAY OUTPUT.wav [seconds] | monitor OUTPUT.wav"
+            "bomber-sound render | mosaic | mechanisms | objectives | cue_hall | mix REPLAY OUTPUT.wav [seconds] | monitor OUTPUT.wav"
         ),
     }
 }

@@ -73,11 +73,27 @@ One press requests one charge in the current cell, before movement. A failed req
 
 All charges due together trace full crosses against the same map. Walls, pillars and thorns exclude their cells. Boxes, exposed upgrades and grounded charges include their cell and stop the ray. An exposed upgrade burns. An ignited charge has at most three ticks left. Fire lasts 18 ticks including ignition. A burning box stays solid and reveals its contents after the last overlapping fire expires. Any ordinary fire kills at the center cell, including the owner's. Quick fire can start a lethal chain.
 
-After a death, no new charges can be placed and untriggered charges disappear, including airborne ones. Triggered charges and existing fire resolve. Wait at least 30 more ticks and until all fire expires. No survivors means a draw. Time expiry with opponents still alive is also a draw. Draws award no point. The default round lasts three minutes and the default target is three wins. Available durations are one, two, three, five minutes or unlimited. Win targets range from one to five.
+In a classic round, a death stops new placements. Untriggered charges disappear, including airborne ones. Triggered charges and existing fire resolve. Wait at least 30 more ticks and until all fire expires. No survivors means a draw. Time expiry with opponents still alive is also a draw. Draws award no point. The default round lasts three minutes and the default target is three wins. Available durations are one, two, three, five minutes or unlimited. Win targets range from one to five.
 
 Optional shrinking is off by default and requires a finite clock. With 60, 45, 30 and 15 seconds left, each successive ring grows clockwise from the upper left and lower right. Each pair takes 16 ticks. Pillars are skipped. A warning appears up to 60 ticks before growth. Growth kills occupants and removes boxes, pickups and grounded charges. The last open region is five by three. Each axis stops closing when it reaches that size. Extra columns or rows keep closing at the same cadence during the final wave.
 
 Each tick applies growth, placement or throwing, movement and kicks, wind, spike pushes, sliding and landing, falling eggs, pickup collection, fuses and explosions, deaths, cooling, then victory. For event details see [the display interface](display.md). The display forecast assumes no more inputs and ignores concealed drops.
+
+## Objective rounds
+
+The [two dedicated boards](maps.md#objective-boards) have a three-minute clock, fixed boundaries and no falling eggs. A knockout leaves charges in play. The player keeps upgrades and returns after three seconds, at the starting corner or the nearest vacant floor clear of fire and charges. A ring marks 1.5 seconds of protection. Forfeits still end play immediately.
+
+### Treasure
+
+Collect 22 points to win. A stone has one, two or three dots and grants that many points. The opening has three mirrored pairs and a three-point stone in the center. A box without an upgrade may hold another stone. Every six seconds a wave can place a matched pair or replenish the center while fewer than eight stones remain on the board.
+
+Gems let players, charges and fire pass. A knockout scatters the entire score in stones near the hit. They land 18 ticks later. Collect after fire resolves for the tick. If both players are on a stone, the one closer to its center in walking distance takes it. An exact tie leaves it there. If both reach the target together, the higher total wins. More points also win at time expiry. Equal final scores draw.
+
+### Sweep
+
+Each bank starts with five beetles. The river stops players, fire, sliding charges, throws and bounces. A beetle shares a cell harmlessly with a player. It points toward its next hop. A charge can block the landing. Either kind of fire clears the beetle, even if several blasts reach it together.
+
+The first player to empty their bank wins. Check both banks together after all hits on a tick and before sending reinforcements. A simultaneous clear draws. While play continues, each hit sends one beetle to the opposite bank. It counts there immediately. Its landing ring lasts 36 ticks, longer if fire or a charge occupies the destination. It becomes vulnerable on the step after landing. At time expiry the player with fewer beetles wins, with a draw for equal counts.
 
 ## Reproducibility
 

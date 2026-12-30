@@ -90,7 +90,6 @@ pub(super) struct Pads {
     // Last input, separately for navigating and for the two panels.
     menu: bool,
     played: [bool; 2],
-    initialized: bool,
     disconnected: Option<usize>,
     away: bool,
     probe: usize,
@@ -145,7 +144,6 @@ impl Session {
     }
     pub(super) fn keyboard_hint(&mut self, key: KeyCode) {
         self.pads.menu = false;
-        self.pads.initialized = true;
         self.pads.disconnected = None;
         if self.page().is_some() {
             if !self.paused {
@@ -186,7 +184,6 @@ impl Session {
                 self.pads.played[i] = false;
             }
         }
-        let mut added = false;
         // Recover both known ports first, including a lone pad moved to P2.
         for (i, &port) in self.pads.preferred.iter().enumerate() {
             if let Some(port) = port
@@ -195,7 +192,6 @@ impl Session {
                 && !slots.contains(&Some(port))
             {
                 slots[i] = Some(port);
-                added = true;
             }
         }
         for (port, state) in now.iter().enumerate() {
@@ -208,20 +204,22 @@ impl Session {
             {
                 slots[i] = Some(port);
                 self.pads.preferred[i] = Some(port);
-                added = true;
             }
+        }
+        // Detecting a controller is not an input. Only restore a seat that
+        // was already playing on a controller when the game auto-paused.
+        if let Some(seat) = self.pad_lost()
+            && let Some(i) = (0..2).find(|&i| {
+                self.layouts()[i] == seat && slots[i].is_some() && slots[i] != self.pads.slots[i]
+            })
+        {
+            self.pads.menu = true;
+            self.pads.played[i] = true;
+        } else if !self.pads.played.contains(&true) {
+            self.pads.menu = false;
         }
         self.pads.slots = slots;
         self.pads.previous = now;
-        if slots.iter().all(Option::is_none) {
-            self.pads.menu = false;
-        } else if added && (!self.pads.initialized || self.pad_lost().is_some()) {
-            self.pads.menu = true;
-            self.pads.played = slots.map(|v| v.is_some());
-        }
-        if added {
-            self.pads.initialized = true;
-        }
         if let Some(seat) = self.pad_lost()
             && self.pad_for(seat).is_some()
         {
@@ -274,14 +272,10 @@ impl Session {
                 continue;
             }
             self.pads.menu = true;
-            if self.page().is_some() {
-                self.pads.played = self.pads.slots.map(|p| p.is_some());
-            } else {
-                if self.layouts()[0] == self.layouts()[1] {
-                    self.pads.played.fill(false);
-                }
-                self.pads.played[i] = true;
+            if self.page().is_none() && self.layouts()[0] == self.layouts()[1] {
+                self.pads.played.fill(false);
             }
+            self.pads.played[i] = true;
             if menu_taken {
                 continue;
             }

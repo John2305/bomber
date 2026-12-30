@@ -489,23 +489,40 @@ pub fn setup(
     ));
 }
 
+// Keep the full output resolution. On dense displays use the final pass
+// for coverage at edges, instead of keeping four HDR samples per pixel.
+fn edge_step(q: Quality, cam: &Camera) -> Vec2 {
+    if q == Quality::High
+        && let Some(size) = cam.physical_target_size()
+        && size.x >= 3200
+        && size.y >= 1800
+    {
+        return Vec2::ONE / size.as_vec2();
+    }
+    Vec2::ZERO
+}
+
 /// Follow the chosen quality.
 pub fn quality(
     s: Res<Session>,
     view: Res<View>,
+    cameras: Query<&Camera>,
     mut commands: Commands,
     mut map: ResMut<DirectionalLightShadowMap>,
-    mut last: Local<Option<Quality>>,
+    mut last: Local<Option<(Quality, bool)>>,
 ) {
     let q = s.settings.quality;
-    if last.replace(q) == Some(q) {
+    let dense = cameras
+        .get(view.camera)
+        .is_ok_and(|cam| edge_step(q, cam) != Vec2::ZERO);
+    if last.replace((q, dense)) == Some((q, dense)) {
         return;
     }
     map.size = q.shadow();
     let mut cam = commands.entity(view.camera);
     cam.insert(match q {
-        Quality::Low => (Msaa::Off, ShadowFilteringMethod::Hardware2x2),
-        Quality::Medium => (Msaa::Off, ShadowFilteringMethod::Hardware2x2),
+        Quality::Low | Quality::Medium => (Msaa::Off, ShadowFilteringMethod::Hardware2x2),
+        Quality::High if dense => (Msaa::Off, ShadowFilteringMethod::Gaussian),
         Quality::High => (Msaa::Sample4, ShadowFilteringMethod::Gaussian),
     });
     if q == Quality::Low {
@@ -576,4 +593,5 @@ pub fn film(
         *projection = wanted;
     }
     finish.look = Vec4::new(lens.dark, lens.gray, 0.55, lens.flash);
+    finish.edge = edge_step(s.settings.quality, cam).extend(0.).extend(0.);
 }

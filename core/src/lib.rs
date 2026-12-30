@@ -21,6 +21,8 @@ mod maps;
 pub use maps::{FeatureState, Features, Map};
 pub mod mosaic;
 mod motion;
+mod objective;
+pub use objective::{Bug, Gem, Goal, Objective};
 pub mod paint;
 mod rooftops;
 mod screens;
@@ -438,6 +440,9 @@ pub struct ResultInfo {
 #[derive(Clone)]
 pub struct World {
     pub rules: Rules,
+    /// Only the two dedicated contest boards have a score during a round.
+    pub objective: Option<Objective>,
+    objective_seed: u64,
     pub features: Features,
     pub eggs: Vec<FallingEgg>,
     egg_clock: eggs::Clock,
@@ -530,6 +535,9 @@ impl World {
         self.events.clear();
         self.stamp = self.tick;
         self.grow();
+        if self.objective.is_some() {
+            self.rejoin();
+        }
         if self.ending.is_none() {
             self.place(actions)
         }
@@ -543,6 +551,9 @@ impl World {
         self.collect();
         self.detonate();
         self.casualties(actions);
+        if self.objective.is_some() {
+            self.play_objective();
+        }
         self.cool();
         self.tick += 1;
         self.finish(actions);

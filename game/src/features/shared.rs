@@ -51,6 +51,12 @@ const SHARED: &[(&str, &str)] = models![
     "switch_vane",
     "switch_alert",
     "switch_wisp",
+    "objective_gem1",
+    "objective_gem2",
+    "objective_gem3",
+    "objective_bug",
+    "objective_step",
+    "objective_ring",
 ];
 
 fn supply(library: &mut Library) {

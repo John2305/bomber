@@ -327,6 +327,39 @@ fn a_match_can_be_left_and_rounds_show_their_result() {
     assert_eq!(s.events[0].kind, EventKind::Start);
 }
 #[test]
+#[ignore = "needs installed config/maps and assets"]
+fn respawning_keeps_play_at_speed_and_never_glides_across_the_board() {
+    for id in ["treasure", "sweep"] {
+        let mut s = Session::with(Rules::default(), Labels::new(), vec![], 42);
+        s.select_map(id, false).unwrap();
+        start(&mut s);
+        s.advance(0.);
+        s.staged = true;
+        s.world.players[0].pos = s.world.middle([1, 0]);
+        s.world.players[0].quick_left = 0;
+        tap(&mut s, Space);
+        for _ in 0..240 {
+            s.advance(TICK);
+            if !s.world.players[0].alive {
+                break;
+            }
+        }
+        assert!(!s.world.players[0].alive);
+        assert_eq!(s.phase, Phase::Play);
+        assert!(s.decided.is_none());
+        let then = s.world.tick;
+        for _ in 0..180 {
+            s.advance(TICK);
+        }
+        assert_eq!(s.world.tick, then + 180);
+        assert!(s.world.players[0].alive && !s.previous.players[0].alive);
+        assert_eq!(s.snapshot().actors[0].at, Vec2::splat(0.5));
+        assert_eq!(s.world.objective.as_ref().unwrap().shield[0], 90);
+        assert_eq!(s.score, [0, 0]);
+    }
+}
+
+#[test]
 fn events_arrive_once_at_any_frame_rate() {
     for rate in [20., 60., 143.] {
         let mut s = open(80);

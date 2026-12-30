@@ -31,6 +31,47 @@ fn pair(s: &mut Session, first: u16, second: u16) {
 }
 
 #[test]
+fn attached_pads_wait_for_input_and_do_not_claim_the_other_panel() {
+    let mut s = Session::with(Rules::default(), Labels::new(), vec![], 7);
+    pair(&mut s, A, 0);
+    pair(&mut s, 0, 0);
+    let drift = PadSample {
+        lx: 1900,
+        lt: 18,
+        ..Default::default()
+    };
+    s.gamepads([Some(drift), None, None, Some(sample(0))]);
+    assert!(!s.using_pad());
+    assert_eq!(s.page(), Some(Page::Title));
+    tap(&mut s, Enter);
+    assert_eq!(s.page(), Some(Page::Setup));
+    assert_eq!([s.pad_for(0), s.pad_for(1)], [None, None]);
+    pair(&mut s, DOWN, 0);
+    assert!(s.using_pad());
+    assert_eq!([s.pad_for(0), s.pad_for(1)], [Some(0), None]);
+    pair(&mut s, 0, 0);
+    tap(&mut s, ArrowUp);
+    assert!(!s.using_pad());
+    assert_eq!(s.pad_for(0), None);
+    s.gamepads([None; 4]);
+    pair(&mut s, 0, 0);
+    assert!(!s.using_pad());
+    assert_eq!([s.pad_for(0), s.pad_for(1)], [None, None]);
+}
+
+#[test]
+fn unplugging_an_unused_pad_does_not_interrupt_keyboard_play() {
+    let mut s = open(80);
+    pair(&mut s, 0, 0);
+    pair(&mut s, RIGHT, 0);
+    s.gamepads([Some(sample(RIGHT)), None, None, None]);
+    assert!(!s.paused);
+    assert_eq!(s.pad_lost(), None);
+    s.advance(TICK);
+    assert_eq!(last(&s)[0].dir, Dir::Right);
+}
+
+#[test]
 fn workshop_field_guide_uses_the_same_cross_and_back_as_the_map_gallery() {
     let mut s = Session::with(Rules::default(), Labels::new(), vec![], 7);
     single(&mut s, sample(0));

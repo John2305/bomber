@@ -23,6 +23,52 @@ fn mechanism(s: &Session, name: &str, x: i32) -> Event {
 }
 
 #[test]
+fn objective_loops_keep_the_menu_and_accept_custom_music() {
+    let (_, mut t, _) = board();
+    for (name, old) in [("treasure", "letterpress"), ("sweep", "kite_hill")] {
+        t.id = name.into();
+        t.music.battle = format!("{old}_battle");
+        t.music.tense = format!("{old}_tense");
+        let [menu, play, tense] = tracks(&t);
+        assert_eq!(menu, "jungle_menu");
+        assert_eq!(play, format!("{name}_battle"));
+        assert_eq!(tense, format!("{name}_tense"));
+        t.music.tense = "custom_tense".into();
+        assert_eq!(tracks(&t)[2], "custom_tense");
+    }
+}
+
+#[test]
+fn objective_contacts_follow_the_bank_and_only_the_actual_landing() {
+    let (mut s, t, mut score) = board();
+    s.world.objective = Some(bomber_core::Objective {
+        home: [[10, 8], [0, 0]],
+        score: [2, 6],
+        ..Default::default()
+    });
+    let v = s.snapshot();
+    let hit = mechanism(&s, "bug_hit", 1);
+    let arrival = mechanism(&s, "bug_in", 9);
+    let hits = score.frame(&s, &v, &t, [&hit, &hit], []).1;
+    assert_eq!(hits.len(), 1);
+    assert!(hits[0].pan < 0. && hits[0].name == "bug_hit");
+    assert!(score.frame(&s, &v, &t, [], []).1.is_empty());
+    let hits = score.frame(&s, &v, &t, [&arrival], []).1;
+    assert_eq!(hits.len(), 1);
+    assert!(hits[0].pan > 0. && hits[0].name == "bug_in");
+    for name in ["gem1", "gem2", "gem3", "spill", "respawn"] {
+        let e = mechanism(&s, name, 3);
+        assert_eq!(score.frame(&s, &v, &t, [&e], []).1[0].name, name);
+    }
+    let mut e = hit;
+    e.seat = Some(0);
+    e.kind = EventKind::Death;
+    assert_eq!(score.frame(&s, &v, &t, [&e], []).1[0].name, "knocked");
+    e.kind = EventKind::End;
+    assert!(score.frame(&s, &v, &t, [&e], []).1[0].pan > 0.);
+}
+
+#[test]
 fn workshop_bricks_replace_breaks_only_at_the_same_place_and_tick() {
     let (s, _, mut score) = board();
     let t = Theme::load("mosaic").unwrap();

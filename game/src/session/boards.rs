@@ -30,6 +30,7 @@ pub fn installed(base: &Rules) -> Vec<String> {
     for id in names {
         let mut r = base.clone();
         if r.select_map(&id, false).is_err()
+            || r.map.goal.is_some()
             || (id != "jungle_pixel" && r.map.theme != id)
             || crate::theme::Theme::load(&id).is_err()
         {
@@ -47,6 +48,56 @@ pub fn installed(base: &Rules) -> Vec<String> {
 }
 
 impl Session {
+    pub(crate) fn check_board_models(&mut self, kit: &crate::scene::Kit) {
+        let complete =
+            |id: &str| crate::theme::Theme::load(id).is_ok_and(|t| t.missing(kit).is_empty());
+        self.maps.retain(|name| {
+            let (id, _) = split(name);
+            complete(if bomber_core::mosaic::custom_id(id) {
+                "mosaic"
+            } else {
+                id
+            })
+        });
+        if self.playback || self.phase != Phase::Menu || self.maps.is_empty() {
+            return;
+        }
+        // Objective arenas are deliberately excluded from the classic gallery.
+        let available = if self.world.rules.map.goal.is_some() {
+            complete(self.theme_id())
+        } else {
+            self.maps.contains(&self.map)
+        };
+        if !available {
+            let fallback = self.maps[0].clone();
+            if let Err(e) = self.select_map(&fallback, false) {
+                report(&e)
+            }
+        }
+    }
+
+    pub(crate) fn switch_mode(&mut self, delta: isize) -> Result<(), String> {
+        let at = match self.map.as_str() {
+            "treasure" => 1,
+            "sweep" => 2,
+            _ => 0,
+        };
+        match (at + delta).rem_euclid(3) {
+            1 => self.select_map("treasure", false),
+            2 => self.select_map("sweep", false),
+            _ => {
+                let board = self.settings.last.board.clone();
+                let selected = if self.maps.contains(&board) {
+                    &board
+                } else {
+                    "jungle"
+                };
+                self.select_map(selected, false)?;
+                self.random_map = board == "random" && !self.maps.is_empty();
+                Ok(())
+            }
+        }
+    }
     pub fn chosen_map(&self) -> &str {
         if self.random_map { "random" } else { &self.map }
     }
@@ -162,9 +213,15 @@ impl Session {
         };
         let old = std::mem::replace(&mut self.map, wanted);
         let mut r = self.world.rules.clone();
+        if r.map.goal.is_some() {
+            self.classic_options(&mut r);
+        }
         if let Err(error) = self.prepare_map(&mut r) {
             self.map = old;
             return Err(error);
+        }
+        if self.world.rules.map.goal.is_none() && r.map.goal.is_some() {
+            self.keep_classic(old);
         }
         self.world = Arena::new(r, self.seed, 0);
         self.previous = self.world.clone();
@@ -269,6 +326,67 @@ mod checks {
         s.page_key(Enter);
         assert!(!s.preview_wide);
         assert_eq!(s.pages.last(), Some(&(Page::Maps, 0)));
+    }
+
+    #[test]
+    #[ignore = "needs installed config/maps and assets"]
+    fn objectives_keep_the_classic_pool_and_preferences_across_restarts() {
+        use KeyCode::*;
+        let kit = crate::scene::Kit::load().unwrap();
+        for board in ["windsock", "random", "rooftops_wide"] {
+            let mut s = Session::with(Rules::default(), Labels::new(), vec![], 37);
+            s.maps = installed(&s.world.rules);
+            assert!(
+                !s.maps
+                    .iter()
+                    .any(|id| matches!(id.as_str(), "treasure" | "sweep"))
+            );
+            if board == "random" {
+                s.random_map = true;
+            } else {
+                s.select_map(board, false).unwrap();
+            }
+            s.world.rules.minutes = 5;
+            s.world.rules.shrink = true;
+            s.world.rules.eggs = true;
+            s.open(Page::Setup);
+            s.point(Row::Begin);
+            s.page_key(ArrowUp);
+            assert_eq!(s.row(), Some(Row::Map));
+            s.page_key(ArrowUp);
+            for (id, key) in [("treasure", ArrowRight), ("sweep", Enter)] {
+                s.page_key(key);
+                assert_eq!(s.chosen_map(), id);
+                assert_eq!(s.row(), Some(Row::Mode));
+                assert!(s.world.objective.is_some());
+                assert!(!s.rows(Page::Setup).contains(&Row::Map));
+                let r = &s.world.rules;
+                assert_eq!((r.minutes, r.shrink, r.eggs), (3, false, false));
+                assert_eq!(s.settings.last.board, board);
+                assert_eq!(s.settings.last.mode.as_deref(), Some(id));
+                let mut t = Session::with(Rules::default(), Labels::new(), vec![], 38);
+                t.maps = s.maps.clone();
+                t.settings = toml::from_str(&toml::to_string(&s.settings).unwrap()).unwrap();
+                t.restore();
+                t.check_board_models(&kit);
+                assert_eq!(t.chosen_map(), id);
+                t.remember();
+                assert_eq!(t.settings.last.mode.as_deref(), Some(id));
+                assert_eq!(t.settings.last.board, board);
+                s = t;
+                s.open(Page::Setup);
+                s.point(Row::Mode);
+            }
+            s.page_key(ArrowRight);
+            assert_eq!(s.row(), Some(Row::Mode));
+            assert_eq!(s.chosen_map(), board);
+            assert_eq!(s.settings.last.mode, None);
+            assert!(s.world.objective.is_none());
+            let r = &s.world.rules;
+            assert_eq!((r.minutes, r.shrink, r.eggs), (5, true, true));
+            s.page_key(ArrowDown);
+            assert_eq!(s.row(), Some(Row::Map));
+        }
     }
 
     #[test]

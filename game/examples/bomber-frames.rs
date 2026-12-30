@@ -69,6 +69,7 @@ struct Film {
     start: std::time::Instant,
     previous: Option<std::time::Instant>,
     bench: usize,
+    trials: usize,
     wave: Option<PathBuf>,
     times: Vec<f64>,
     raw: Option<raw::Raw>,
@@ -543,6 +544,15 @@ fn capture(
                 device
                     .poll(PollType::wait_indefinitely())
                     .expect("Drain final frame");
+                if film.trials > 1 {
+                    // Discard a fresh 48-tick cycle for each sample. Count the
+                    // current boundary so every trial starts at the same tick.
+                    film.trials -= 1;
+                    film.previous = None;
+                    film.passed = 1;
+                    film.times.clear();
+                    return;
+                }
                 exit.write(AppExit::Success);
             }
         }
@@ -681,6 +691,9 @@ fn main() {
         previous: None,
         times: vec![],
         bench: number("--bench").unwrap_or_default() as usize,
+        trials: option("--trials")
+            .map(|v| v.parse().expect("Trial count"))
+            .unwrap_or(1),
     };
     let settings = WgpuSettings {
         // Match the desktop renderer on a card. Software uses WARP.

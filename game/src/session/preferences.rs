@@ -1,6 +1,6 @@
 //! Store stable names, not indices into the current bot and board directories.
 use super::*;
-use crate::{bindings, language::Language, settings::MatchOptions};
+use crate::{bindings, language::Language};
 
 impl Session {
     pub fn set_language(&mut self, lang: Language) {
@@ -71,29 +71,57 @@ impl Session {
                 report(&e)
             }
         }
+        if let Some(id @ ("treasure" | "sweep")) = last.mode.as_deref()
+            && let Err(e) = self.select_map(id, false)
+        {
+            report(&e)
+        }
+    }
+    pub(super) fn classic_options(&self, r: &mut Rules) {
+        let last = &self.settings.last;
+        r.minutes = last
+            .minutes
+            .filter(|n| r.durations.contains(n))
+            .unwrap_or(self.base.minutes);
+        r.shrink = last.shrink.unwrap_or(self.base.shrink);
+        r.eggs = last.eggs.unwrap_or(self.base.eggs);
+        if r.eggs && r.egg_timing.is_none() {
+            r.egg_timing = Rules::default().egg_timing;
+        }
+    }
+    pub(super) fn keep_classic(&mut self, board: String) {
+        let last = &mut self.settings.last;
+        let r = &self.world.rules;
+        last.board = if self.random_map {
+            "random".into()
+        } else {
+            board
+        };
+        last.minutes = Some(r.minutes);
+        last.shrink = Some(r.shrink);
+        last.eggs = Some(r.eggs);
     }
     pub(crate) fn remember(&mut self) {
         if !self.playback && !self.testing_map() {
-            let r = &self.world.rules;
-            self.settings.last = MatchOptions {
-                board: self.chosen_map().to_owned(),
-                opponents: self
-                    .input
-                    .iter()
-                    .map(|&n| {
-                        n.checked_sub(1)
-                            .and_then(|i| self.bots.get(i))
-                            .map(|b| b.name.clone())
-                            .unwrap_or_default()
-                    })
-                    .collect(),
-                roles: self.roles.clone(),
-                wins: Some(r.wins),
-                minutes: Some(r.minutes),
-                fuse: Some(r.fuse),
-                shrink: Some(r.shrink),
-                eggs: Some(r.eggs),
-            };
+            let special = self.world.rules.map.goal.is_some();
+            if !special {
+                self.keep_classic(self.map.clone());
+            }
+            let last = &mut self.settings.last;
+            last.mode = special.then(|| self.map.clone());
+            last.opponents = self
+                .input
+                .iter()
+                .map(|&n| {
+                    n.checked_sub(1)
+                        .and_then(|i| self.bots.get(i))
+                        .map(|b| b.name.clone())
+                        .unwrap_or_default()
+                })
+                .collect();
+            last.roles.clone_from(&self.roles);
+            last.wins = Some(self.world.rules.wins);
+            last.fuse = Some(self.world.rules.fuse);
         }
         self.store_settings();
     }

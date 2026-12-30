@@ -16,6 +16,17 @@ use std::collections::HashMap;
 
 pub fn tracks(theme: &Theme) -> [&str; 3] {
     let m = &theme.music;
+    // The first objective themes borrowed the music of their scenery.
+    // Upgrade those pairs only, keeping any custom soundtrack intact.
+    match (theme.id.as_str(), m.battle.as_str(), m.tense.as_str()) {
+        ("treasure", "letterpress_battle", "letterpress_tense") => {
+            return [&m.menu, "treasure_battle", "treasure_tense"];
+        }
+        ("sweep", "kite_hill_battle", "kite_hill_tense") => {
+            return [&m.menu, "sweep_battle", "sweep_tense"];
+        }
+        _ => (),
+    }
     if from_workshop(&theme.id) && m.battle == "jungle_battle" {
         return [&m.menu, "mosaic_battle", "mosaic_tense"];
     }
@@ -91,7 +102,20 @@ impl Score {
         let r = &s.world.rules;
         let left = r.limit().saturating_sub(s.world.tick);
         let last = r.minutes != 0 && left <= r.tick_rate * 30;
-        let tight = if last {
+        // The last beetle or a handful of missing points can arrive well
+        // before the final thirty seconds. A spill lets the music relax.
+        let close = s
+            .world
+            .objective
+            .as_ref()
+            .is_some_and(|o| match r.map.goal {
+                Some(bomber_core::Goal::Treasure { target, .. }) => {
+                    o.score.iter().any(|&n| n + 4 >= target)
+                }
+                Some(bomber_core::Goal::Sweep { .. }) => o.score.contains(&1),
+                _ => false,
+            });
+        let tight = if last || close {
             1.
         } else if point(s) {
             0.46
@@ -187,6 +211,7 @@ impl Score {
         let mut screens = [[false; 2]; 2];
         let mut bricks = [[false; 2]; 3];
         let mut gust = [false; 2];
+        let mut contacts = [[false; 2]; 7];
         let mut impressed = false;
         let frame: Vec<_> = events.into_iter().collect();
         let mut events = frame.iter().copied().peekable();
@@ -197,6 +222,27 @@ impl Score {
                 Start => {
                     if !s.staged {
                         play("start", middle, 0.95, 0.)
+                    }
+                }
+                Feature if s.world.objective.is_some() => {
+                    let Some(name) = e.feature.as_deref() else {
+                        continue;
+                    };
+                    let (i, gain, jitter) = match name {
+                        "gem1" => (0, 0.86, 0.012),
+                        "gem2" => (1, 0.92, 0.012),
+                        "gem3" => (2, 1.00, 0.012),
+                        "spill" => (3, 1.03, 0.035),
+                        "respawn" => (4, 0.96, 0.009),
+                        "bug_hit" => (5, 1.06, 0.053),
+                        "bug_in" => (6, 0.84, 0.064),
+                        _ => continue,
+                    };
+                    // A row of beetles can fall at once. Sound both banks
+                    // once each, with the incoming one at its actual landing.
+                    let seen = &mut contacts[i][usize::from(at.x >= middle.x)];
+                    if !std::mem::replace(seen, true) {
+                        play(name, at, gain, jitter);
                     }
                 }
                 Feature if matches!(e.feature.as_deref(), Some("breeze_warning" | "breeze")) => {
@@ -470,19 +516,22 @@ impl Score {
                     0.016,
                 ),
                 Burn => play("burn", at, 0.72, 0.12),
+                Death if s.world.objective.is_some() => play("knocked", at, 0.81, 0.043),
                 Death => play("death", at, 1.16, 0.045),
                 Warning => play("warning", at, 0.53, 0.055),
                 Thorn => play("thorn", at, 0.59, 0.1),
                 End => play(
                     if e.seat.is_some() { "win" } else { "draw" },
-                    // The winner owns the left or right score panel regardless of spawn.
                     Vec2::new(
                         middle.x
-                            * match e.seat {
-                                Some(0) => 0.56,
-                                Some(1) => 1.44,
-                                _ => 1.,
-                            },
+                            * e.seat.map_or(1., |i| {
+                                let left = s
+                                    .world
+                                    .objective
+                                    .as_ref()
+                                    .map_or(i == 0, |o| o.home[i][0] < r.width / 2);
+                                if left { 0.56 } else { 1.44 }
+                            }),
                         middle.y,
                     ),
                     1.09,

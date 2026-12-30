@@ -91,6 +91,9 @@ impl Session {
             }
             Reply::Error => Cue::Back,
             Reply::Test(mut rules) => {
+                if self.world.rules.map.goal.is_some() {
+                    self.classic_options(&mut rules);
+                }
                 self.trial = Some(Box::new(Previous {
                     rules: self.world.rules.clone(),
                     map: self.map.clone(),

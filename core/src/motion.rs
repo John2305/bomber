@@ -17,10 +17,11 @@ impl World {
     /// Probe the whole bounce path.
     fn can_throw(&self, mut p: Point, d: Dir) -> bool {
         loop {
-            p = d.offset(p, self.rules.stride);
-            if self.tile(p) != Tile::Floor {
+            let next = d.offset(p, self.rules.stride);
+            if self.tile(next) != Tile::Floor || self.rules.crosses_river(p, next) {
                 return false;
             }
+            p = next;
             if self.bomb_at(p).is_none() {
                 return true;
             }
@@ -449,7 +450,8 @@ impl World {
             let conflict = arrivals.iter().any(|&(k, _, p)| k != j && p == land);
             let blocked = conflict || !self.clear(land);
             let next = dir.offset(land, self.rules.stride);
-            let bounce = blocked && self.tile(next) == Tile::Floor;
+            let bounce =
+                blocked && self.tile(next) == Tile::Floor && !self.rules.crosses_river(land, next);
             let ticks = self.rules.bounce;
             let b = &mut self.bombs[j];
             b.pos = center(land, u);
