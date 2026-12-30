@@ -60,7 +60,14 @@ One press requests one charge in the current cell, before movement. A failed req
 
 **Wet roofs.** Both sizes of `rooftops` have two clear lanes. A chimney is a normal pillar. Puddles and spray are visual effects. Movement speed, blast range, fuse length and throwing distance stay the same on wet and dry cells. The ordinary default board remains the 13 by 11 jungle.
 
-**Mosaic.** A [seeded drawing](maps.md#mosaic-workshop) can mix a sorting lane, a bend, a curtain, type tracks, a hinged panel and a kite cord. Terrain and all mechanisms have half-turn symmetry. The drawing fixes the crate positions before the round. Pickup shuffles and the delivery clock still use the gameplay seed. Walking crosses every seam. A roll chooses its direction in the current groove before checking the outgoing edge for a cord. Fire tests both curtains and the current positions of the panels.
+**Mosaic.** A [seeded drawing](maps.md#mosaic-workshop) can mix a sorting lane, a bend, a curtain, type tracks, a hinged panel, a kite cord and the four mechanisms below. Terrain and stamps have half-turn symmetry. Wind is a single current across the board. The drawing fixes the crate positions before the round. Pickup shuffles and the delivery clock still use the gameplay seed. Walking crosses every seam. A roll chooses its direction in the current groove before checking the outgoing edge for a cord. Fire tests both curtains and the current positions of the panels.
+
+### Workshop mechanisms
+
+- **Cheese.** A solid yellow crate stops feet and rolling charges. A flame breaks it and continues with its remaining range. Other flames can still pass through while the crate burns.
+- **One-sided crate.** The arrow points at the only side that admits fire. A flame from that side breaks the crate and stops there. A flame from any other side stops short. Simultaneous rays see the same intact crate.
+- **Sea breeze.** Every eight seconds a gust moves players and grounded charges one cell in the indicated direction. A warning sounds one second ahead. The dials then reverse for the next gust. A contiguous line moves together if there is room at the front. A thrown charge follows its flight. A charge blown into fire explodes immediately.
+- **Movable spikes.** Hold a direction against the post for 24 ticks once centered. Releasing resets the timer. The post needs a free landing cell clear of other mechanisms, pickups, flames and pending deliveries. Simultaneous claims on the same destination cancel. A spiked post cannot support a throw. A rolling charge explodes in the last cell before the spikes on contact, even on the initial kick. A cord on the outgoing edge catches the roll first.
 
 ## Fire and round resolution
 
@@ -70,7 +77,7 @@ After a death, no new charges can be placed and untriggered charges disappear, i
 
 Optional shrinking is off by default and requires a finite clock. With 60, 45, 30 and 15 seconds left, each successive ring grows clockwise from the upper left and lower right. Each pair takes 16 ticks. Pillars are skipped. A warning appears up to 60 ticks before growth. Growth kills occupants and removes boxes, pickups and grounded charges. The last open region is five by three. Each axis stops closing when it reaches that size. Extra columns or rows keep closing at the same cadence during the final wave.
 
-Each tick applies growth, placement or throwing, movement and kicks, sliding and landing, falling eggs, pickup collection, fuses and explosions, deaths, cooling, then victory. For event details see [the display interface](display.md). The display forecast assumes no more inputs and ignores concealed drops.
+Each tick applies growth, placement or throwing, movement and kicks, wind, spike pushes, sliding and landing, falling eggs, pickup collection, fuses and explosions, deaths, cooling, then victory. For event details see [the display interface](display.md). The display forecast assumes no more inputs and ignores concealed drops.
 
 ## Reproducibility
 

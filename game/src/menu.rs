@@ -109,7 +109,8 @@ impl Session {
                 Volume, Music, Effects, Fullscreen, Shake, Quality, Language, Bindings, Back,
             ],
             Page::Bindings => (0..10).map(Bind).chain([Defaults, Back]).collect(),
-            Page::Help => vec![Back],
+            // Each sheet uses Back as its only action, including on a pad.
+            Page::Help => vec![Back; 2],
             Page::Pause => vec![Resume, Options, Help, Leave],
             Page::Result if self.playback => vec![Again, Home],
             Page::Result => vec![Again, Change, Home],
@@ -186,8 +187,8 @@ impl Session {
             ArrowLeft | KeyA | ArrowRight | KeyD if page == Page::Bindings && at < 10 => {
                 step((at + 5) % 10)
             }
-            ArrowRight | KeyD if page == Page::Maps => step((at + 1) % n),
-            ArrowLeft | KeyA if page == Page::Maps => step((at + n - 1) % n),
+            ArrowRight | KeyD if matches!(page, Page::Maps | Page::Help) => step((at + 1) % n),
+            ArrowLeft | KeyA if matches!(page, Page::Maps | Page::Help) => step((at + n - 1) % n),
             ArrowDown | KeyS => step((at + 1) % n),
             ArrowUp | KeyW => step((at + n - 1) % n),
             Escape | Backspace => self.back(),

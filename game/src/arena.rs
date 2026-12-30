@@ -160,11 +160,15 @@ pub fn draw(
     let solid: Vec<_> = view
         .tiles
         .iter()
-        .filter(|t| shown && !matches!(t.1, Tile::Floor | Tile::Wall | Tile::Thorn))
+        .filter(|t| {
+            shown
+                && !matches!(t.1, Tile::Floor | Tile::Wall | Tile::Thorn)
+                && !crate::features::switches::replaces(&view.features, t.0, t.1)
+        })
         .map(|&(p, t)| (view.round, p, t))
         .collect();
     // The kind before the fire decides what burns.
-    for &(p, _) in view.tiles.iter().filter(|t| t.1 == Tile::Burning) {
+    for &(_, p, _) in solid.iter().filter(|t| t.2 == Tile::Burning) {
         if !burning.iter().any(|b| (b.0, b.1) == (view.round, p)) {
             let egg = tiles.has((view.round, p, Tile::Egg));
             burning.push((view.round, p, egg));
@@ -236,6 +240,14 @@ pub fn draw(
                 pose.shift(0, Vec3::Y * bend.abs() * 2.3);
             }
             props.pose(rig, &pose);
+        } else if tile == Tile::Burning
+            && let Some(&(_, left)) = view.burning.iter().find(|b| b.0 == p)
+        {
+            // Special bricks share the flame timer but animate separately.
+            let turn = dress(&theme, view.round, p, kind(p)).1 as f32 * 90.;
+            let mut pose = props.kit.clip("burn").sample(18. - left * 60.);
+            pose.turn(0, Vec3::Y * turn);
+            props.pose(rig, &pose);
         }
     }
     for x in -1..=view.size[0] {
@@ -246,14 +258,6 @@ pub fn draw(
     for y in 0..view.size[1] {
         for x in [-1, view.size[0]] {
             glow.solid(view.tile([x, y], 0.).xz(), 0.5);
-        }
-    }
-    for &(p, left) in &view.burning {
-        if let Crate::Alive(rig) = tiles.get((view.round, p, Tile::Burning)) {
-            let turn = dress(&theme, view.round, p, kind(p)).1 as f32 * 90.;
-            let mut pose = props.kit.clip("burn").sample(18. - left * 60.);
-            pose.turn(0, Vec3::Y * turn);
-            props.pose(rig, &pose);
         }
     }
     // Burnt down: it falls to pieces.

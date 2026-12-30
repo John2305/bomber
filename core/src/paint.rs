@@ -1,7 +1,9 @@
 //! Symmetric drawing tools. The preview, collision checks and eraser all
 //! use the same footprint, including any floor a mechanism must keep open.
 use crate::mosaic::{Blueprint, SIZES};
-use crate::{DIRS, Dir, Edge, Features, Groove, Letterpress, Point, Screen};
+use crate::{
+    Breeze, DIRS, Dir, Edge, Features, Groove, Letterpress, Point, Screen, Shutter, Spike,
+};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -17,9 +19,13 @@ pub enum Tool {
     Press,
     Screen,
     Line,
+    Cheese,
+    Shutter,
+    Breeze,
+    Spike,
 }
 
-pub const TOOLS: [Tool; 10] = [
+pub const TOOLS: [Tool; 14] = [
     Tool::Erase,
     Tool::Pillar,
     Tool::Crate,
@@ -30,6 +36,10 @@ pub const TOOLS: [Tool; 10] = [
     Tool::Press,
     Tool::Screen,
     Tool::Line,
+    Tool::Cheese,
+    Tool::Shutter,
+    Tool::Breeze,
+    Tool::Spike,
 ];
 
 #[derive(Clone, Copy)]
@@ -41,6 +51,10 @@ enum Stamp {
     Press(Letterpress),
     Screen(Screen),
     Line(Edge),
+    Cheese(Point),
+    Shutter(Shutter),
+    Breeze(Breeze),
+    Spike(Spike),
 }
 
 impl Stamp {
@@ -54,6 +68,10 @@ impl Stamp {
             .chain(f.letterpress.map(Self::Press))
             .chain(f.screens.iter().copied().map(Self::Screen))
             .chain(f.lines.iter().copied().map(Self::Line))
+            .chain(f.cheese.iter().copied().map(Self::Cheese))
+            .chain(f.shutters.iter().copied().map(Self::Shutter))
+            .chain(f.breeze.map(Self::Breeze))
+            .chain(f.spikes.iter().copied().map(Self::Spike))
     }
 
     fn record(self, f: &mut Features) {
@@ -65,12 +83,20 @@ impl Stamp {
             Self::Press(t) => f.letterpress = Some(t),
             Self::Screen(s) => f.screens.push(s),
             Self::Line(e) => f.lines.push(e),
+            Self::Cheese(p) => f.cheese.push(p),
+            Self::Shutter(s) => f.shutters.push(s),
+            Self::Breeze(b) => f.breeze = Some(b),
+            Self::Spike(s) => f.spikes.push(s),
         }
     }
 
     fn tiles(self, [w, h]: Point) -> Vec<(Point, u8)> {
         match self {
             Self::Cell(p, c) => vec![(p, c)],
+            Self::Cheese(p) => vec![(p, b'+')],
+            Self::Shutter(s) => vec![(s.at, b'+')],
+            Self::Breeze(b) => b.anchors.map(|p| (p, b'_')).to_vec(),
+            Self::Spike(s) => vec![(s.at, b'#')],
             Self::Sort([x, y]) => vec![
                 ([x - 2, y], b'_'),
                 ([x - 1, y], b'#'),
@@ -114,6 +140,10 @@ fn stamp(tool: Tool, at: Point, partner: Point, turn: usize) -> Stamp {
         Tool::Pillar => Stamp::Cell(at, b'#'),
         Tool::Pool => Stamp::Cell(at, b'~'),
         Tool::Crate => Stamp::Cell(at, if at == partner { b'E' } else { b'+' }),
+        Tool::Cheese => Stamp::Cheese(at),
+        Tool::Shutter => Stamp::Shutter(Shutter { at, dir }),
+        Tool::Breeze => Stamp::Breeze(Breeze::new([at, partner], dir)),
+        Tool::Spike => Stamp::Spike(Spike::new(at)),
         Tool::Sort => Stamp::Sort(at),
         Tool::Groove => Stamp::Groove(Groove {
             at,
@@ -184,6 +214,20 @@ fn plan(board: &Blueprint, tool: Tool, at: Point, turn: u8) -> Edit {
     }
 
     let center = [w / 2, h / 2];
+    if matches!(
+        tool,
+        Tool::Cheese | Tool::Shutter | Tool::Breeze | Tool::Spike
+    ) && (at == center || pair.contains(&[0, 0]))
+    {
+        edit.errors.extend(pair);
+    }
+    if tool == Tool::Breeze
+        && let Some(old) = board.features.breeze
+    {
+        // A second pair must not silently move the existing wind markers.
+        edit.errors.extend(old.anchors);
+        edit.errors.extend(pair);
+    }
     if tool == Tool::Press && (0..2).any(|i| at[i].min(other[i]) < 2 || at[i] == center[i]) {
         edit.errors.extend(pair);
         edit.tiles.extend(pair.map(|p| (p, b'+')));
@@ -205,8 +249,10 @@ fn plan(board: &Blueprint, tool: Tool, at: Point, turn: u8) -> Edit {
             }
         }
         new.record(&mut edit.features);
-        // The four tracks already include both halves of the board.
-        if tool == Tool::Press || at == other && matches!(new, Stamp::Cell(..)) {
+        // Tracks and wind markers already include both halves of the board.
+        if matches!(tool, Tool::Press | Tool::Breeze)
+            || at == other && matches!(new, Stamp::Cell(..))
+        {
             break;
         }
     }
@@ -220,6 +266,7 @@ pub fn footprint(board: &Blueprint, tool: Tool, at: Point, turn: u8) -> Vec<Poin
 
 /// Place a pair atomically. A turn of zero faces up, then clockwise. Grooves
 /// and panels also use the next clockwise side. Sorting lanes are horizontal.
+/// Shutters face the incoming fire. Both wind markers point downwind.
 /// Stamps may replace loose tiles. Erase an existing mechanism before changing
 /// it. The editor checks starts and reachability separately as the user draws.
 pub fn paint(board: &mut Blueprint, tool: Tool, at: Point, turn: u8) -> Result<(), Vec<Point>> {
@@ -278,7 +325,7 @@ mod tests {
         for [w, h] in SIZES {
             let base = empty([w, h]);
             let tracks = (2 * (w + h) - 4) as usize;
-            let counts = [2, 2, 2, 2, 14, 6, 4, tracks, 8, 4];
+            let counts = [2, 2, 2, 2, 14, 6, 4, tracks, 8, 4, 2, 2, 2, 2];
             for (index, tool) in TOOLS.into_iter().enumerate() {
                 assert_eq!(index, tool as usize);
                 for turn in 0..4 {
@@ -289,7 +336,21 @@ mod tests {
                     rules.apply_blueprint("custom_test", &b).unwrap();
                     let dir = DIRS[turn as usize];
                     let f = &b.features;
+                    let other = [w - 1 - at[0], h - 1 - at[1]];
                     match tool {
+                        Tool::Cheese => assert_eq!(f.cheese, [at, other]),
+                        Tool::Shutter => assert_eq!(
+                            f.shutters,
+                            [
+                                Shutter { at, dir },
+                                Shutter {
+                                    at: other,
+                                    dir: dir.opposite(),
+                                },
+                            ]
+                        ),
+                        Tool::Breeze => assert_eq!(f.breeze, Some(Breeze::new([at, other], dir))),
+                        Tool::Spike => assert_eq!(f.spikes, [at, other].map(Spike::new)),
                         Tool::Line => assert!(f.line(at, dir)),
                         Tool::Curtain => assert!(f.curtain(at, dir)),
                         Tool::Screen => assert!(f.screens[0].crosses(at, dir)),
@@ -307,6 +368,36 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn special_tiles_keep_their_pairs_and_only_one_wind() {
+        let mut b = empty([11, 9]);
+        for (tool, p) in [
+            (Tool::Cheese, [2, 2]),
+            (Tool::Shutter, [4, 2]),
+            (Tool::Breeze, [6, 2]),
+            (Tool::Spike, [8, 2]),
+        ] {
+            for reserved in [[0, 0], [10, 8], [5, 4]] {
+                assert!(refused(&mut b, tool, reserved, 1).contains(&reserved));
+            }
+            paint(&mut b, tool, p, 1).unwrap();
+            refused(&mut b, tool, p, 3);
+            refused(&mut b, Tool::Crate, p, 0);
+        }
+        assert_eq!(b.layout[2], "__+_+___#__");
+        assert_eq!(b.layout[6], "__#___+_+__");
+        let wind = b.features.breeze.unwrap();
+        let conflicts = refused(&mut b, Tool::Breeze, [5, 3], 0);
+        assert!(wind.anchors.iter().all(|p| conflicts.contains(p)));
+        paint(&mut b, Tool::Erase, [4, 6], 0).unwrap();
+        assert_eq!(b.features.breeze, None);
+        assert_eq!(b.features.cheese.len(), 2);
+        assert_eq!(b.features.shutters.len(), 2);
+        assert_eq!(b.features.spikes.len(), 2);
+        paint(&mut b, Tool::Breeze, [5, 3], 0).unwrap();
+        assert_eq!(b.features.breeze.unwrap().anchors, [[5, 3], [5, 5]]);
     }
 
     #[test]

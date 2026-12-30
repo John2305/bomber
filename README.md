@@ -25,7 +25,7 @@ What makes it its own game:
 - **An arena for them.** Three to eight seats, round robin or knockout, one map after another, the standings beside the
   board. Every round is kept and can be watched again.
 
-There are thirteen maps, each with a trick of its own. In the night post office two bombs
+There are fourteen maps, each with a trick of its own. In the night post office two bombs
 thrown over the same counter carry the second one a whole row further. In the billiard hall a kicked bomb follows the
 curved rails around the corner. In the porcelain baths a curtain of water stops the fire, while people and bombs go
 through. In the shadow theatre small screens stop the fire as well, and every time they do, they swing round and guard
@@ -33,8 +33,9 @@ the other way. The letterpress is a dungeon set in metal type: I is a pillar, X 
 the low tide docks nobody and nothing gets across the water. On kite hill thin cords stop a rolling bomb, and you throw over
 them. The rainy rooftops come as a small court and as a long street. Three maps were drawn in the workshop of the game: Paper
 Pinwheel with its four bent ponds, Cloud Steps with water that stops the fire and screens that turn, and Shuttle Bridge
-with three ways across. Random mosaic is a board nobody has seen: a new one for every round, in three sizes, with up to
-three tricks from the other maps.
+with three ways across. Windsock Square has four new ones at once: cheese that lets the fire through, crates that only open from
+one side, spikes you can push, and a wind that moves everybody one step every eight seconds, bombs included. Random mosaic is a
+board nobody has seen: a new one for every round, in three sizes, with up to three of the ten tricks there are.
 BOMBER is a working title.
 
 | | |
@@ -61,10 +62,12 @@ BOMBER is a working title.
 | Random mosaic: four rounds, four boards | Paper Pinwheel: the gold box always holds something |
 | ![Cloud Steps](docs/images/cloudstep.jpg) | ![Shuttle Bridge](docs/images/shuttle.jpg) |
 | Cloud Steps: the screens turn when they stop the fire | Shuttle Bridge: throw twice at an envelope and the second bomb hops on |
+| ![Windsock Square](docs/images/windsock.jpg) | ![The field guide](docs/images/guide.jpg) |
+| Windsock Square: yellow edges, the wind comes in a second | The four new ones, explained in the game |
 
 ## Running it (Windows)
 
-Download `BOMBER-v0.9.0-windows.zip` from the [Releases page](../../releases), unzip it and double-click
+Download `BOMBER-v1.0.0-windows.zip` from the [Releases page](../../releases), unzip it and double-click
 `bomber-game.exe`. On the title press Enter twice to start a match against the computer. To play with a friend, change
 the right player from Basic bot to Keyboard in the match setup. The game speaks English, Chinese and Japanese and starts in
 the language of your Windows.
@@ -121,6 +124,9 @@ counts eight ticks later, a little more than a tenth of a second. The [protocol]
 ```powershell
 .\bomber-runner.exe --left Basic --right Basic --rounds 200 --seed 1 --jobs 4 --out replays
 ```
+
+That line is for the unpacked download. After building it yourself, in the folder of the repository, the program is
+`.\target\release\bomber-runner.exe`.
 
 ## Technical notes
 

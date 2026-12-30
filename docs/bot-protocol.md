@@ -101,6 +101,17 @@ On `rooftops`, read `rules.width`, `rules.height` and `rules.map.layout` at the 
 
 On [Mosaic](maps.md#mosaic-workshop), `rules.map.id` is `mosaic` on all three sizes. The board may combine several mechanisms. Read all entries in `rules.map.features` independently. Public terrain and the full starting layout arrive in `hello`. Dynamic panel poses arrive in `state.features.screens` in the same order as the hinges. Use the live `grid` for destroyed crates and walls. A `G` starts as an `E` in the grid.
 
+On `windsock`, Mosaic and drawings, read the following entries when present. Coordinates are cells. All times are simulation ticks. Empty arrays and inactive optional features may be absent.
+
+| Opening in `rules.map.features` | Live information |
+| --- | --- |
+| `cheese` lists cells | A `+` breaks and passes fire. The burning `x` still passes fire. |
+| `shutters` lists objects with `at` and `dir` | Fire traveling opposite to `dir` can open the `+`. Check the grid before applying this rule. |
+| `breeze` gives `anchors`, initial `dir`, `period` and `warning` | `state.features.breeze` gives the upcoming direction and `left`. At 1 the next step shifts the ground group. |
+| `spikes` lists objects with `at` and `hold` | `state.features.spikes` lists surviving posts at their current `at` cells. Optional `push` has `seat`, `dir` and accumulated `ticks`. Use these cells to distinguish movable posts from ordinary pillars in the grid. |
+
+A `feature` event named `cheese` or `shutter` identifies the crate, charge and incoming direction. A successful hit sets `land` to the crate cell and also produces one `break` for that crate. A blocked hit has no landing cell. Both `breeze_warning` and `breeze` report the direction at board center. The warning includes `ticks`. A `spike` event reports the old cell, destination in `land`, direction and pushing seat. A `spike_hit` identifies the charge in the contact cell and the post in `land`. It shares a tick with `explode` and produces no `stop`.
+
 [Workshop drawings](maps.md#drawing-a-board) use the same messages. Identifiers start with `custom_`. A drawing can combine any number of supported mechanisms. A playtest uses `custom_preview`. Always read the current geometry from `hello`, even if a filename or preview ID looks familiar.
 
 If the rules or geometry change between rounds, the host starts a fresh process and sends another `hello`. An unchanged board can reuse the process. Always accept a first `round` with an existing score or a round number greater than one. The host owns the score and the starting rotation.

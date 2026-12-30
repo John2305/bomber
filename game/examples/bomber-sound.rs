@@ -11,6 +11,8 @@ mod effects;
 mod kite_hill;
 #[path = "../../tools/sound/letterpress.rs"]
 mod letterpress;
+#[path = "../../tools/sound/mechanisms.rs"]
+mod mechanisms;
 #[path = "../../tools/sound/mosaic.rs"]
 mod mosaic;
 #[path = "../../tools/sound/music.rs"]
@@ -161,6 +163,11 @@ fn main() {
     let args = std::env::args().collect::<Vec<_>>();
     match args.get(1).map(|s| s.as_str()) {
         Some("monitor") if args.len() == 3 => monitor(Path::new(&args[2])),
+        Some("mechanisms") if args.len() == 2 => {
+            let dir = Path::new("assets/sound");
+            std::fs::create_dir_all(dir).unwrap();
+            mechanisms::render(dir);
+        }
         Some("mosaic") if args.len() == 2 => {
             let dir = Path::new("assets/sound");
             std::fs::create_dir_all(dir).unwrap();
@@ -187,6 +194,7 @@ fn main() {
             shadow_theatre::render(dir);
             mosaic::render(dir);
             workshop::render(dir);
+            mechanisms::render(dir);
         }
         Some("mix") if (4..=5).contains(&args.len()) => mix(
             Path::new(&args[2]),
@@ -194,7 +202,7 @@ fn main() {
             args.get(4).map(|s| s.parse().unwrap()),
         ),
         _ => panic!(
-            "bomber-sound render | mosaic | cue_hall | mix REPLAY OUTPUT.wav [seconds] | monitor OUTPUT.wav"
+            "bomber-sound render | mosaic | mechanisms | cue_hall | mix REPLAY OUTPUT.wav [seconds] | monitor OUTPUT.wav"
         ),
     }
 }

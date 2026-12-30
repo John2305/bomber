@@ -1,4 +1,5 @@
 use super::*;
+use bomber_core::mosaic::Blueprint;
 
 fn turn(d: Dir) -> u8 {
     match d {
@@ -12,6 +13,27 @@ fn edge(cell: Area, d: Dir) -> [f32; 2] {
     let mut point = cell.center();
     point[d.axis()] += d.sign() as f32 * cell.2 * 0.5;
     point
+}
+
+fn tile_icon(board: &Blueprint, at @ [x, y]: Point) -> Option<(usize, u8)> {
+    let f = &board.features;
+    match board.layout[y as usize].as_bytes()[x as usize] {
+        b'#' if f.spikes.iter().any(|s| s.at == at) => Some((Tool::Spike as usize, 0)),
+        b'#' => Some((Tool::Pillar as usize, 0)),
+        b'+' if f.cheese.contains(&at) => Some((Tool::Cheese as usize, 0)),
+        b'+' => match f.shutters.iter().find(|s| s.at == at) {
+            Some(s) => Some((Tool::Shutter as usize, turn(s.dir))),
+            None => Some((Tool::Crate as usize, 0)),
+        },
+        b'~' => Some((Tool::Pool as usize, 0)),
+        b'E' | b'G' => Some((badges::REWARD, 0)),
+        _ if at == [0, 0] => Some((badges::NEAR_START, 0)),
+        _ if at == board.size().map(|n| n - 1) => Some((badges::FAR_START, 0)),
+        _ => f
+            .breeze
+            .filter(|b| b.anchors.contains(&at))
+            .map(|b| (Tool::Breeze as usize, turn(b.dir))),
+    }
 }
 
 impl Canvas<'_, '_, '_> {
@@ -32,17 +54,8 @@ impl Canvas<'_, '_, '_> {
                 if f.letterpress.is_some_and(|t| t.contains(at)) {
                     self.border(cell.pad(2.), 4., 2.5, GOLD);
                 }
-                let tile = match b.layout[y as usize].as_bytes()[x as usize] {
-                    b'#' => Some(1),
-                    b'+' => Some(2),
-                    b'~' => Some(3),
-                    b'E' | b'G' => Some(10),
-                    _ if at == [0, 0] => Some(11),
-                    _ if at == [w - 1, h - 1] => Some(12),
-                    _ => None,
-                };
-                if let Some(index) = tile {
-                    self.icon(index, cell.pad(0.8), 0);
+                if let Some((index, angle)) = tile_icon(b, at) {
+                    self.icon(index, cell.pad(0.8), angle);
                 }
             }
         }
@@ -105,16 +118,22 @@ impl Canvas<'_, '_, '_> {
         }
         let [x, y] = e.at;
         let other = [w - 1 - x, h - 1 - y];
-        for (p, ink, r) in [(other, MINT, (e.turn + 2) % 4), (e.at, GOLD, e.turn)] {
+        let mirrored = if tool == Tool::Breeze {
+            e.turn
+        } else {
+            (e.turn + 2) % 4
+        };
+        for (p, ink, r) in [(other, MINT, mirrored), (e.at, GOLD, e.turn)] {
             let cell = g.cell(p);
             let primary = p == e.at;
             self.border(cell.pad(1.3), 6., if primary { 4. } else { 2.3 }, ink);
-            if matches!(
-                tool,
-                Tool::Screen | Tool::Groove | Tool::Line | Tool::Curtain
-            ) && primary
-            {
-                let [x, y] = cell.center();
+            let paired = matches!(tool, Tool::Shutter | Tool::Breeze);
+            if directional(tool) && (primary || paired) {
+                let [x, y] = if paired {
+                    [cell.0 + 11., cell.1 + cell.3 - 11.]
+                } else {
+                    cell.center()
+                };
                 let marker = Area(x - 12., y - 12., 24., 24.);
                 self.block(marker, 12., INK);
                 self.text(marker, ["↑", "→", "↓", "←"][r as usize], 21., ink);
@@ -142,4 +161,24 @@ impl Canvas<'_, '_, '_> {
             mark(self, e.at);
         }
     }
+}
+
+#[test]
+fn tools_and_board_symbols_use_distinct_art_and_follow_the_saved_direction() {
+    let mut board = super::super::blank([11, 9]);
+    for (i, tool, angle, mirror) in [
+        (10, Tool::Cheese, 0, 0),
+        (11, Tool::Shutter, 1, 3),
+        (12, Tool::Breeze, 1, 1),
+        (13, Tool::Spike, 0, 0),
+    ] {
+        let x = 2 + 2 * (i as i32 - 10);
+        paint::paint(&mut board, tool, [x, 2], 1).unwrap();
+        assert_eq!(tile_icon(&board, [x, 2]), Some((i, angle)));
+        assert_eq!(tile_icon(&board, [10 - x, 6]), Some((i, mirror)));
+    }
+    paint::paint(&mut board, Tool::Crate, [5, 4], 0).unwrap();
+    assert_eq!(tile_icon(&board, [5, 4]), Some((14, 0)));
+    assert_eq!(tile_icon(&board, [0, 0]), Some((15, 0)));
+    assert_eq!(tile_icon(&board, [10, 8]), Some((16, 0)));
 }

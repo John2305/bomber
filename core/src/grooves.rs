@@ -53,7 +53,7 @@ impl Features {
                     }
                     seen.push((p, d));
                     p = d.offset(p, 1);
-                    if tile(p).is_none_or(|c| Tile::fixed(c).is_some()) {
+                    if tile(p).is_none_or(|c| Tile::fixed(c).is_some() && !self.spike(p)) {
                         break;
                     }
                     d = self.exit(p, d);

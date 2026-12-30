@@ -12,6 +12,7 @@ mod mosaic;
 mod post_office;
 mod rooftops;
 mod shadow_theatre;
+mod switches;
 
 pub fn build(id: &str) {
     assert!(
@@ -20,6 +21,7 @@ pub fn build(id: &str) {
     );
     match id {
         "atelier" => atelier::build(),
+        "switches" => switches::build(),
         "post_office" => post_office::build(),
         "mosaic" => mosaic::build(),
         "rooftops" => rooftops::build(),

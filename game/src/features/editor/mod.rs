@@ -18,6 +18,11 @@ pub use ui::mount;
 #[cfg(test)]
 mod tests;
 
+/// Workshop tool art in palette order. Unknown indices use the eraser.
+pub(crate) fn tool_badge(index: usize) -> bevy::prelude::Image {
+    badges::image(TOOLS.get(index).copied().unwrap_or(Tool::Erase) as usize)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {
     Move(Dir),

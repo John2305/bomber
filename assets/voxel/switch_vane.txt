@@ -1,0 +1,50 @@
+model switch_vane
+part main
+joint 0 0 0
+pivot 7 0 7
+size 14 3 14
+layer 0
+KK..........KK
+KKK........KKK
+KKKKK....KKKKK
+.KKKKKKKKKKKK.
+..KKKKKKKKKK..
+....KKKKKK....
+.....KKKK.....
+KK..........KK
+KKK........KKK
+KKKKK....KKKKK
+.KKKKKKKKKKKK.
+..KKKKKKKKKK..
+....KKKKKK....
+.....KKKK.....
+layer 1
+KK..........KK
+SKK........KKS
+SSSKK....KKSSS
+.SSSKKKKKKSSS.
+..SSSSKKSSSS..
+....SSSSSS....
+.....SSSS.....
+KK..........KK
+SKK........KKS
+SSSKK....KKSSS
+.SSSKKKKKKSSS.
+..SSSSKKSSSS..
+....SSSSSS....
+.....SSSS.....
+layer 2
+..............
+S............S
+SSS........SSS
+.SSS......SSS.
+..SSSS..SSSS..
+....SSSSSS....
+.....SSSS.....
+..............
+S............S
+SSS........SSS
+.SSS......SSS.
+..SSSS..SSSS..
+....SSSSSS....
+.....SSSS.....

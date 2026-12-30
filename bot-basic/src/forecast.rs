@@ -8,6 +8,8 @@ pub const NEVER: u32 = u32::MAX;
 #[derive(Clone)]
 pub struct Charge {
     pub at: Point,
+    /// First step on which a gust can move this charge.
+    pub ground: u32,
     pub power: i32,
     pub time: u32,
     pub quick: bool,
@@ -18,7 +20,8 @@ pub struct Forecast<'a> {
     /// When each cell can be entered. Boxes open once a blast has burnt them.
     open: Vec<u32>,
     /// Cells closed by a charge, until it is gone.
-    shut: Vec<(Point, u32)>,
+    shut: Vec<(Point, u32, u32)>,
+    gust: Option<bomber_core::WindState>,
     /// Fire per cell with its first and last tick and whether it is deadly.
     fire: Vec<Vec<(u32, u32, bool)>>,
     /// Errors in the estimated walking times that a walk must tolerate.
@@ -39,6 +42,7 @@ impl<'a> Forecast<'a> {
             fire: vec![vec![]; open.len()],
             open,
             shut: vec![],
+            gust: s.features.as_ref().and_then(|f| f.breeze),
             margin,
             end: 0,
         };
@@ -57,10 +61,18 @@ impl<'a> Forecast<'a> {
     }
     fn blast(&mut self, s: &State, mut charges: Vec<Charge>) {
         let mut screens = self.rules.map.features.live_screens(s.features.as_ref());
+        let mut gust = self.gust;
         // A pending shutter still blocks the ray on its last hot tick.
         let mut tick = 1;
         // Always take the next charge to go off. It may hurry others along.
         while let Some(i) = (0..charges.len()).min_by_key(|&i| charges[i].time) {
+            if let Some(wind) = gust
+                && wind.left <= charges[i].time
+            {
+                self.sweep(&mut charges, wind);
+                gust = None;
+                continue;
+            }
             let c = charges.swap_remove(i);
             for screen in &mut screens {
                 screen.advance(c.time.saturating_sub(tick));
@@ -68,7 +80,14 @@ impl<'a> Forecast<'a> {
             tick = c.time;
             let gone = c.time + self.rules.flame;
             self.end = self.end.max(gone);
-            self.shut.push((c.at, c.time));
+            let start = if let Some(w) = self.gust
+                && c.ground == w.left
+            {
+                w.left
+            } else {
+                0
+            };
+            self.shut.push((c.at, start, c.time));
             let mut cells = vec![c.at];
             for d in DIRS {
                 for n in 1..=c.power {
@@ -84,13 +103,18 @@ impl<'a> Forecast<'a> {
                     let p = d.offset(c.at, n);
                     let Some(k) = self.id(p) else { break };
                     let solid = self.open[k] > c.time;
-                    if solid && matches!(tile(s, p), b'#' | b'^' | b'~') {
+                    if solid
+                        && (matches!(tile(s, p), b'#' | b'^' | b'~')
+                            || !self.rules.map.features.opens(p, d))
+                    {
                         break;
                     }
                     cells.push(p);
                     if solid {
                         self.open[k] = self.open[k].min(gone);
-                        break;
+                        if !self.rules.map.features.cheese.contains(&p) {
+                            break;
+                        }
                     }
                     // A pickup would stop the fire, but somebody may take it first.
                     if charges.iter().any(|o| o.at == p) {
@@ -103,6 +127,42 @@ impl<'a> Forecast<'a> {
                     o.time = o.time.min(c.time + self.rules.chain)
                 }
                 self.burn(p, c.time, gone, !c.quick)
+            }
+        }
+    }
+    // The next gust is within the fuse horizon. Resolve any touching
+    // charges together before tracing the first blast on that step.
+    fn sweep(&mut self, charges: &mut [Charge], wind: bomber_core::WindState) {
+        let tick = wind.left;
+        let moving: Vec<_> = charges
+            .iter()
+            .map(|c| {
+                let mut p = c.at;
+                if c.ground > tick {
+                    return false;
+                }
+                loop {
+                    p = wind.dir.offset(p, 1);
+                    if self.id(p).is_none_or(|i| self.open[i] > tick) {
+                        return false;
+                    }
+                    if !charges
+                        .iter()
+                        .any(|other| other.at == p && other.ground <= tick)
+                    {
+                        return true;
+                    }
+                }
+            })
+            .collect();
+        for (c, moved) in charges.iter_mut().zip(moving) {
+            if moved {
+                self.shut.push((c.at, 0, tick.saturating_sub(1)));
+                c.at = wind.dir.offset(c.at, 1);
+                c.ground = tick;
+                if self.lit(c.at, tick) {
+                    c.time = tick;
+                }
             }
         }
     }
@@ -128,11 +188,27 @@ impl<'a> Forecast<'a> {
     /// Whether a cell can be entered at a given time.
     pub fn enter(&self, p: Point, time: u32) -> bool {
         self.id(p).is_some_and(|i| self.open[i] <= time)
-            && !self.shut.iter().any(|&(q, until)| q == p && time <= until)
+            && !self
+                .shut
+                .iter()
+                .any(|&(q, start, until)| q == p && (start..=until).contains(&time))
     }
     /// Whether standing in a cell is harmless during the whole span.
     pub fn safe(&self, p: Point, from: u32, to: u32) -> bool {
-        !self.burns(p, from, to, true)
+        if self.burns(p, from, to, true) {
+            return false;
+        }
+        if let Some(w) = self.gust
+            && from <= w.left
+            && w.left <= to
+        {
+            let q = w.dir.offset(p, 1);
+            // A blocker may disappear before the gust. Allow for both outcomes.
+            if self.id(q).is_some_and(|i| self.open[i] <= w.left) {
+                return !self.burns(q, w.left, to, true);
+            }
+        }
+        true
     }
     /// Whether a new charge would be set off at once. Harmless fire does that too.
     pub fn lit(&self, p: Point, time: u32) -> bool {
@@ -167,11 +243,12 @@ pub fn reach(s: &State, r: &Rules, at: Point, power: i32) -> Vec<Point> {
             if r.map.features.curtain(from, d)
                 || screens.iter().any(|screen| screen.crosses(from, d))
                 || matches!(tile(s, p), b'#' | b'^' | b'~')
+                || tile(s, p) == b'+' && !r.map.features.opens(p, d)
             {
                 break;
             }
             out.push(p);
-            let stops = tile(s, p) != b'.'
+            let stops = tile(s, p) != b'.' && !r.map.features.cheese.contains(&p)
                 || s.items.iter().any(|i| [i.x, i.y] == p)
                 || s.bombs.iter().any(|b| b.land.is_none() && [b.x, b.y] == p);
             if stops {
@@ -197,6 +274,11 @@ pub fn slide(s: &State, r: &Rules, b: &BombView, d: Dir, start: u32) -> (Point, 
     loop {
         let q = d.offset(p, 1);
         let time = start + (way / r.slide) as u32 + 1;
+        if crate::switches::spike(s, q) && !r.map.features.line(p, d) {
+            // Contact is resolved at the center before entering the solid.
+            let steps = ((way - r.unit / 2).max(0) as u32).div_ceil(r.slide as u32);
+            return (p, b.fuse.min(start + steps.max(1)));
+        }
         let charge = |o: &BombView| o.land.is_none() && [o.x, o.y] == q;
         let player = |v: &PlayerView| v.alive && cell([v.px, v.py], r.unit) == q;
         if r.map.features.line(p, d)
@@ -269,6 +351,7 @@ mod tests {
             &r,
             &[Charge {
                 at: [2, 2],
+                ground: 0,
                 time: 40,
                 power: 6,
                 quick: false,
@@ -294,6 +377,7 @@ mod tests {
         s.grid = vec![".".repeat(13); 11];
         let charge = |time| Charge {
             at: [1, 0],
+            ground: 0,
             time,
             power: 2,
             quick: false,
@@ -323,6 +407,7 @@ mod tests {
         s.grid = vec![".".repeat(13); 11];
         let charges = [Charge {
             at: [3, 2],
+            ground: 0,
             power: 3,
             time: 50,
             quick: false,

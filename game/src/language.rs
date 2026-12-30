@@ -64,6 +64,8 @@ impl Language {
             ("side", 2),
             ("qualities", 3),
             ("actions", 5),
+            ("ed_tools", bomber_core::paint::TOOLS.len()),
+            ("ed_tips", bomber_core::paint::TOOLS.len()),
         ] {
             let mut fields = out[key].split('|');
             if fields.clone().count() != count || fields.any(|w| w.trim().is_empty()) {
@@ -108,6 +110,8 @@ mod tests {
             ("actions".into(), "Up|Left|Down|Right|Drop|".into()),
             ("side".into(), "Left|  |Right".into()),
             ("qualities".into(), "Low| |High".into()),
+            ("ed_tools".into(), "a|b|c|d|e|f|g|h|i|j".into()),
+            ("ed_tips".into(), "a|b|c|d|e|f|g|h|i|j|k|l|m|".into()),
         ]);
         let labels = Language::Zh.labels(&local);
         for key in local.keys() {
@@ -126,6 +130,15 @@ mod tests {
         for lang in Language::ALL {
             let labels: Labels = toml::from_str(lang.builtin()).unwrap();
             assert!(base.keys().eq(labels.keys()), "{lang:?}");
+            for key in ["ed_tools", "ed_tips"] {
+                let entries: Vec<_> = labels[key].split('|').collect();
+                assert_eq!(
+                    entries.len(),
+                    bomber_core::paint::TOOLS.len(),
+                    "{lang:?} {key}"
+                );
+                assert!(entries.iter().all(|s| !s.trim().is_empty()));
+            }
             for (key, v) in labels {
                 assert_eq!(
                     v.split('|').count(),

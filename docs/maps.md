@@ -8,7 +8,7 @@ From the game directory, run `bomber-runner --map jungle --seed 1 --rounds 2` wi
 
 Pick `mosaic` to play on a field built for the next round. The random card picks an installed board instead. Steel dies and blue pools block walking. Wooden puzzle cases of every color break the same way. A gold flower always holds a pickup. Try kicking a charge into a bend or sheltering on the far side of a spray curtain. You can walk through both the curtain and the white kite cord. The curtain stops fire and the cord stops rolling charges. A hinged panel stops fire and swings after the flames expire.
 
-The generator picks 11 by 9, 13 by 11 or 17 by 9 and combines up to three of the six mechanisms below. It stamps the full footprint of each mechanism and its half-turn partner, checks both starting turns and gives every playable tile a route back to the first corner. A box behind a curtain needs another approach. Density ranges in [mosaic.toml](../config/mosaic.toml) are percentages of the whole field. Reserved floor and required pieces take priority. Water, pillars and all crates stay in the same places for a given layout seed.
+The generator picks 11 by 9, 13 by 11 or 17 by 9 and combines up to three of the ten mechanisms below. It stamps the full footprint of each mechanism and its half-turn partner, checks both starting turns and gives every playable tile a route back to the first corner. A box behind a curtain needs another approach. A one-sided crate must be reachable from the marked side. Density ranges in [mosaic.toml](../config/mosaic.toml) are percentages of the whole field. Reserved floor and required pieces take priority. Water, pillars and all crates stay in the same places for a given layout seed and generator version. Older recordings keep their original drawing.
 
 Run `bomber-runner --map mosaic --seed 36001 --rounds 400 --layout-rounds 10 --out replays` to test forty fields ten times each. For zero-based round i, the gameplay seed is 36001 + i, the rotation is i modulo 2 and the layout seed is 36001 + floor(i / 10). Omitting `--layout-rounds` uses the gameplay seed for both. Pickups remain hidden. Replays under `replays/mosaic` carry the public drawing and validate it before playback.
 
@@ -37,17 +37,24 @@ Use a filename with 1 to 48 lowercase ASCII letters, digits and underscores befo
 
 ## Workshop collection
 
-Three drawings have their own cards. Each uses the same tiles, mechanisms and drop counts as its workshop playtest. The inlays on the wooden lids are decorative.
+Four drawings have their own cards. Each uses the same tiles, mechanisms and drop counts as its workshop playtest. The inlays on the wooden lids are decorative.
 
 | Board | Field | Opening idea |
 | --- | --- | --- |
 | [Paper Pinwheel](../config/maps/pinwheel.toml) | 11 × 9 | Follow the bent pools toward the flower. If a screen catches fire, head for its next stop before the other player gets there. |
 | [Cloud Steps](../config/maps/cloudstep.toml) | 13 × 11 | Walk through the two curtains on the middle landing. Use the screens on the upper and lower landings to change your cover. |
 | [Shuttle Bridge](../config/maps/shuttle.toml) | 17 × 9 | Throw over the sorting counters on the middle bridge, or kick along a side bridge and let a kite cord catch the charge. |
+| [Windsock Square](../config/maps/windsock.toml) | 11 × 9 | Send a flame through the cheese by your start. Place a charge next to the arrowhead. Follow the blue dials and push a spiked post into a kicking lane. |
 
 To edit one, copy its `layout` and feature tables into a new drawing in `maps/`. Leave out the theme, board header, box count, egg settings and drop counts. Rename `boards.features` to `features` in each table heading. Open the drawing in the workshop.
 
-To remove one card, move the matching file out of `config/maps/` and the same-named theme out of `assets/themes/`. Keep both to restore older replays. The three finishes use `atelier_rose_`, `atelier_jade_` and `atelier_ink_` respectively, including their `break_` models. Keep the shared `mosaic_` models. Run `sculpt atelier` to rebuild all three finishes.
+To remove one card, move the matching file out of `config/maps/` and the same-named theme out of `assets/themes/`. Keep both to restore older replays. The first three finishes use `atelier_rose_`, `atelier_jade_` and `atelier_ink_` respectively, including their `break_` models. Keep the shared `mosaic_` models. Run `sculpt atelier` to rebuild all three finishes.
+
+### Windsock Square
+
+Try the [four mechanisms](rules.md#workshop-mechanisms) separately by selecting one of the last four stamps. Each stroke creates its opposite partner. Turn the one-sided stamp to face the source of the flame. The two arrows on the crates point in opposite directions. Both wind dials point the same way. Their eight lamps count down to the gust. Erase either dial before placing a new pair. A spiked post needs space on opposite sides for a player and a destination.
+
+Cheese and one-sided crates use `+`. Spiked posts use `#`. The two wind dials use `_`. See the [example board](../config/maps/windsock.toml) for the feature tables. New strokes and generated boards use [timings](../config/switches.toml) embedded at build time. Each drawing saves its timings. Run `sculpt switches` to rebuild the shared models. Removing the Windsock Square card leaves these stamps available in the workshop and Mosaic. Keep `switch_` and `break_switch_` models when building from source.
 
 ## File format
 

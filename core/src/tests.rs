@@ -1,5 +1,6 @@
 use super::*;
 use Dir::*;
+mod switches;
 
 fn board() -> World {
     let mut w = World::new(Rules::default(), 42, 0);

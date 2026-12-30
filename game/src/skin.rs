@@ -7,6 +7,7 @@ use bevy::{
     prelude::*,
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
+use bomber_core::{Dir, paint::Tool};
 use std::collections::HashMap;
 
 pub type Ink = [u8; 3];
@@ -313,8 +314,15 @@ pub struct Skin {
     boards: HashMap<(Board, i32, i32), Handle<Image>>,
     signs: HashMap<Sign, Handle<Image>>,
     icons: HashMap<String, Handle<Image>>,
+    stamps: Stamps,
 }
 impl Skin {
+    pub fn brush(&mut self, images: &mut Assets<Image>, tool: Tool) -> Handle<Image> {
+        self.icons
+            .entry(format!("brush_{}", tool as usize))
+            .or_insert_with(|| images.add(self.stamps.get(tool).clone()))
+            .clone()
+    }
     pub fn board(
         &mut self,
         images: &mut Assets<Image>,
@@ -352,7 +360,7 @@ impl Skin {
                     && bomber_core::mosaic::custom_id(id)
                 {
                     let preview = bomber_core::workshop::load(id)
-                        .map(|plan| sketch(&plan))
+                        .map(|plan| sketch(&plan, &mut self.stamps))
                         .unwrap_or_else(|_| Paint::new(1, 1).image());
                     return images.add(preview);
                 }
@@ -374,9 +382,92 @@ impl Skin {
     }
 }
 
+// Keep the workshop artwork in CPU memory once per tool. The render assets
+// can leave the main world long before a saved map enters the carousel.
+#[derive(Default)]
+struct Stamps(HashMap<usize, Image>);
+
+impl Stamps {
+    fn get(&mut self, tool: Tool) -> &Image {
+        self.0
+            .entry(tool as usize)
+            .or_insert_with(|| crate::features::editor::tool_badge(tool as usize))
+    }
+}
+
+fn mark(f: &bomber_core::Features, at: bomber_core::Point) -> Option<(Tool, Dir)> {
+    if f.cheese.contains(&at) {
+        return Some((Tool::Cheese, Dir::Up));
+    }
+    if let Some(dir) = f.face(at) {
+        return Some((Tool::Shutter, dir));
+    }
+    if let Some(wind) = f.breeze.filter(|wind| wind.anchors.contains(&at)) {
+        return Some((Tool::Breeze, wind.dir));
+    }
+    if f.spike(at) {
+        return Some((Tool::Spike, Dir::Up));
+    }
+    if f.sorting.contains(&at) {
+        return Some((Tool::Sort, Dir::Up));
+    }
+    f.grooves.iter().find(|g| g.at == at).map(|g| {
+        let [a, b] = g.ends;
+        let [x, y] = a.offset([0, 0], 1);
+        let first = if b.offset([0, 0], 1) == [-y, x] { a } else { b };
+        (Tool::Groove, first)
+    })
+}
+
+impl Paint {
+    // Area-average the stamp over the actual tile colour. Sampling just the
+    // centre loses narrow arrowheads on the wide board.
+    fn stamp(&mut self, source: &Image, u: i32, v: i32, size: i32, dir: Dir) {
+        let Some(bytes) = source.data.as_deref() else {
+            return;
+        };
+        let width = source.width() as i32;
+        if size <= 0
+            || size > width
+            || source.height() != source.width()
+            || bytes.len() != (4 * width * width) as usize
+        {
+            return;
+        }
+        for j in 0..size {
+            for i in 0..size {
+                let (x, y) = match dir {
+                    Dir::Right => (size - 1 - j, i),
+                    Dir::Down => (size - 1 - i, size - 1 - j),
+                    Dir::Left => (j, size - 1 - i),
+                    _ => (i, j),
+                };
+                let pixel = &mut self.dots[((v + y) * self.w + u + x) as usize];
+                let mut ink = [0u32; 3];
+                let mut alpha = 0;
+                let mut weight = 0;
+                for sy in j * width / size..(j + 1) * width / size {
+                    for sx in i * width / size..(i + 1) * width / size {
+                        let offset = (4 * (sy * width + sx)) as usize;
+                        let a = bytes[offset + 3] as u32;
+                        for ch in 0..3 {
+                            ink[ch] += bytes[offset + ch] as u32 * a;
+                        }
+                        alpha += a;
+                        weight += 255;
+                    }
+                }
+                for ch in 0..3 {
+                    pixel[ch] = ((ink[ch] + (weight - alpha) * pixel[ch] as u32) / weight) as u8;
+                }
+            }
+        }
+    }
+}
+
 /// Build the card from the same safe file as the match. New drawings are
 /// numbered on save, so each card can stay in the existing icon cache.
-fn sketch(plan: &bomber_core::mosaic::Blueprint) -> Image {
+fn sketch(plan: &bomber_core::mosaic::Blueprint, stamps: &mut Stamps) -> Image {
     let [w, h] = plan.size();
     let mut p = Paint::new(392, 280);
     let size = (366 / w).min(254 / h);
@@ -397,7 +488,9 @@ fn sketch(plan: &bomber_core::mosaic::Blueprint) -> Image {
         for (x, tile) in row.bytes().enumerate() {
             let at = [x as i32, y as i32];
             let [u, v] = [x0 + at[0] * size, y0 + at[1] * size];
+            let badge = mark(f, at);
             let c = match tile {
+                _ if badge.is_some() => [255, 237, 192],
                 b'#' => [67, 84, 91],
                 b'~' => [45, 166, 194],
                 b'+' | b'E' => [221, 119, 71],
@@ -408,7 +501,9 @@ fn sketch(plan: &bomber_core::mosaic::Blueprint) -> Image {
             };
             p.fill(u, v, size - 1, size - 1, shade(c, 0.70), 255);
             p.fill(u + 1, v + 1, size - 3, size - 5, c, 255);
-            if matches!(tile, b'+' | b'E' | b'G') {
+            if let Some((tool, dir)) = badge {
+                p.stamp(stamps.get(tool), u, v, size - 1, dir);
+            } else if matches!(tile, b'+' | b'E' | b'G') {
                 p.fill(u + 5, v + 4, size - 11, 3, [255, 217, 133], 255);
                 p.fill(u + size / 2 - 2, v + size / 2 - 1, 4, 4, [121, 58, 40], 255);
             } else if tile == b'~' {
@@ -418,10 +513,6 @@ fn sketch(plan: &bomber_core::mosaic::Blueprint) -> Image {
                 Some(ROLES[0])
             } else if at == [w - 1, h - 1] {
                 Some(ROLES[1])
-            } else if f.sorting.contains(&at) {
-                Some([42, 130, 87])
-            } else if f.grooves.iter().any(|g| g.at == at) {
-                Some([150, 69, 100])
             } else {
                 None
             };
@@ -453,4 +544,44 @@ fn sketch(plan: &bomber_core::mosaic::Blueprint) -> Image {
     let mut image = p.image();
     image.sampler = ImageSampler::linear();
     image
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bomber_core::{DIRS, mosaic::Blueprint, paint::paint};
+
+    #[test]
+    fn workshop_cards_keep_the_face_of_each_shutter_and_the_direction_of_both_flags() {
+        let mut stamps = Stamps::default();
+        let mut images = Vec::new();
+        for tool in [Tool::Cheese, Tool::Shutter, Tool::Breeze, Tool::Spike] {
+            for (turn, &dir) in DIRS.iter().enumerate() {
+                let mut plan = Blueprint {
+                    layout: vec!["_".repeat(17); 9],
+                    features: Default::default(),
+                };
+                paint(&mut plan, tool, [3, 2], turn as u8).unwrap();
+                let facing = matches!(tool, Tool::Shutter | Tool::Breeze);
+                let first = if facing { dir } else { Dir::Up };
+                let second = if tool == Tool::Shutter {
+                    dir.opposite()
+                } else {
+                    first
+                };
+                assert_eq!(mark(&plan.features, [3, 2]), Some((tool, first)));
+                assert_eq!(mark(&plan.features, [13, 6]), Some((tool, second)));
+                let pixels = sketch(&plan, &mut stamps).data.unwrap();
+                assert!(
+                    !images.contains(&pixels),
+                    "Repeated preview for {tool:?} {dir:?}"
+                );
+                images.push(pixels);
+                if !facing {
+                    break;
+                }
+            }
+        }
+        assert_eq!(stamps.0.len(), 4);
+    }
 }

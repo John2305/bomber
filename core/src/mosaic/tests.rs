@@ -7,6 +7,7 @@ fn workshop_boards_keep_their_playtest_rules() {
         ("pinwheel", [11, 9]),
         ("cloudstep", [13, 11]),
         ("shuttle", [17, 9]),
+        ("windsock", [11, 9]),
     ] {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join(format!("../config/maps/{id}.toml"));
@@ -32,7 +33,7 @@ fn workshop_boards_keep_their_playtest_rules() {
     }
 }
 
-fn mechanisms(f: &Features) -> [bool; 6] {
+fn mechanisms(f: &Features) -> [bool; 10] {
     [
         !f.sorting.is_empty(),
         !f.grooves.is_empty(),
@@ -40,6 +41,10 @@ fn mechanisms(f: &Features) -> [bool; 6] {
         f.letterpress.is_some(),
         !f.screens.is_empty(),
         !f.lines.is_empty(),
+        !f.cheese.is_empty(),
+        !f.shutters.is_empty(),
+        f.breeze.is_some(),
+        !f.spikes.is_empty(),
     ]
 }
 
@@ -47,7 +52,9 @@ fn mechanisms(f: &Features) -> [bool; 6] {
 fn diverse_fixed_geometry_is_playable_and_repeatable() {
     let mut sizes = BTreeSet::new();
     let mut layouts = BTreeSet::new();
-    let mut pieces = [false; 6];
+    let mut pieces = [false; 10];
+    let mut solo = [false; 10];
+    let mut mixed = [false; 10];
     let mut counts = [false; 4];
     let mut densities = [BTreeSet::new(), BTreeSet::new(), BTreeSet::new()];
     let mut r = Rules {
@@ -72,7 +79,12 @@ fn diverse_fixed_geometry_is_playable_and_repeatable() {
             );
         }
         let features = mechanisms(&b.features);
-        counts[features.iter().filter(|&&v| v).count()] = true;
+        let count = features.iter().filter(|&&v| v).count();
+        counts[count] = true;
+        let group = if count == 1 { &mut solo } else { &mut mixed };
+        for (found, hit) in group.iter_mut().zip(features) {
+            *found |= hit;
+        }
         for (any, hit) in pieces.iter_mut().zip(features) {
             *any |= hit;
         }
@@ -87,6 +99,8 @@ fn diverse_fixed_geometry_is_playable_and_repeatable() {
     }
     assert_eq!(sizes.len(), SIZES.len());
     assert!(pieces.into_iter().all(|v| v));
+    assert!(solo.into_iter().all(|v| v));
+    assert!(mixed.into_iter().all(|v| v));
     assert!(counts.into_iter().all(|v| v));
     assert!(densities.into_iter().all(|d| d.len() >= 4));
 }

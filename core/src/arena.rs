@@ -141,7 +141,9 @@ impl World {
                     due = due.max(r.limit().saturating_sub(sec * r.tick_rate));
                 }
                 for p in half {
-                    if matches!(tiles[(p[1] * w + p[0]) as usize], Tile::Pillar | Tile::Wall) {
+                    if matches!(tiles[(p[1] * w + p[0]) as usize], Tile::Pillar | Tile::Wall)
+                        && !r.map.features.spike(p)
+                    {
                         continue;
                     }
                     growth.push((due, p));
@@ -184,6 +186,8 @@ impl World {
             self.grown += 1;
             let i = self.index(p);
             self.tiles[i] = Tile::Thorn;
+            self.features.clear_brick(p);
+            self.features.spikes.retain(|s| s.at != p);
             self.hidden[i] = None;
             self.items.retain(|v| v.0 != p);
             self.flames.retain(|f| f.at != p);

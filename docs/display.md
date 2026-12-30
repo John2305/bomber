@@ -92,10 +92,36 @@ The trial match keeps the original seats unless both were bots, in
 which case the first seat goes to the player. It ends after one round
 and restores the previous map and score. A draft does not write a replay.
 
+The left and right controls on **How to play** switch between the controls
+and the illustrated field guide. They also work while a match is paused.
+The guide and custom map cards share the workshop badges. Each thumbnail
+preserves the two opposite shutter faces and the initial direction of both
+wind markers.
+
+Windsock Square, drawings and random mosaics use the same sound cues.
+`breeze_warning` plays a whistle on the upwind side one second before
+`breeze` sweeps across the board. The double arrows show the direction.
+`cheese` and an opening `shutter` replace the ordinary break sound on the
+same tile and tick. A blocked shot plays a short latch sound. A `spike`
+push scrapes across the floor. A `spike_hit` adds a metallic impact to
+the explosion.
+
+To record the four brushes, save a drawing and try it against another local
+seat, run the following example in a disposable installation. Start with
+empty `maps/`, two keyboard players, the jungle selected and default keys.
+Copy [workshop.txt](../game/examples/fixture/workshop.txt) there first.
+The input sheet saves one new file. It ends by browsing the saved card,
+Windsock Square and Random mosaic.
+
+```text
+bomber-frames visit --installed --file workshop.txt --rate 60 --frames 1785 --size 1280x720 --out films --raw --wave films/workshop.wav
+```
+
 The fixed-map draw excludes custom files and Mosaic. A Mosaic round
 prepares a new drawing before creating drivers, world and replay. The
 recorded layout travels with the replay. To audition its music and the
 workshop cues separately, run the `bomber-sound` example with `mosaic`.
+Use `mechanisms` to render the interactive effects on their own.
 
 Left and right on the map row cycle through boards. Enter opens a three-picture carousel. Browse with ← / → or A / D. The centre card previews a board. If it has two layouts, ↑ / ↓ or W / S switches the highlighted size. Enter confirms it. Escape leaves the current choice unchanged. Random picks a card, including alternative skins, then a size, once for the whole match. Use `bomber-frames maps` to exercise keyboard browsing.
 

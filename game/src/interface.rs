@@ -1747,9 +1747,41 @@ fn bindings_page(draw: &mut Draw, sheet: Sheet, s: &Session) {
 
 fn help(draw: &mut Draw, sheet: Sheet, s: &Session) {
     let t = &s.language;
-    draw.board(sheet, Board::Slate, -196., -126., 392., 260.);
+    let guide = s.pages.last() == Some(&(Page::Help, 1));
+    let title = if guide { "guide_title" } else { "help" };
+    let link = if guide {
+        "guide_controls"
+    } else {
+        "guide_title"
+    };
+    draw.board(sheet, Board::Gauge, -196., -126., 392., 260.);
     draw.board(sheet, Board::Wood, -58., -138., 116., 26.);
-    draw.text(sheet, &t["help"], 0., -124.5, 13., CREAM, Side::Middle);
+    draw.text(
+        sheet,
+        &t[title],
+        0.,
+        -124.5,
+        draw.letters.fit(&t[title], 13., 104.),
+        CREAM,
+        Side::Middle,
+    );
+    let count = if guide { "2 / 2" } else { "1 / 2" };
+    draw.text(sheet, count, -160., -116., 8., IVORY, Side::Middle);
+    draw.board(sheet, Board::Cap, 81., -125., 105., 18.);
+    draw.sign(sheet, Sign::Arrow(false), 86., -120., 1.);
+    draw.sign(sheet, Sign::Arrow(true), 175., -120., 1.);
+    draw.text(
+        sheet,
+        &t[link],
+        133.5,
+        -117.,
+        draw.letters.fit(&t[link], 8.5, 77.),
+        DARK,
+        Side::Middle,
+    );
+    if guide {
+        return field_guide(draw, sheet, s);
+    }
     if s.using_pad() {
         for (i, (x, action, button)) in [(-94., "move", "pad_stick"), (94., "bomb", "pad_shot")]
             .into_iter()
@@ -1850,6 +1882,52 @@ fn help(draw: &mut Draw, sheet: Sheet, s: &Session) {
         105.,
         draw.letters
             .fit(s.pad_hint("other", "pad_other"), 7.5, 370.),
+        IVORY,
+        Side::Middle,
+    );
+    draw.row(sheet, &t["back"], None, 0., 121., 90., true);
+}
+
+fn field_guide(draw: &mut Draw, sheet: Sheet, s: &Session) {
+    use bomber_core::paint::Tool;
+    let t = &s.language;
+    let cards = [
+        (Tool::Cheese, "guide_cheese"),
+        (Tool::Shutter, "guide_shutter"),
+        (Tool::Breeze, "guide_breeze"),
+        (Tool::Spike, "guide_spike"),
+    ];
+    for (i, (tool, key)) in cards.into_iter().enumerate() {
+        let x = if i % 2 == 0 { -93. } else { 93. };
+        let y = -101. + 91. * (i / 2) as f32;
+        let name = t["ed_tools"].split('|').nth(tool as usize).unwrap();
+        draw.board(sheet, Board::Note, x - 90., y, 180., 86.);
+        let image = draw.skin.brush(&mut draw.images, tool);
+        let size = draw.letters.fit(name, 11.5, 120.);
+        let left = x - (38. + size * draw.letters.width(name)) * 0.5;
+        draw.board(sheet, Board::Cap, left, y + 6., 32., 32.);
+        draw.picture(sheet, image, left + 1., y + 6., 30., 30.);
+        draw.text(sheet, name, left + 38., y + 21., size, GOLD, Side::Left);
+        let lines = t[key].split('|').take(3);
+        let height = lines.clone().count() as f32 * 11.;
+        for (j, line) in lines.enumerate() {
+            draw.text(
+                sheet,
+                line,
+                x,
+                y + 60. - height * 0.5 + (j as f32 + 0.5) * 11.,
+                draw.letters.fit(line, 8.5, 164.),
+                CREAM,
+                Side::Middle,
+            );
+        }
+    }
+    draw.text(
+        sheet,
+        &t["guide_site"],
+        0.,
+        94.,
+        draw.letters.fit(&t["guide_site"], 8.6, 365.),
         IVORY,
         Side::Middle,
     );

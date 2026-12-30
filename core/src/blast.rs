@@ -14,6 +14,7 @@ impl World {
         let mut hits: Vec<Flame> = Vec::new();
         let mut blasts = Vec::new();
         let mut blocked = Vec::new();
+        let mut bricks = Vec::new();
         for (j, b) in self.bombs.iter().enumerate() {
             if b.fuse != 0 || !b.grounded() {
                 continue;
@@ -48,9 +49,22 @@ impl World {
                     if matches!(t, Tile::Wall | Tile::Pillar | Tile::Thorn) {
                         break;
                     }
+                    let through =
+                        matches!(t, Tile::Box | Tile::Burning) && self.features.cheese.contains(&p);
+                    if t == Tile::Box {
+                        if through {
+                            bricks.push((j, p, d, "cheese", true));
+                        } else if let Some(face) = self.features.face(p) {
+                            let open = face == d.opposite();
+                            bricks.push((j, p, d, "shutter", open));
+                            if !open {
+                                break;
+                            }
+                        }
+                    }
                     hits.push(flame(p, d, n));
                     length = n;
-                    if t != Tile::Floor
+                    if t != Tile::Floor && !through
                         || self.bomb_at(p).is_some()
                         || self.items.iter().any(|v| v.0 == p)
                     {
@@ -84,6 +98,14 @@ impl World {
             } else {
                 e.feature = Some("steam".into());
             }
+            (e.id, e.seat, e.quick, e.dir) = (Some(id), Some(owner), Some(quick), Some(dir));
+        }
+        for (j, p, dir, kind, open) in bricks {
+            let b = &self.bombs[j];
+            let (id, owner, quick) = (b.id, b.owner, b.quick);
+            let e = self.emit_cell(EventKind::Feature, p);
+            e.feature = Some(kind.into());
+            e.land = open.then_some(p);
             (e.id, e.seat, e.quick, e.dir) = (Some(id), Some(owner), Some(quick), Some(dir));
         }
         self.bombs.retain(|b| b.fuse != 0 || !b.grounded());
@@ -130,6 +152,7 @@ impl World {
             let i = self.index(at);
             if self.tiles[i] == Tile::Burning && !self.flames.iter().any(|f| f.at == at) {
                 self.tiles[i] = Tile::Floor;
+                self.features.clear_brick(at);
                 if let Some(kind) = self.hidden[i].take() {
                     self.items.push((at, kind));
                     self.emit_cell(EventKind::Reveal, at).item = Some(kind);
@@ -150,6 +173,7 @@ impl World {
         while !view.bombs.is_empty() {
             delay += 1;
             view.grow();
+            view.blow();
             view.transport();
             view.detonate();
             for f in &view.flames {

@@ -17,10 +17,14 @@ fn split(id: &str) -> (&str, bool) {
 
 pub fn installed(base: &Rules) -> Vec<String> {
     let mut names = crate::theme::list();
+    // Put the complete demonstration next to its procedural counterpart.
+    // Preferences and replays store IDs, so an older selection still opens.
     names.sort_by_key(|name| match name.as_str() {
         "jungle" => 0,
         "jungle_pixel" => 1,
-        _ => 2,
+        "windsock" => 2,
+        "mosaic" => 3,
+        _ => 4,
     });
     let mut out = vec![];
     for id in names {

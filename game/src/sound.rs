@@ -23,7 +23,24 @@ pub fn tracks(theme: &Theme) -> [&str; 3] {
 }
 
 fn from_workshop(id: &str) -> bool {
-    matches!(id, "mosaic" | "pinwheel" | "cloudstep" | "shuttle")
+    matches!(
+        id,
+        "mosaic" | "pinwheel" | "cloudstep" | "shuttle" | "windsock"
+    )
+}
+
+// A broken special tile also emits a regular Break for scoring. A chain can
+// strike the back and front together, or emit Break before its material cue.
+fn brick_opened(events: &[&Event], tile: &Event) -> bool {
+    events.iter().any(|e| {
+        e.kind == EventKind::Feature
+            && (e.tick, e.x, e.y) == (tile.tick, tile.x, tile.y)
+            && match e.feature.as_deref() {
+                Some("cheese") => true,
+                Some("shutter") => e.land.is_some(),
+                _ => false,
+            }
+    })
 }
 
 #[derive(Default)]
@@ -168,8 +185,11 @@ impl Score {
         let mut bursts = 0f32;
         let mut jets = [false; 2];
         let mut screens = [[false; 2]; 2];
+        let mut bricks = [[false; 2]; 3];
+        let mut gust = [false; 2];
         let mut impressed = false;
-        let mut events = events.into_iter().peekable();
+        let frame: Vec<_> = events.into_iter().collect();
+        let mut events = frame.iter().copied().peekable();
         while let Some(e) = events.next() {
             let at = v.cells(e.px, e.py);
             use EventKind::*;
@@ -179,7 +199,45 @@ impl Score {
                         play("start", middle, 0.95, 0.)
                     }
                 }
-                // Unrecognized mechanisms stay quiet.
+                Feature if matches!(e.feature.as_deref(), Some("breeze_warning" | "breeze")) => {
+                    // One cue per board, even if several flags or players moved.
+                    let warn = e.feature.as_deref() == Some("breeze_warning");
+                    if std::mem::replace(&mut gust[usize::from(warn)], true) {
+                        continue;
+                    }
+                    let [dx, _] = e.dir.unwrap_or_default().offset([0, 0], 1);
+                    let side = Vec2::X * (dx as f32 * middle.x);
+                    if warn {
+                        play("breeze_warning", middle - side * 0.35, 0.86, 0.);
+                    } else {
+                        play("breeze", middle - side * 0.72, 0.92, 0.);
+                        play("breeze_tail", middle + side * 0.72, 0.87, 0.);
+                    }
+                }
+                Feature if matches!(e.feature.as_deref(), Some("cheese" | "shutter")) => {
+                    let (i, name, gain) = if e.feature.as_deref() == Some("cheese") {
+                        (0, "cheese", 0.94)
+                    } else if e.land.is_some() {
+                        (1, "shutter", 0.97)
+                    } else if brick_opened(&frame, e) {
+                        continue;
+                    } else {
+                        (2, "shutter_stop", 0.84)
+                    };
+                    // Preserve both sides, but a row of blocks should not
+                    // cover up the detonation or the next wind warning.
+                    let seen = &mut bricks[i][usize::from(at.x >= middle.x)];
+                    if !std::mem::replace(seen, true) {
+                        play(name, at, gain, 0.041);
+                    }
+                }
+                Feature if e.feature.as_deref() == Some("spike") => {
+                    play("spike", at, 0.91, 0.035);
+                }
+                Feature if e.feature.as_deref() == Some("spike_hit") => {
+                    // Explode still contributes the weight of the blast.
+                    play("spike_hit", at, 0.88, 0.022);
+                }
                 Feature if e.feature.as_deref() == Some("snag") => {
                     let name = if e.quick == Some(true) {
                         "twang_light"
@@ -316,6 +374,7 @@ impl Score {
                         play(&format!("blast_{layer}_{variant}"), at, power * gain, 0.065);
                     }
                 }
+                Break if brick_opened(&frame, e) => (),
                 Break => {
                     let name = if printing || mosaic {
                         // Several loose letters can fall in the same press stroke.

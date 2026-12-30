@@ -1,0 +1,50 @@
+model switch_alert
+part main
+joint 0 0 0
+pivot 7 0 7
+size 14 3 14
+layer 0
+YY..........YY
+YYY........YYY
+YYYYY....YYYYY
+.YYYYYYYYYYYY.
+..YYYYYYYYYY..
+....YYYYYY....
+.....YYYY.....
+YY..........YY
+YYY........YYY
+YYYYY....YYYYY
+.YYYYYYYYYYYY.
+..YYYYYYYYYY..
+....YYYYYY....
+.....YYYY.....
+layer 1
+YY..........YY
+XYY........YYX
+XXXYY....YYXXX
+.XXXYYYYYYXXX.
+..XXXXYYXXXX..
+....XXXXXX....
+.....XXXX.....
+YY..........YY
+XYY........YYX
+XXXYY....YYXXX
+.XXXYYYYYYXXX.
+..XXXXYYXXXX..
+....XXXXXX....
+.....XXXX.....
+layer 2
+..............
+X............X
+XXX........XXX
+.XXX......XXX.
+..XXXX..XXXX..
+....XXXXXX....
+.....XXXX.....
+..............
+X............X
+XXX........XXX
+.XXX......XXX.
+..XXXX..XXXX..
+....XXXXXX....
+.....XXXX.....

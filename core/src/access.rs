@@ -98,7 +98,11 @@ pub fn issues(layout: &[String], features: &Features) -> Vec<Issue> {
                 continue;
             };
             let i = q[1] as usize * width + q[0] as usize;
-            if reached[i] || Tile::fixed(c).is_some() || c != b'_' && features.curtain(p, d) {
+            if reached[i]
+                || Tile::fixed(c).is_some()
+                || c != b'_' && features.curtain(p, d)
+                || c == b'+' && !features.opens(q, d)
+            {
                 continue;
             }
             reached[i] = true;

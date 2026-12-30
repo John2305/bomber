@@ -31,6 +31,20 @@ fn pair(s: &mut Session, first: u16, second: u16) {
 }
 
 #[test]
+fn workshop_field_guide_uses_the_same_cross_and_back_as_the_map_gallery() {
+    let mut s = Session::with(Rules::default(), Labels::new(), vec![], 7);
+    single(&mut s, sample(0));
+    for key in [DOWN, DOWN, A, RIGHT] {
+        press(&mut s, key);
+    }
+    assert_eq!(s.pages.last(), Some(&(Page::Help, 1)));
+    press(&mut s, LEFT);
+    assert_eq!(s.pages.last(), Some(&(Page::Help, 0)));
+    press(&mut s, B);
+    assert_eq!(s.row(), Some(Row::Help));
+}
+
+#[test]
 fn quick_join_replaces_only_the_drivers_and_persists_local_seats() {
     let mut s = Session::with(Rules::default(), Labels::new(), vec![], 7);
     s.input[1] = 1;

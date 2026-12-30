@@ -1,0 +1,4 @@
+# Simulation ticks. Saved boards carry their own timing.
+period = 480
+warning = 60
+hold = 24

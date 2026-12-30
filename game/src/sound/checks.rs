@@ -11,6 +11,99 @@ fn board() -> (Session, Theme, Score) {
     s.phase = Phase::Play;
     (s, Theme::load("jungle").unwrap(), Score::default())
 }
+
+fn mechanism(s: &Session, name: &str, x: i32) -> Event {
+    let mut e = s.world.events[0].clone();
+    e.kind = EventKind::Feature;
+    e.feature = Some(name.to_owned());
+    e.x = x;
+    e.y = 2;
+    [e.px, e.py] = s.world.middle([x, e.y]);
+    e
+}
+
+#[test]
+fn workshop_bricks_replace_breaks_only_at_the_same_place_and_tick() {
+    let (s, _, mut score) = board();
+    let t = Theme::load("mosaic").unwrap();
+    let v = s.snapshot();
+    let left = mechanism(&s, "cheese", 1);
+    let right = mechanism(&s, "cheese", 11);
+    let back = mechanism(&s, "shutter", 4);
+    let mut front = back.clone();
+    front.land = Some([front.x, front.y]);
+    let mut normal = left.clone();
+    normal.kind = EventKind::Break;
+    normal.feature = None;
+    let mut other = normal.clone();
+    other.tick += 1;
+    let mut door = normal.clone();
+    door.x = front.x;
+    let hits = score
+        .frame(
+            &s,
+            &v,
+            &t,
+            [&normal, &left, &left, &right, &back, &front, &door, &other],
+            [],
+        )
+        .1;
+    let names: Vec<_> = hits.iter().map(|h| h.name.as_str()).collect();
+    assert_eq!(names, ["cheese", "cheese", "shutter", "mosaic_break"]);
+    assert!(hits[0].pan < -0.4 && hits[1].pan > 0.4);
+    assert_eq!(
+        score.frame(&s, &v, &t, [&back], []).1[0].name,
+        "shutter_stop"
+    );
+}
+
+#[test]
+fn workshop_wind_warns_once_and_crosses_from_upwind_to_downwind() {
+    use bomber_core::Dir;
+    let (mut s, t, mut score) = board();
+    let v = s.snapshot();
+    for (dir, sign) in [(Dir::Right, 1.), (Dir::Left, -1.)] {
+        let mut e = mechanism(&s, "breeze_warning", 0);
+        e.dir = Some(dir);
+        let warn = score.frame(&s, &v, &t, [&e, &e], []).1;
+        assert_eq!(warn.len(), 1);
+        assert_eq!((&*warn[0].name, warn[0].rate), ("breeze_warning", 1.));
+        assert!(warn[0].pan * sign < 0.);
+        assert!(score.frame(&s, &v, &t, [], []).1.is_empty());
+        e.feature = Some("breeze".into());
+        let gust = score.frame(&s, &v, &t, [&e, &e], []).1;
+        assert_eq!(gust.len(), 2);
+        assert_eq!(&gust[0].name, "breeze");
+        assert_eq!(&gust[1].name, "breeze_tail");
+        assert!(gust[0].pan * sign < -0.5 && gust[1].pan * sign > 0.5);
+    }
+    let e = mechanism(&s, "breeze_warning", 1);
+    s.paused = true;
+    assert!(score.frame(&s, &v, &t, [&e], []).1.is_empty());
+    s.paused = false;
+    s.league.skipping = true;
+    assert!(score.frame(&s, &v, &t, [&e], []).1.is_empty());
+}
+
+#[test]
+fn workshop_spike_slide_and_impact_are_distinct_and_keep_the_blast() {
+    let (s, mut t, mut score) = board();
+    t.id = "windsock".into();
+    assert_eq!(tracks(&t)[1..], ["mosaic_battle", "mosaic_tense"]);
+    let v = s.snapshot();
+    let push = mechanism(&s, "spike", 1);
+    let hit = mechanism(&s, "spike_hit", 10);
+    let mut explosion = hit.clone();
+    explosion.kind = EventKind::Explode;
+    explosion.feature = None;
+    let hits = score.frame(&s, &v, &t, [&push, &hit, &explosion], []).1;
+    assert_eq!(hits.len(), 3);
+    assert_eq!(&hits[0].name, "spike");
+    assert_eq!(&hits[1].name, "spike_hit");
+    assert!(hits[2].name.starts_with("blast_"));
+    assert!(hits[0].pan < 0. && hits[1].pan > 0.);
+}
+
 #[test]
 fn arena_skip_keeps_keys_and_music_but_not_skipped_actions() {
     let (mut s, t, mut score) = board();

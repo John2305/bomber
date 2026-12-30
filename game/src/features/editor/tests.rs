@@ -184,6 +184,64 @@ fn bindings_cycle_all_brush_orientations() {
 }
 
 #[test]
+fn new_brushes_share_pointer_keyboard_undo_and_playtest_paths() {
+    let r = Rules::default();
+    for [w, h] in SIZES {
+        let g = Grid::new([w, h]);
+        let mut e = Editor {
+            board: blank([w, h]),
+            ..Editor::default()
+        };
+        click(&mut e, tool(Tool::Line as usize), &r);
+        e.input(Command::Turn, &r);
+        for (brush, x) in [
+            (Tool::Cheese, 2),
+            (Tool::Shutter, 4),
+            (Tool::Breeze, 6),
+            (Tool::Spike, 8),
+        ] {
+            e.input(Command::Next, &r);
+            assert_eq!(TOOLS[e.brush], brush);
+            let before = e.board.clone();
+            assert_eq!(click(&mut e, g.cell([x, 2]), &r), Reply::Changed);
+            let placed = e.board.clone();
+            assert_eq!(e.input(Command::Paint, &r), Reply::Error);
+            assert_eq!(e.board, placed);
+            assert_eq!(e.input(Command::Undo, &r), Reply::Changed);
+            assert_eq!(e.board, before);
+            assert_eq!(e.input(Command::Redo, &r), Reply::Changed);
+            assert_eq!(e.board, placed);
+            let other = g.cell([w - x - 1, h - 3]);
+            assert_eq!(e.pointer(other.center(), SIZE, true, &r), Reply::Changed);
+            assert_eq!(e.board, before);
+            assert_eq!(e.input(Command::Undo, &r), Reply::Changed);
+        }
+        let Reply::Test(test) = e.input(Command::Test, &r) else {
+            panic!("paired tools must produce a playable drawing")
+        };
+        assert_eq!(test.blueprint().as_ref(), Some(&e.board));
+        assert_eq!(e.board.features.shutters[0].dir, Dir::Right);
+        assert_eq!(e.board.features.breeze.unwrap().dir, Dir::Right);
+    }
+}
+
+#[test]
+fn workshop_badges_are_distinct_and_unknown_indices_use_the_eraser() {
+    let mut art = Vec::new();
+    for i in 0..TOOLS.len() {
+        let rgba = tool_badge(i).data.unwrap();
+        assert_eq!(rgba.len(), 128 * 128 * 4);
+        assert!(rgba.chunks_exact(4).any(|p| p[3] == 255));
+        assert!(rgba.chunks_exact(4).any(|p| p[3] == 0));
+        assert!(!art.contains(&rgba));
+        art.push(rgba);
+    }
+    for i in [TOOLS.len(), usize::MAX] {
+        assert_eq!(tool_badge(i).data.unwrap(), art[Tool::Erase as usize]);
+    }
+}
+
+#[test]
 fn repeated_shortcuts_cannot_bypass_drawing_checks_or_change_only_one_side() {
     let r = Rules::default();
     let mut n = 924_u64;
@@ -219,4 +277,74 @@ fn repeated_shortcuts_cannot_bypass_drawing_checks_or_change_only_one_side() {
             assert_eq!(r.blueprint().as_ref(), Some(&e.board));
         }
     }
+}
+
+#[test]
+#[ignore = "needs a fresh installation with an empty, writable maps directory"]
+fn windsock_round_trip_uses_the_same_brushes_as_playtesting() {
+    let r = Rules::default();
+    assert!(workshop::installed().is_empty());
+    let mut e = Editor::default();
+    for _ in 0..2 {
+        assert_eq!(click(&mut e, button(3), &r), Reply::Changed);
+    }
+    assert_eq!(e.board.size(), [11, 9]);
+    let g = Grid::new(e.board.size());
+    for (brush, turn, positions) in [
+        (Tool::Cheese, 0, &[[2, 0], [6, 3]][..]),
+        (Tool::Shutter, 3, &[[4, 2]][..]),
+        (Tool::Shutter, 0, &[[2, 5]][..]),
+        (Tool::Breeze, 1, &[[5, 1]][..]),
+        (Tool::Spike, 0, &[[3, 3]][..]),
+        (
+            Tool::Pillar,
+            0,
+            &[[3, 1], [7, 1], [1, 4], [9, 2], [5, 3]][..],
+        ),
+        (Tool::Pool, 0, &[[0, 5], [3, 6]][..]),
+        (
+            Tool::Crate,
+            0,
+            &[
+                [5, 4],
+                [0, 2],
+                [2, 2],
+                [5, 0],
+                [7, 0],
+                [8, 0],
+                [9, 1],
+                [6, 2],
+                [3, 4],
+                [6, 0],
+                [0, 4],
+                [4, 1],
+            ][..],
+        ),
+    ] {
+        click(&mut e, tool(brush as usize), &r);
+        for _ in 0..(turn + 4 - e.turn) % 4 {
+            click(&mut e, button(0), &r);
+        }
+        for &p in positions {
+            assert_eq!(
+                click(&mut e, g.cell(p), &r),
+                Reply::Changed,
+                "{brush:?} {p:?}"
+            );
+        }
+    }
+    let Reply::Test(before) = click(&mut e, button(6), &r) else {
+        panic!("Invalid layout: {:?}", e.problems)
+    };
+    assert_eq!(click(&mut e, button(4), &r), Reply::Saved);
+    let mut next = Editor::default();
+    click(&mut next, button(5), &r);
+    assert_eq!(next.input(Command::Load, &r), Reply::Loaded);
+    assert_eq!(next.board, e.board);
+    assert_eq!(click(&mut next, button(6), &r), Reply::Test(before.clone()));
+    let mut from_list = r;
+    from_list
+        .select_map(&workshop::installed()[0], false)
+        .unwrap();
+    assert_eq!(from_list.blueprint(), before.blueprint());
 }

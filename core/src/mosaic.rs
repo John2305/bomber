@@ -91,6 +91,9 @@ impl Blueprint {
             f.lines.len(),
             f.screens.len(),
             f.curtains.len(),
+            f.cheese.len(),
+            f.shutters.len(),
+            f.spikes.len(),
         ]
         .into_iter()
         .any(|len| len > (w * h) as usize)

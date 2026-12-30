@@ -217,6 +217,66 @@ impl State {
 }
 
 #[test]
+fn moving_posts_and_wind_are_visible_to_both_seats_without_changing_the_opening() {
+    use bomber_core::{Action, Breeze, Dir, Features, Rules, Spike, World, mosaic::Blueprint};
+    let mut layout = vec!["_".repeat(11); 9];
+    layout[2] = "___#_______".into();
+    layout[6] = "_______#___".into();
+    let mut r = Rules::default();
+    let a = [3, 2];
+    r.apply_blueprint(
+        "custom_dock",
+        &Blueprint {
+            layout,
+            features: Features {
+                breeze: Some(Breeze::new([[5, 1], [5, 7]], Dir::Right)),
+                spikes: vec![Spike::new(a), Spike::new([7, 6])],
+                ..Default::default()
+            },
+        },
+    )
+    .unwrap();
+    let expected = r.digest();
+    let mut w = World::new(r, 202, 0);
+    w.players[0].pos = w.middle([2, 2]);
+    let input = [Action {
+        dir: Dir::Right,
+        ..Default::default()
+    }];
+    let hold = w.features.spikes[0].hold;
+    for n in 1..=hold {
+        w.step(&input);
+        for seat in 0..2 {
+            let s = State::read(&w, seat, vec![], w.events.clone());
+            let sent = serde_json::to_string(&s).unwrap();
+            let read: State = serde_json::from_str(&sent).unwrap();
+            let live = read.features.unwrap();
+            assert_eq!(
+                live.breeze,
+                Some(w.rules.map.features.breeze.unwrap().state(n))
+            );
+            let pose = live.spikes[0];
+            if n == hold {
+                assert_eq!(pose.at, [4, 2]);
+                assert!(pose.push.is_none());
+                assert_eq!(&read.grid[2][3..5], ".#");
+                assert!(
+                    read.events
+                        .iter()
+                        .any(|e| e.feature.as_deref() == Some("spike"))
+                );
+            } else {
+                assert_eq!(pose.at, a);
+                assert_eq!(pose.push.unwrap().ticks, n);
+                assert_eq!(&read.grid[2][3..5], "#.");
+            }
+        }
+    }
+    assert_eq!(w.rules.map.features.spikes[0].at, a);
+    assert_eq!(w.rules.digest(), expected);
+}
+
+#[test]
 fn generated_boards_expose_the_complete_public_state() {
     let mut r = Rules::default();
     for seed in 0..64 {

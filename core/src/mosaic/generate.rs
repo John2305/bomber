@@ -11,6 +11,10 @@ enum Piece {
     Bend,
     Spray,
     Cord,
+    Cheese,
+    ShutterPair,
+    Gust,
+    Spikes,
 }
 
 struct Canvas {
@@ -184,6 +188,48 @@ impl Canvas {
                     self.f.lines.extend([e, pair]);
                 }
             }
+            Piece::Cheese => {
+                // A clear square on both sides makes the first piercing shot possible.
+                if !self.stamp(&[(p, b'+'), (d.offset(p, 1), b'_'), (d.offset(p, -1), b'_')]) {
+                    return false;
+                }
+                self.f.cheese.extend([p, q]);
+            }
+            Piece::ShutterPair => {
+                if !self.stamp(&[(p, b'+'), (d.offset(p, 1), b'_')]) {
+                    return false;
+                }
+                self.f.shutters.extend([
+                    Shutter { at: p, dir: d },
+                    Shutter {
+                        at: q,
+                        dir: d.opposite(),
+                    },
+                ]);
+            }
+            Piece::Gust => {
+                if x == 0
+                    || y == 0
+                    || x == self.w - 1
+                    || y == self.h - 1
+                    || !self.stamp(&[(p, b'_')])
+                {
+                    return false;
+                }
+                self.f.breeze = Some(Breeze::new([p, q], d));
+            }
+            Piece::Spikes => {
+                // Save room to kick a charge against the post or push it instead.
+                if !self.stamp(&[
+                    (p, b'#'),
+                    (d.offset(p, -2), b'_'),
+                    (d.offset(p, -1), b'_'),
+                    (d.offset(p, 1), b'_'),
+                ]) {
+                    return false;
+                }
+                self.f.spikes.extend([Spike::new(p), Spike::new(q)]);
+            }
             Piece::Tracks => unreachable!(),
         }
         true
@@ -259,7 +305,18 @@ pub(super) fn draw(seed: u64, recipe: &Recipe) -> Result<Blueprint, String> {
     let mut rng = Deck(seed ^ 0x36ab_0945_c195_8763);
     let size = SIZES[rng.pick(SIZES.len())];
     use Piece::*;
-    let mut bag = [Tracks, Lane, Panel, Bend, Spray, Cord];
+    let mut bag = [
+        Tracks,
+        Lane,
+        Panel,
+        Bend,
+        Spray,
+        Cord,
+        Cheese,
+        ShutterPair,
+        Gust,
+        Spikes,
+    ];
     rng.shuffle(&mut bag);
     let pieces = &mut bag[..rng.pick(4)];
     pieces.sort();

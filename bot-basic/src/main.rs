@@ -13,6 +13,7 @@ mod grooves;
 mod kites;
 mod route;
 mod sorting;
+mod switches;
 use forecast::{Charge, Forecast, reach, slide, tile};
 use route::{Goal, Route, SCALE};
 
@@ -59,6 +60,7 @@ impl Pilot<'_> {
         let mut dir = self.active;
         let mut press = None;
         for tick in s.tick..s.tick + r.act_delay {
+            pos = switches::drift(s, r, pos, tick - s.tick);
             if let Some(p) = s.pending.iter().find(|p| p.tick == tick) {
                 dir = p.action.dir;
                 if p.action.bomb && me.bombs_free > 0 {
@@ -86,7 +88,7 @@ impl Pilot<'_> {
                 pos[a] += dir.sign() * (me.speed * me.speed - side * side).isqrt();
             }
         }
-        (pos, press)
+        (switches::drift(s, r, pos, r.act_delay), press)
     }
     /// All charges on the board, placed where they will go off.
     fn charges(&self) -> Vec<Charge> {
@@ -101,6 +103,7 @@ impl Pilot<'_> {
                 };
                 Charge {
                     at,
+                    ground: b.land.as_ref().map_or(0, |l| l.left + 1),
                     power: b.fire,
                     time,
                     quick: b.quick,
@@ -152,8 +155,9 @@ impl Pilot<'_> {
         } else {
             r.fuse
         };
-        let mine = |at, time| Charge {
+        let mine = |at, time: u32| Charge {
             at,
+            ground: time.saturating_sub(fuse) + 1,
             power: me.fire,
             time,
             quick: me.quick_left > 0,
@@ -162,7 +166,7 @@ impl Pilot<'_> {
         if let Some(at) = press {
             charges.push(mine(at, delay + fuse))
         }
-        let free = if nearest.is_some() {
+        let free = if nearest.is_some() && !self.blast_near_gust() {
             me.bombs_free - i32::from(press.is_some())
         } else {
             0
@@ -192,6 +196,7 @@ impl Pilot<'_> {
                 if tile(s, at) == b'.' && !taken(at) {
                     threats.push(Charge {
                         at,
+                        ground: delay + 1,
                         power: p.fire,
                         time: delay + r.fuse,
                         quick: false,
@@ -296,11 +301,24 @@ impl Pilot<'_> {
                 continue;
             };
             let (end, time) = slide(s, r, &s.bombs[k], d, delay);
-            if end == next || s.bombs[k].fuse <= delay {
+            if end == next && time == s.bombs[k].fuse || s.bombs[k].fuse <= delay {
                 continue;
             }
             let hits = reach(s, r, end, s.bombs[k].fire);
-            let useful = !s.bombs[k].quick && enemies.iter().any(|p| hits.contains(p));
+            let useful = if s.bombs[k].quick {
+                time < s.bombs[k].fuse
+                    && switches::spike(s, d.offset(end, 1))
+                    && hits.iter().any(|&p| b"+E".contains(&tile(s, p)))
+            } else {
+                if time < s.bombs[k].fuse
+                    && !r.map.features.spikes.is_empty()
+                    && time <= delay + r.decide_every
+                    && hits.contains(&here)
+                {
+                    continue;
+                }
+                enemies.iter().any(|p| hits.contains(p))
+            };
             if walk.is_some() && !useful {
                 continue;
             }
@@ -316,12 +334,22 @@ impl Pilot<'_> {
 
         let (boxes, shot) = targets(here);
         let settled = walk.is_some_and(|w| w.0 == Dir::Stay);
+        if !r.map.features.spikes.is_empty()
+            && !shot
+            && !waiting
+            && nearest.is_some()
+            && (boxes == 0 || free == 0)
+            && let Some(dir) = self.push_toward(here, enemy, &guarded)
+        {
+            return Choice { dir, bomb: false };
+        }
         if free > 0 && walk.is_some() && !waiting {
             // Over a pillar the blast cannot come back. Lean first, then press.
             for d in order {
                 let land = d.offset(here, r.stride);
                 if !centered
                     || tile(s, d.offset(here, 1)) != b'#'
+                    || switches::spike(s, d.offset(here, 1))
                     || tile(s, land) != b'.'
                     || taken(land)
                 {
@@ -569,7 +597,7 @@ fn main() -> io::Result<()> {
                     last: sent.last().map_or(Dir::Stay, |v| v.1),
                     bold: s.tick < bold_until,
                 };
-                let choice = pilot.choose();
+                let choice = pilot.guard_contact(pilot.choose());
                 sent.push((s.tick + rules.act_delay, choice.dir));
                 let act = Act {
                     tick: s.tick,

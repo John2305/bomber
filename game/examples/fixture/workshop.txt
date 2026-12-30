@@ -1,0 +1,75 @@
+# Use an isolated installation with empty maps, two local seats and the
+# default controls. This saves a new drawing, then tests it at 60 fps.
+# The four badges on the second help sheet match the workshop brushes.
+launch 9 Down 2
+launch 19 Down 2
+launch 33 Enter 2
+launch 71 Right 2
+launch 183 Esc 2
+launch 196 Down 2
+launch 208 Enter 2
+# From Crate, wrap backwards through the new brushes. Cheese at (2,2).
+launch 228 Q 2
+launch 235 Q 2
+launch 242 Q 2
+launch 249 Q 2
+launch 256 Q 2
+launch 263 Q 2
+launch 285 Space 2
+# Turn the shutter to face the approaching flame.
+launch 306 E 2
+launch 316 R 2
+launch 326 R 2
+launch 336 R 2
+launch 346 Right 2
+launch 356 Right 2
+launch 366 Up 2
+launch 381 Space 2
+# Point the two flags to the right.
+launch 401 E 2
+launch 410 R 2
+launch 419 R 2
+launch 429 Right 2
+launch 438 Down 2
+launch 447 Down 2
+launch 461 Space 2
+# Leave a push lane on the top row.
+launch 483 E 2
+launch 493 Left 2
+launch 503 Up 2
+launch 513 Up 2
+launch 523 Up 2
+launch 537 Space 2
+launch 564 F5 2
+launch 609 Enter 2
+# Push the spike, set off the two bricks, then kick into the spike.
+play 8 D 72
+play 91 A 17
+play 118 S 15
+play 143 Space 2
+play 157 W 15
+play 242 Space 2
+play 247 A 17
+play 272 D 23
+# Give both the runner and a bomb room to move with the wind.
+play 324 Left 30
+play 448 Enter 3
+play 544 Esc 2
+play 587 Q 2
+# Leave the drawing intact. Compare it with the fixed and random cards.
+launch 1394 Esc 2
+launch 1411 Up 2
+launch 1418 Up 2
+launch 1425 Up 2
+launch 1436 Enter 2
+launch 1452 Up 2
+launch 1466 Enter 2
+launch 1485 Left 2
+launch 1495 Left 2
+launch 1553 Right 2
+launch 1563 Right 2
+launch 1573 Right 2
+launch 1583 Right 2
+launch 1654 Right 2
+launch 1715 Left 2
+launch 1730 Enter 2

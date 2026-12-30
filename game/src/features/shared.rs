@@ -42,6 +42,15 @@ const SHARED: &[(&str, &str)] = models![
     "kite_hill_port",
     "kite_hill_starboard",
     "kite_hill_swallow",
+    "switch_cheese",
+    "break_switch_cheese",
+    "switch_shutter",
+    "break_switch_shutter",
+    "switch_spike",
+    "switch_rose",
+    "switch_vane",
+    "switch_alert",
+    "switch_wisp",
 ];
 
 fn supply(library: &mut Library) {

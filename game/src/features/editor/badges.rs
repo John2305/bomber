@@ -1,4 +1,5 @@
 //! Small workshop stamps, drawn once and shared by the palette and the grid.
+use super::{TOOLS, Tool};
 use bevy::{
     asset::RenderAssetUsages,
     image::ImageSampler,
@@ -10,6 +11,10 @@ const INK: u32 = 0x302436;
 const CREAM: u32 = 0xfff8da;
 const BRASS: u32 = 0xa6541d;
 const GOLD: u32 = 0xffc343;
+
+pub(super) const REWARD: usize = TOOLS.len();
+pub(super) const NEAR_START: usize = REWARD + 1;
+pub(super) const FAR_START: usize = REWARD + 2;
 
 // Local coordinates in a 128 px square, y increasing down. Distances are
 // negative inside a shape, so offsets give matching outlines and inlays.
@@ -235,6 +240,88 @@ fn kite(s: &mut Ink, p: Vec2) {
     s.bead(bow, 6., GOLD, BRASS);
 }
 
+fn cheese(s: &mut Ink, p: Vec2) {
+    let notch = (p - Vec2::new(47., -12.)).length();
+    let rim = panel(p - Vec2::Y * 6., 49., 44., 10.).max(13. - notch);
+    s.fill(rim - 4., INK);
+    s.shade(rim, 0.5 + p.y / 90., 0xffaa21, 0xb05116);
+    let q = p + Vec2::Y * 6.;
+    let face = panel(q, 49., 43., 10.).max(16. - notch);
+    s.fill(face - 3., INK);
+    s.shade(face, 0.5 + (q.x * 0.25 + q.y) / 85., 0xffef86, 0xffb82e);
+    for (x, y, r) in [
+        (-22., -14., 13.),
+        (12., -24., 8.),
+        (15., 14., 15.),
+        (-25., 21., 7.),
+    ] {
+        let v = q - Vec2::new(x, y);
+        s.fill((v - Vec2::Y * 2.5).length() - r, 0xffef96);
+        s.shade(v.length() - r, 0.5 + v.y / (r * 1.7), 0x93421c, 0xee8716);
+    }
+}
+
+fn shutter(s: &mut Ink, p: Vec2) {
+    let rim = panel(p, 47., 49., 10.);
+    s.fill(rim - 4., INK);
+    s.shade(rim, 0.5 + p.y / 96., 0xe1baff, 0x67478e);
+    s.fill(rim + 7., INK);
+    for y in [-19., 3., 25.] {
+        let q = p - Vec2::Y * y;
+        s.shade(panel(q, 37., 9., 3.), 0.5 + q.y / 17., 0xaf80ce, 0x583e79);
+    }
+    // Highlight the face that admits the flame.
+    s.fill(panel(p + Vec2::Y * 44., 40., 6., 5.), GOLD);
+    let q = Vec2::new(p.x.abs(), p.y);
+    let arrow = line(q, Vec2::new(0., -24.), Vec2::new(22., -2.)).min(line(
+        p,
+        Vec2::new(0., -23.),
+        Vec2::new(0., 23.),
+    ));
+    s.fill(arrow - 12., INK);
+    s.shade(arrow - 8., 0.5 + p.y / 58., CREAM, GOLD);
+}
+
+fn breeze(s: &mut Ink, p: Vec2) {
+    // The two wisps trail a single downwind arrow.
+    let q = Vec2::new(p.x.abs(), p.y);
+    let head = line(q, Vec2::new(0., -45.), Vec2::new(25., -20.));
+    let shaft = line(p, Vec2::new(0., -44.), Vec2::new(0., 44.));
+    let y = if p.x < 0. { 17. } else { 32. };
+    let curl = ((q - Vec2::new(37., y)).length() - 13.)
+        .abs()
+        .max((y - q.y).min(37. - q.x));
+    let wisp = line(q, Vec2::new(24., -1.), Vec2::new(24., y)).min(curl);
+    s.fill(wisp - 9., INK);
+    s.shade(wisp - 5., 0.4 + p.y / 62., 0xdcffff, 0x36d4ca);
+    let arrow = head.min(shaft);
+    s.fill(arrow - 13., INK);
+    s.shade(arrow - 9., 0.5 + p.y / 90., 0xe0ffff, 0x39bede);
+    s.fill(arrow - 3., 0xf2ffff);
+}
+
+fn spike(s: &mut Ink, p: Vec2) {
+    let base = panel(p, 48., 48., 13.);
+    s.fill(base - 4., INK);
+    s.shade(base, 0.5 + p.y / 93., 0xff8f4f, 0xb32738);
+    s.fill(base + 8., INK);
+    s.shade(base + 12., 0.5 + p.y / 75., 0x817f9b, 0x4f506b);
+    // A row of steel points over a red collar.
+    for (x, top) in [(-31., -20.), (31., -20.), (0., -45.)] {
+        let q = Vec2::new(p.x - x, p.y);
+        let height = 24. - top;
+        let d = (q.x.abs() - 16. * (q.y - top) / height)
+            .max(q.y - 24.)
+            .max(top - q.y);
+        s.fill(d - 3., INK);
+        s.shade(d, 0.5 + q.x / 25., 0xf2ffff, 0x697893);
+        s.fill(d.max(q.x), CREAM);
+    }
+    let bar = panel(p - Vec2::Y * 28., 48., 8., 6.);
+    s.fill(bar - 4., INK);
+    s.shade(bar, (p.y - 22.) / 13., 0xff8965, 0xcd3442);
+}
+
 fn reward(s: &mut Ink, p: Vec2) {
     let tin = (p - Vec2::Y * 7.).length() - 48.;
     s.fill(tin - 4., INK);
@@ -274,26 +361,31 @@ fn start(s: &mut Ink, p: Vec2, orange: bool) {
 }
 
 pub(super) fn image(index: usize) -> Image {
+    let draw: fn(&mut Ink, Vec2) = match TOOLS.get(index) {
+        Some(Tool::Erase) => eraser,
+        Some(Tool::Pillar) => die,
+        Some(Tool::Crate) => chest,
+        Some(Tool::Pool) => pool,
+        Some(Tool::Sort) => sorting,
+        Some(Tool::Groove) => bend,
+        Some(Tool::Curtain) => curtain,
+        Some(Tool::Press) => grid,
+        Some(Tool::Screen) => screen,
+        Some(Tool::Line) => kite,
+        Some(Tool::Cheese) => cheese,
+        Some(Tool::Shutter) => shutter,
+        Some(Tool::Breeze) => breeze,
+        Some(Tool::Spike) => spike,
+        None if index == NEAR_START => |s, p| start(s, p, true),
+        None if index == FAR_START => |s, p| start(s, p, false),
+        None => reward,
+    };
     let mut pixels = Vec::with_capacity(128 * 128 * 4);
     for y in 0..128 {
         for x in 0..128 {
             let p = Vec2::new(x as f32 - 63.5, y as f32 - 63.5);
             let mut s = Ink::default();
-            match index {
-                0 => eraser(&mut s, p),
-                1 => die(&mut s, p),
-                2 => chest(&mut s, p),
-                3 => pool(&mut s, p),
-                4 => sorting(&mut s, p),
-                5 => bend(&mut s, p),
-                6 => curtain(&mut s, p),
-                7 => grid(&mut s, p),
-                8 => screen(&mut s, p),
-                9 => kite(&mut s, p),
-                10 => reward(&mut s, p),
-                11 | 12 => start(&mut s, p, index == 11),
-                _ => {}
-            }
+            draw(&mut s, p);
             pixels.extend_from_slice(&s.bytes());
         }
     }

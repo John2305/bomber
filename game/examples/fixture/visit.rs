@@ -313,6 +313,48 @@ mod tests {
     use super::*;
 
     #[test]
+    fn workshop_sheet_triggers_all_four_mechanisms_and_leaves_the_draft_open() {
+        use bomber_game::{sound::Score, theme::Theme};
+        let mut sheet = Steps::parse(include_str!("workshop.txt"));
+        let mut s = Session::with(Default::default(), Default::default(), vec![], 7);
+        let mut score = Score::default();
+        let mut heard = Vec::new();
+        let mut keys = Vec::new();
+        let t = Theme::load("mosaic").unwrap();
+        for frame in 0..1394 {
+            sheet.visit(&mut s, frame, frame as f64 / 60., &mut keys);
+            for (_, key, down) in keys.drain(..) {
+                // The film also saves a drawing in its disposable installation.
+                // Unit tests must never write to a player's maps directory.
+                if key != KeyCode::F5 {
+                    s.key(key, down, false);
+                }
+            }
+            s.advance(1. / 60.);
+            if s.events.iter().any(|e| e.feature.is_some()) {
+                let v = s.snapshot();
+                let (_, hits) = score.frame(&s, &v, &t, &s.events, []);
+                heard.extend(hits.into_iter().map(|h| (s.world.tick, h.name)));
+            }
+            s.events.clear();
+            s.cues.clear();
+        }
+        assert_eq!(s.page(), Some(Page::Editor));
+        let tick = |name: &str| {
+            let mut cues = heard.iter().filter(|h| h.1 == name);
+            let first = cues
+                .next()
+                .unwrap_or_else(|| panic!("Missing {name} in {heard:?}"));
+            assert!(cues.next().is_none(), "Duplicate {name} in {heard:?}");
+            first.0
+        };
+        assert!(tick("spike") < tick("spike_hit"));
+        assert_eq!(tick("cheese"), tick("shutter"));
+        assert_eq!(tick("breeze") - tick("breeze_warning"), 60);
+        assert_eq!(tick("breeze"), tick("breeze_tail"));
+    }
+
+    #[test]
     fn plug_and_unplug_while_mixing_keys_and_two_pads() {
         let mut sheet = Steps::parse(
             "launch 0 Pad1.Off 1

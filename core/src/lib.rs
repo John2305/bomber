@@ -4,6 +4,10 @@ use serde::{Deserialize, Serialize};
 pub mod access;
 mod arena;
 mod blast;
+mod breeze;
+pub use breeze::{Breeze, WindState};
+mod bricks;
+pub use bricks::Shutter;
 mod curtains;
 pub use curtains::Edge;
 mod eggs;
@@ -21,6 +25,8 @@ pub mod paint;
 mod rooftops;
 mod screens;
 pub use screens::{Screen, ScreenPose};
+mod spikes;
+pub use spikes::{Pressure, Spike, SpikePose};
 #[cfg(test)]
 mod tests;
 mod water;
@@ -528,6 +534,8 @@ impl World {
             self.place(actions)
         }
         self.walk(actions);
+        self.blow();
+        self.push_spikes();
         self.transport();
         if self.rules.eggs {
             self.deliver();

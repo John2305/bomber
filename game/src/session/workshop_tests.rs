@@ -13,6 +13,31 @@ fn enter() -> Session {
 }
 
 #[test]
+fn workshop_guide_opens_from_title_and_keeps_a_match_paused() {
+    let mut s = Session::with(Rules::default(), Labels::new(), vec![], 7);
+    for k in [ArrowDown, ArrowDown, Enter, ArrowLeft] {
+        tap(&mut s, k);
+    }
+    assert_eq!(s.pages.last(), Some(&(Page::Help, 1)));
+    tap(&mut s, KeyD);
+    assert_eq!(s.pages.last(), Some(&(Page::Help, 0)));
+    tap(&mut s, Enter);
+    assert_eq!(s.row(), Some(Row::Help));
+    s.pages.clear();
+    s.phase = Phase::Play;
+    s.pause();
+    s.point(Row::Help);
+    for k in [Enter, ArrowRight] {
+        tap(&mut s, k);
+    }
+    assert_eq!(s.pages.last(), Some(&(Page::Help, 1)));
+    tap(&mut s, Escape);
+    assert_eq!(s.page(), Some(Page::Pause));
+    assert!(s.paused);
+    assert_eq!(s.world.tick, 0);
+}
+
+#[test]
 fn previews_borrow_the_seats_and_preserve_an_unfinished_drawing() {
     let mut s = enter();
     let before = s.settings.last.clone();
@@ -134,11 +159,23 @@ fn saved_workshop_maps_play_from_the_catalogue_and_from_an_embedded_replay() {
     s.maps = boards::installed(&s.world.rules);
     let old = s.maps.clone();
     assert!(old.contains(&"mosaic".into()));
-    tap(&mut s, Space);
+    for key in [
+        KeyQ, KeyQ, KeyQ, KeyQ, KeyQ, KeyQ, Space, // cheese
+        KeyE, KeyR, ArrowRight, ArrowRight, Space, // shutter
+        KeyE, ArrowDown, ArrowDown, Space, // two flags
+        KeyE, ArrowLeft, ArrowLeft, Space, // spikes
+    ] {
+        tap(&mut s, key);
+    }
     tap(&mut s, F5);
     assert_eq!(s.cues.last(), Some(&Cue::Editor("editor_save")));
     let id = s.maps.iter().find(|id| !old.contains(id)).unwrap().clone();
     let board = bomber_core::workshop::load(&id).unwrap();
+    assert_eq!(board.features.cheese.len(), 2);
+    assert_eq!(board.features.spikes.len(), 2);
+    assert_eq!(board.features.face([4, 2]), Some(Dir::Right));
+    assert_eq!(board.features.face([8, 8]), Some(Dir::Left));
+    assert_eq!(board.features.breeze.unwrap().dir, Dir::Right);
     tap(&mut s, Tab);
     tap(&mut s, F9);
     tap(&mut s, Enter);
@@ -168,10 +205,15 @@ fn saved_workshop_maps_play_from_the_catalogue_and_from_an_embedded_replay() {
 fn workshop_basic_can_join_a_test_and_each_published_board() {
     use std::time::{Duration, Instant};
     let mut s = Session::for_recording();
+    assert_eq!(
+        s.map_cards().take(4).collect::<Vec<_>>(),
+        ["jungle", "jungle_pixel", "windsock", "mosaic"]
+    );
     let basic = s.bots.iter().position(|bot| bot.name == "Basic").unwrap() + 1;
     s.input = vec![0, basic];
     for name in [
         "custom_preview",
+        "windsock",
         "mosaic",
         "pinwheel",
         "cloudstep",

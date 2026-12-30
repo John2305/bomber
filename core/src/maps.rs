@@ -17,16 +17,35 @@ pub struct Features {
     pub screens: Vec<Screen>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub lines: Vec<Edge>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cheese: Vec<Point>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub shutters: Vec<Shutter>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub breeze: Option<Breeze>,
+    #[serde(skip)]
+    pub wind_tick: u32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spikes: Vec<Spike>,
 }
 
 #[derive(Clone, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FeatureState {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub screens: Vec<ScreenPose>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub breeze: Option<WindState>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spikes: Vec<SpikePose>,
 }
 impl Features {
-    pub fn occupies(&self, [x, y]: Point) -> bool {
-        self.grooves.iter().any(|g| g.at == [x, y])
+    pub fn occupies(&self, p: Point) -> bool {
+        self.spike(p) || self.reserved(p) || self.breeze.is_some_and(|b| b.anchors.contains(&p))
+    }
+    pub(super) fn reserved(&self, [x, y]: Point) -> bool {
+        self.cheese.contains(&[x, y])
+            || self.shutters.iter().any(|s| s.at == [x, y])
+            || self.grooves.iter().any(|g| g.at == [x, y])
             || self.curtains.iter().any(|e| e.touches([x, y]))
             || self.lines.iter().any(|e| e.touches([x, y]))
             || self.screens.iter().any(|s| s.touches([x, y]))
@@ -40,6 +59,15 @@ impl Features {
     }
     pub fn state(&self) -> FeatureState {
         FeatureState {
+            breeze: self.wind(),
+            spikes: self
+                .spikes
+                .iter()
+                .map(|s| SpikePose {
+                    at: s.at,
+                    push: s.push,
+                })
+                .collect(),
             screens: self
                 .screens
                 .iter()
@@ -145,6 +173,9 @@ impl Map {
             return Err("Check the symbols, symmetry, center and starts".into());
         }
         water::check_shores(w, h, &cells)?;
+        self.features.validate_bricks(w, h, &cells)?;
+        self.features.validate_breeze(w, h, &cells)?;
+        self.features.validate_spikes(w, h, &cells)?;
         let [l, t, right, b] = r.egg_zone;
         let mut forced = 0;
         let mut candidates = 0;

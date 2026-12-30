@@ -42,6 +42,7 @@ impl World {
             if a.bomb {
                 let lean = self
                     .lean(&self.players[i], &a)
+                    .filter(|&d| !self.features.spike(d.offset(at, 1)))
                     .filter(|&d| self.can_throw(at, d));
                 let p = &mut self.players[i];
                 p.retry = self.rules.buffer + 1;
@@ -134,7 +135,7 @@ impl World {
         self.bomb_at(p)
             .is_some_and(|j| self.bombs[j].motion == Motion::Rest)
             && !self.features.line(p, exit)
-            && self.vacant(exit.offset(p, 1))
+            && (self.vacant(exit.offset(p, 1)) || self.features.spike(exit.offset(p, 1)))
     }
     fn intent(&self, p: &Player, d: Dir) -> Intent {
         if d == Dir::Stay {
@@ -149,6 +150,9 @@ impl World {
         let forward = (p.pos[axis] - mid[axis]) * d.sign();
         let obstacle = self.tile(next);
         if obstacle == Tile::Pillar {
+            if self.features.spike(next) {
+                return Intent::Align(d);
+            }
             // The nearer junction, or the one ahead from the exact middle.
             let side = if offset == 0 {
                 p.dir
@@ -341,6 +345,7 @@ impl World {
         }
         let u = self.rules.unit;
         let mut slides = Vec::new();
+        let mut impacts = Vec::new();
         let mut arrivals = Vec::new();
         for (j, b) in self.bombs.iter().enumerate() {
             match b.motion {
@@ -357,6 +362,14 @@ impl World {
                     };
                     let snag =
                         !b.settling && before <= self.rules.slide && self.features.line(at, exit);
+                    if !b.settling
+                        && !snag
+                        && before <= self.rules.slide
+                        && self.features.spike(exit.offset(at, 1))
+                    {
+                        impacts.push((j, at, exit));
+                        continue;
+                    }
                     let back = b.settling
                         || snag
                         || before <= self.rules.slide && !self.vacant(exit.offset(at, 1));
@@ -378,6 +391,15 @@ impl World {
                     }
                 }
             }
+        }
+        for (j, at, dir) in impacts {
+            let b = &mut self.bombs[j];
+            b.fuse = 0;
+            let (id, owner, quick) = (b.id, b.owner, b.quick);
+            let e = self.emit_cell(EventKind::Feature, at);
+            e.feature = Some("spike_hit".into());
+            e.land = Some(dir.offset(at, 1));
+            (e.id, e.seat, e.quick, e.dir) = (Some(id), Some(owner), Some(quick), Some(dir));
         }
         for &(j, at, dest, back, exit, snag) in &slides {
             let collision = slides

@@ -5,6 +5,12 @@ or device access are needed. Build the game example `bomber-sound` and run
 it from the game root with the corresponding configuration and assets.
 
 - `bomber-sound render` rewrites the generated sounds in `assets/sound/`.
+- `bomber-sound mechanisms` renders only the eight workshop mechanism cues.
+  Cheese vents in three pops. The shutter rattles open from the marked
+  side and gives a short knock on the back. The wind whistle precedes
+  the gust by a second. The two parts of the gust travel across the
+  stereo field. A sliding spike scrapes to a stop. A charge hitting its
+  tip strikes a higher metal note just as it explodes.
 - `bomber-sound mix REPLAY.json OUTPUT.wav [seconds]` prints the stereo mix
   at 60 frames per second and reports prominent cues, frame, time and pan.
   The default runs through the result. The optional duration matches an

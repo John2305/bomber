@@ -36,6 +36,13 @@ const WOOD: u32 = 0x663d39;
 const COPPER: u32 = 0xb47750;
 const SOIL: u32 = 0x432a32;
 
+fn directional(tool: Tool) -> bool {
+    matches!(
+        tool,
+        Tool::Groove | Tool::Screen | Tool::Curtain | Tool::Line | Tool::Shutter | Tool::Breeze
+    )
+}
+
 fn rgb(v: u32) -> Color {
     Color::srgb_u8((v >> 16) as u8, (v >> 8) as u8, v as u8)
 }
@@ -101,7 +108,11 @@ fn draw(
         commands.entity(root).despawn();
     }
     if cache.icons.is_empty() {
-        cache.icons = (0..13).map(|i| images.add(badges::image(i))).collect();
+        cache.icons = (0..TOOLS.len())
+            .map(super::tool_badge)
+            .chain((badges::REWARD..=badges::FAR_START).map(badges::image))
+            .map(|image| images.add(image))
+            .collect();
     }
     let root = commands
         .spawn((

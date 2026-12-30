@@ -1,9 +1,10 @@
 use super::*;
 
-const PALETTE: [&str; 10] = [
+const PALETTE: [&str; TOOLS.len()] = [
     "Erase", "Pillar", "Box", "Pool", "Sorter", "Bend", "Curtain", "Type", "Screen", "Cord",
+    "Cheese", "Shutter", "Breeze", "Spike",
 ];
-const TIPS: [&str; 10] = [
+const TIPS: [&str; TOOLS.len()] = [
     "Remove a tile or a pair of mechanisms",
     "Throw a charge over a pillar",
     "Break a case to look for a pickup",
@@ -14,6 +15,10 @@ const TIPS: [&str; 10] = [
     "Pick an off-center crossing two or more tiles from all edges",
     "The arrow marks the fire stop. The dots show where it swings.",
     "Stops a rolling charge",
+    "Fire passes through and breaks the cheese",
+    "The arrow points to the only side that can take fire",
+    "Both markers point downwind. A gust moves players and charges every 8 seconds.",
+    "Push the spiked pillar. Rolling charges explode on contact.",
 ];
 const ACTIONS: [&str; 8] = [
     "Turn", "Undo", "Redo", "Size", "Save", "Open", "Try it", "Back",
@@ -77,11 +82,7 @@ impl Canvas<'_, '_, '_> {
                 self.block(Area(a.0 + 8., a.1 + 8., 12., 12.), 6., 0xb34322);
             }
             let side = a.3 - 34.;
-            let turns = if active
-                && matches!(
-                    tool,
-                    Tool::Groove | Tool::Screen | Tool::Curtain | Tool::Line
-                ) {
+            let turns = if active && directional(*tool) {
                 e.turn
             } else {
                 0
@@ -132,11 +133,10 @@ impl Canvas<'_, '_, '_> {
                 if ready { PAPER } else { ink },
             );
         }
-        let dir = match TOOLS[e.brush] {
-            Tool::Curtain | Tool::Line | Tool::Groove | Tool::Screen => {
-                [" ↑", " →", " ↓", " ←"][e.turn as usize]
-            }
-            _ => "",
+        let dir = if directional(TOOLS[e.brush]) {
+            [" ↑", " →", " ↓", " ←"][e.turn as usize]
+        } else {
+            ""
         };
         self.text(
             Area(58., 749., 220., 61.),
